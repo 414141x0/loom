@@ -15,7 +15,7 @@ failed=0
 # What these stand on has its own audit. Here it only has to be there.
 packages=(SIMDKit GPU Raster CG FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols)
 for m in $packages; do
-    sources=($root/.build/checkouts/*/Sources/$m(N) $root/ref/_local/*/Sources/$m(N))
+    sources=($root/.build/checkouts/*/Sources/$m(N))
     # It takes minutes and hardly ever changes.
     [[ $out/$m.o -nt $sources[1] && $out/$m.o -nt $swiftc ]] && continue
     $swiftc $flags -parse-as-library -suppress-warnings -package-name SwiftFont -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule \

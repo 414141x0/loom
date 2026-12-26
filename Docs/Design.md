@@ -2,6 +2,35 @@
 
 Loom is one way to write a user interface for the Mac, iPhone, iPad and Vision Pro, for people and for programs that act for them. "Loom" is a working name.
 
+## Whom it is for
+
+Somebody wants to do something, and the interface is in between. All else follows from that. Apple's principles for design are the measure: purpose, agency, responsibility, familiarity, flexibility, simplicity, craft and delight. This is what they mean here:
+
+| | |
+|---|---|
+| Purpose | Decoration is a view, and never part of the core. What has no use for anybody isn't there. |
+| Agency | Everything can be stopped, undone or left. A motion can be caught on its way, and `Edit` knows how to go back. |
+| Responsibility | What can't be taken back has to be held or confirmed, by people as by agents. Nobody gets in from outside unless the program says so. |
+| Familiarity | Controls are where they are on the platform, and are called what SwiftUI calls them. |
+| Flexibility | A layout asks how much room there is, not what device it is on. Every script, both directions, less motion, a keyboard, a voice. |
+| Simplicity | A short program looks right. What it doesn't say is chosen well, and can be said later. |
+| Craft | Corners in corners are concentric, digits don't jump, a submenu stays open while the pointer is on its way to it. |
+| Delight | It comes last, from all of the above, and is brief. |
+
+**A touch of the physical.** Flat pages make people guess what can be pressed. Here a button has a front, an edge that catches light, and a shadow, and it goes down under the finger. All of it follows from one light and from how high a thing lies, so it always fits together. There are no pictures of leather.
+
+**It always answers.** A press is seen in the next frame. After that:
+
+| When | Then |
+|---|---|
+| it will surely work | show it as done, and take it back with a shake if not (`Outbox`) |
+| it takes a while | the button itself says so, and how it went (`AsyncButton`) |
+| it can't be taken back | hold it for two seconds; let go and it empties (`HoldButton`) |
+| something new comes from outside | a toast that waits as long as the pointer is on it |
+| it is wrong | shake it, and say in words what is wrong |
+
+**For people and agents together.** An agent sees what people see and can do what they can, no more. What it did is undone like everything else, and it is known who it was. If something has changed since an agent looked, its command is refused, and it is told so instead of guessing.
+
 ## One tree, five readers
 
 There is one tree of elements. Data flow, layout, drawing, accessibility and agents all read the same nodes. Nothing is described twice, so what an agent sees can't differ from what is on the screen.
@@ -48,9 +77,15 @@ An element is a call, not a value:
 
 ## Light
 
-There is one light: that of the sky at this moment. The place is that of the time zone's city, so nobody is asked for permission. From the sun's height, a model of the atmosphere (air, haze and ozone, in eight bands of wavelength) gives 70 colours of the sky, the light that lies on things, and where it comes from. The GPU draws a smooth sky from these. A minute later it is another one, for which no element is made again.
+There is one light. `Lighting` says what things lie on, how much light comes from everywhere, what colour the lamp is and where it is. From these follow glass, edges, shadows and ink. There is one for the light and one for the dark, drawn with the same care, and one that is made from the sky.
 
-How bright the sky is isn't physics. It is held where ink can be read: by day it is never darker than 0.40, else never brighter than 0.104. The day begins when the sun is one degree up.
+`Appearance` chooses: light, dark, what the system says, or adaptive. *Adaptive* is the light of the sky at this moment. The place is that of the time zone's city, so nobody is asked for permission. From the sun's height, a model of the atmosphere (air, haze and ozone, in eight bands of wavelength) gives the colours of the sky and the light that lies on things. What things lie on has a little of that colour, as a white wall has in the evening. A minute later it is another one, for which no element is made again.
+
+The sky itself isn't behind anything. It is a view, `Sky`, and stands for how views are made: whoever wants something under everything puts it there.
+
+How bright it may be behind texts is held where ink can be read: in the light it is never darker than 0.40, in the dark never brighter than 0.104.
+
+From one light to the other, the new one grows out of the place that was pressed, in a circle. The old picture is painted once more and kept until it is covered. Who prefers less motion doesn't get that.
 
 **Glass is a pigment.** It has an absorption for each band and a scattering. From these follows what a sheet lets through and what it throws back (Kubelka and Munk, 1931):
 
@@ -98,17 +133,32 @@ Places in a space have 16 bits. What scrolls far is counted from another corner 
 
 Photos and drawings are in the atlas too, on pages of their own. A photo is kept in the size nearest to the one it is shown in, a drawing as a list of strokes, so that one that is the same as before isn't painted again. Boxes, circles and capsules need no picture: the shader knows their shape.
 
-Glyphs are found in an atlas by the address of its textures. Devices that have no such addresses, which are the simulators, get a variant of the shader with bound textures. They can't read what is painted either: there, glass at rest takes the light of the sky.
+Glyphs are found in an atlas by the address of its textures. Devices that have no such addresses, which are the simulators, get a variant of the shader with bound textures. They can't read what is painted either: there, glass at rest takes what everything lies on.
 
 ## Motion
 
 A motion is a function of time: a spring that began somewhere with some speed. A frame that is late shows where things are by then, and nothing is simulated step by step. Without anything to do there are no frames.
 
+There are four kinds, and each says something:
+
+- `.animation`: the same thing is somewhere else now.
+- `.transition`: it is new, or it goes. A menu grows out of what was pressed.
+- `.matched`: this page is that card.
+- `.reaction`: it has heard you, or it says no.
+
+They are short, can be interrupted, and become fades or nothing for those who prefer less motion.
+
+What happens after a while (`.after`, help under the pointer, toasts) goes by the time that `update` is given. `nextMoment` says when that will be. So a test of four seconds takes none.
+
 ## Who draws
 
-The program draws its own window, into one layer. The system's window server puts that on the screen with the others. There is no server of our own: it would need a second tree and messages between the two, and the drawing of a frame costs the program some microseconds.
+The program draws its own window, into one layer. The system's window server puts that on the screen with the others.
 
-What a server of its own is good for is that things go on moving while the program is busy. Here they don't yet: frames are made on the main thread. The way there is short, as motions are functions of time and an animation touches nothing but the table of spaces: a second thread could be given that table, the motions, and the last instances, and draw from them until there is news. It would only be awake while something moves.
+The interface is made on the main thread, and painted on another. What is new in it goes into a letterbox: the instances that have changed, the table of spaces, and the motions. The painter takes it out before its next frame. As motions are functions of time, it needs nothing else to go on, so everything keeps moving while the program is busy. It is only awake while something moves.
+
+Neither waits for the other. The one exception is a window whose size is being pulled: there, picture and size have to be seen together, so the frame is painted at once.
+
+What the painter can't do is answer. A click waits for the main thread, as it is the program that knows what it means.
 
 ## What it stands on
 
@@ -126,6 +176,16 @@ Commands name a node and an action. They are put in one order, and applied toget
 
 An outline discloses step by step: windows, then what is in them, then more of that. A list with a million rows tells how many there are, and describes the ones asked for without showing them.
 
+## Charts
+
+A chart is made of elements too. Bars are boxes that glide to their new height, lines are drawings, and each row is something that can be pointed at, heard and read by agents.
+
+- The colours are eight, in a fixed order, and were checked for people who see fewer colours, for the light and for the dark. A series keeps its colour when others go.
+- Bars begin at zero. There is one scale, never two.
+- What there is to see is said in a sentence (`summary`), as most people read only that.
+- A button shows the numbers as a table, so no chart depends on its colours.
+- A line with more points than pixels keeps the highest and the lowest of each pixel.
+
 ## Modules
 
 | | |
@@ -137,7 +197,8 @@ An outline discloses step by step: windows, then what is in them, then more of t
 | `Loom` | elements, text, events, spaces, the outline |
 | `LoomGPU` | the shader and what goes to it |
 | `LoomAgents` | outlines and commands as text |
-| `LoomViews` | views with a body, state and bindings |
+| `LoomViews` | views with a body, state and bindings, and what is made of them |
+| `LoomCharts` | values as pictures |
 | `LoomSystem` | the clock, files, sockets, on the C library alone |
 | `LoomApple` | windows, input, accessibility |
 
@@ -151,7 +212,14 @@ All but the last one are Embedded Swift without unsafe code. The last one has fi
 
 ## Embedded Swift
 
-It leaves out what needs types at run time: reflection, key paths, casts to protocols. Of what was left out, only key paths are missed, and only in how something is written.
+It leaves out what needs types at run time: reflection, key paths, casts to protocols.
+
+Key paths are missed most. `Part` takes their place. It is one closure that says where something is, for reading and for writing:
+
+    extension Part<User, String> { static var name: Self { Part { $0(&$1.name) } } }
+    TextField("Name", text: $user[.name])
+
+It changes the value where it is, without a copy. Two parts from the same line are the same, so that a binding to one is known again. Outside of Embedded Swift, `$user.name` works too.
 
 Three things were in the way with Swift 6.4, and are solved in a way that is no worse outside of Embedded Swift:
 
@@ -174,5 +242,5 @@ Everything else is said in the language of agents, without a window.
 - *Constraints*, as in Cassowary: more general, and the time depends on how they are connected. What interfaces need can be said with rows, columns, grids and weights, in four sweeps. What can't be said here: that something lines up with something in another container, or that one is at least twice as wide as the other. The first takes a grid, the second a size.
 - *Comparing trees of values*: needs an allocation or a type for each element, and a second tree. Here the calls are the comparison.
 - *A copy of the screen behind each piece of glass*: is what makes glass expensive. Reading the tile gives the same for all that lies flat.
-- *Modes for light and dark*: two designs, neither of which fits the room one is in.
+- *The sky behind everything*, instead of a light and a dark appearance: it was the first thing one saw, and it was in the way of what people had come for. It also took a choice from them. As one light of three, and as a view, it takes nothing from anybody.
 - *Layout on the GPU*: a frame's worth of changes is a few boxes. Sending them there and waiting takes longer than doing them.

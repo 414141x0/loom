@@ -21,7 +21,8 @@ struct Counter: View {
 A view with a body runs again when something that its body has read changes, and only then. Views are thrown away once their elements are made:
 there is no tree of them, and nothing is compared.
 
-It works without a window too, also in Embedded Swift, where only key paths are missing: `ForEach(words, id: { $0 })` instead of `id: \.self`.
+It works without a window too, also in Embedded Swift, where a `Part` takes the place of key paths: `$user[.name]` instead of
+`$user.name`, and `ForEach(words, id: { $0 })` instead of `id: \.self`.
 
 ## Topics
 
@@ -54,8 +55,26 @@ It works without a window too, also in Embedded Swift, where only key paths are 
 - ``Slider``
 - ``TextField``
 - ``Picker``
+- ``SearchField``
+- ``TokenField``
+- ``PathControl``
+
+### Collections
+- ``Table``
+- ``ReorderableStack``
+- ``Carousel``
+- ``AvatarStack``
+
+### Answers
+- ``HoldButton``
+- ``AsyncButton``
+- ``Outbox``
+- ``Toast``
+- ``DecodedText``
 
 ### Pages
 - ``TabView``
 - ``NavigationStack``
+- ``NavigationSplitView``
+- ``SplitView``
 - ``Menu``

@@ -1,8 +1,10 @@
 # ``LoomLight``
 
-The sun, the sky it makes, and what pigments do to light.
+The light an interface is seen in, the sky, and what pigments do to light.
 
 ## Overview
+
+``Lighting`` is what falls on an interface: ``Lighting/light``, ``Lighting/dark``, or that of a sky.
 
 ``Daylight`` is the light at a place and a time: the colours of the sky, the light that lies on things, and where it comes from.
 
@@ -14,6 +16,8 @@ Light has eight bands of wavelength here instead of three colours. That is enoug
 
 ## Topics
 
+- ``Appearance``
+- ``Lighting``
 - ``Place``
 - ``Sun``
 - ``Daylight``

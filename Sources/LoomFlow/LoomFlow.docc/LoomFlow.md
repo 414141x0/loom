@@ -22,6 +22,9 @@ Writing marks what may be out of date. Reading finds out whether it is. A rule t
 - ``Cell``
 - ``Rule``
 
+### Parts of values
+- ``Part``
+
 ### Changes
 - ``Edit``
 - ``Author``
