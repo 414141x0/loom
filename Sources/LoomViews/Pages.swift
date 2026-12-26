@@ -4,7 +4,7 @@
 public import Loom
 import LoomFlow
 import LoomLayout
-import VectorSymbols
+public import VectorSymbols
 
 // MARK: - Over everything
 
@@ -266,14 +266,10 @@ public struct NavigationSplitView<Value: Hashable, Sidebar: View, Detail: View>:
                 }
                 .animation()
             }
-            .background(alignment: .topLeading) { ToggleSidebar { isHidden.toggle() } }
+            // It can always be brought back, also when there is nothing of it to see.
+            .wrapped { $0.command("Show or hide the sidebar", key: .command("s", .option), action: Scope.action { isHidden.toggle() }) }
         }
     }
-}
-/// It can always be brought back, also when there is nothing of it to see.
-private struct ToggleSidebar: Primitive {
-    let action: () -> Void
-    func _make(_ box: Box, _ ui: inout UI) { ui.command("Show or hide the sidebar", key: .command("s", .option), action: Scope.action(action)) }
 }
 /// A place in a sidebar.
 public struct SidebarItem<Value: Hashable>: Primitive {
@@ -285,8 +281,8 @@ public struct SidebarItem<Value: Hashable>: Primitive {
     public func _make(_ box: Box, _ ui: inout UI) {
         let isOn = Scope.reading(&ui) { selection == value }, t = ui.theme
         let s = Style.width(.fill).padding(9, 7).radius(.concentric).gap(9).hover(t.hover).pressed(t.press).arranged(.row, align: .center)
-        ui.pressable(title, isOn ? s.fill(t.accent.opacity(0.16)) : s, isSelected: isOn, { ui in
-            ui.symbol(symbol, .symbol(17).color(isOn ? t.accent : nil).weight(isOn ? 650 : 500))
+        ui.pressable(title, isOn ? s.fill(t.accent.opacity(t.isLight ? 0.34 : 0.16)) : s, isSelected: isOn, { ui in
+            ui.symbol(symbol, .symbol(17).color(isOn ? t.accentText : nil).weight(isOn ? 650 : 500))
             ui.text(title, isOn ? TextLook.body.bold.lines(1) : TextLook.body.lines(1)); ui.spacer()
             if badge > 0 { ui.text("\(badge)", TextLook.caption.secondary.tabular) }
         }, action: Scope.action { selection = value })

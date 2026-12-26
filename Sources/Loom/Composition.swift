@@ -15,7 +15,25 @@ public struct Composition: Sendable {
     var places: [Place] = [], panes: [Pane] = [], floats: [Floating] = [], signs: [Sign?] = []
     /// The light, kinds of glass, gradients of many colours, and the lines of symbols.
     var light: [SIMD4<Float>] = [], materials: [SIMD4<Float>] = [], meshes: [SIMD4<Float>] = [], lines: [SIMD4<Float>] = []
+    /// How the picture before gives way to this one, if everything has changed at once.
+    public internal(set) var wipe: Wipe?
     public init() {}
+
+    /// The way from one light to another. The new picture grows out of the place where somebody asked for it, or shines through.
+    public struct Wipe: Equatable, BitwiseCopyable, Sendable {
+        let from: SIMD2<Float>?, start: Double
+        init(from: SIMD2<Float>?, start: Double) { self.from = from; self.start = start }
+        /// How long it takes, in seconds.
+        static let duration = 0.55
+        public func isDone(at time: Double) -> Bool { time - start >= Self.duration }
+        /// How the old picture is seen: around which place there is a hole, how large that is, and how much of the rest there still is.
+        public func state(at time: Double, width: Float, height: Float) -> (place: SIMD2<Float>, radius: Float, opacity: Float) {
+            let k = Float(smooth(0, Self.duration, time - start))
+            guard let from else { return (.zero, 0, 1 - k) }
+            let far = pointwiseMax(from, SIMD2(width, height) - from)
+            return (from, (far * far).sum().squareRoot() * k * 1.02, 1)
+        }
+    }
 
     /// Where a space is, how it moves, and what it does to what is in it.
     struct Place: Equatable, BitwiseCopyable, Sendable {
@@ -24,8 +42,12 @@ public struct Composition: Sendable {
         /// In points.
         var size = SIMD2<Float>(0, 0), radius: Float = 0
         var clips = false, scrolls = false, isMirrored = false
+        /// Whether shadows above and below aren't cut off, because it only scrolls to the side.
+        var spills = false
         /// Around which point it grows and turns, as a part of its size.
         var pivot = SIMD2<Float>(0.5, 0.5)
+        /// How much smaller it is at the edge of what it is scrolled in.
+        var recedes: Float = 0
         /// How it is seen once it has arrived, and how far each part of that still is away.
         var pose = Pose(), x = Motion.none, y = Motion.none, fade = Motion.none, grow = Motion.none, turn = Motion.none, zoom = Motion.none
         /// The box it can come out of, from its own corner, and how round that is.
@@ -99,7 +121,7 @@ public struct Composition: Sendable {
         }
         return m
     }
-    public func isMoving(at time: Double) -> Bool { places.contains { $0.outer >= 0 && $0.isMoving(time) } || signs.contains { $0?.isMoving(time) ?? false } }
+    public func isMoving(at time: Double) -> Bool { wipe.map { !$0.isDone(at: time) } ?? false || places.contains { $0.outer >= 0 && $0.isMoving(time) } || signs.contains { $0?.isMoving(time) ?? false } }
 
     /// Everything else the shader reads, one after the other, and where each begins after the light: kinds of glass, glass that runs
     /// together, gradients, symbols, and their lines.
@@ -122,13 +144,20 @@ public struct Composition: Sendable {
         var r = SpaceRecord(), corner = outer.offset + spin.turned(p.at * outer.scale)
         r.scale = outer.scale; r.clip = outer.clip; r.radius = outer.radius; r.angle = outer.angle
         r.opacity = outer.opacity * min(max(p.pose.opacity + p.fade.at(time).value, 0), 1)
-        var clip = p.clips ? SIMD4(0, 0, p.size.x, p.size.y) : nil, radius = p.radius
+        let spill: Float = p.spills ? 32 : 0
+        var clip = p.clips ? SIMD4(0, -spill, p.size.x, p.size.y + spill) : nil, radius = p.radius
         if !p.scrolls {
             let away = SIMD2(p.pose.x + p.x.at(time).value, p.pose.y + p.y.at(time).value) * scale
             // At rest, everything is on whole pixels. On the way, letters may be between them: that is smoother than steps.
             corner += spin.turned(away) * outer.scale
             var k = max(p.pose.scale + p.grow.at(time).value, 0), pivot = p.size * p.pivot
             let angle = (p.pose.turn + p.turn.at(time).value) * 2 * .pi, z = min(max(p.pose.zoom + p.zoom.at(time).value, 0), 1.2)
+            if p.recedes != 0 {
+                // What can be seen of the scrolled content is the clip.
+                let seen = outer.clip, middle = corner + p.size * scale * outer.scale / 2, half = max((seen.z - seen.x) / 2, 1)
+                let far = min(max((middle.x - (seen.x + seen.z) / 2).magnitude / half, 0), 1)
+                k *= 1 - p.recedes * far; r.opacity *= 1 - p.recedes * far
+            }
             if z > 0, p.size.x > 0 {
                 // It comes out of another box: as wide as that, and cut off where that ends.
                 let from = p.source, whole = SIMD4(0, 0, p.size.x, p.size.y), box = whole + (from - whole) * z

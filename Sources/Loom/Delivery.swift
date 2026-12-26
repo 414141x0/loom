@@ -24,6 +24,8 @@ public struct Delivery: Sendable {
 
     public var isEmpty: Bool { changed == nil && !isOther && patches.isEmpty }
 
+    /// Whether everything is about to change at once, so that the picture before is needed once more.
+    public func wipes(_ c: Composition) -> Bool { composition.wipe != nil && composition.wipe != c.wipe }
     /// Brings a composition up to date. Returns which of its instances are others than before.
     public mutating func take(into c: inout Composition) -> Range<Int>? {
         defer { changed = nil; isOther = false }

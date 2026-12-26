@@ -1,6 +1,6 @@
 // LoomBench: draws pages into files, and measures.
 //
-//   LoomBench picture <file.png> [page] [dark] [sun=<height>] [rtl] [narrow] [press=<label>]… [at=<seconds after that>]
+//   LoomBench picture <file.png> [page] [dark] [sun=<height>] [rtl] [narrow] [high=<points>] [press=<label>]… [over=<label>] [wipe=<seconds>] [at=<seconds after that>]
 //   LoomBench speed
 //   LoomBench again <one|front|views|state|build|all>       one case, over and over, for a profiler
 //   LoomBench paced <list|sky|glass|frost> [frames a second]  as on a screen, for Tools/gpuwatch.c
@@ -51,14 +51,26 @@ case "picture":
         ui.setDaylight(d); ui.setLighting(Lighting(d))
     }
     if words.contains("rtl") { ui.setLocale(Locale("ar")) }
-    let wide = words.contains("narrow") ? 390 : 900, high = words.contains("narrow") ? 844 : 700
+    let isPhone = words.contains("narrow"), wide = isPhone ? 390 : 900, high = option("high").compactMap { Int($0) }.first ?? (isPhone ? 844 : 700)
     var easel = try Easel(wide * 2, high * 2), time = 0.0
     func frame(_ t: Double) { time = t; ui.update(width: Float(wide), height: Float(high), scale: 2, time: t) }
     for t in 0...3 { frame(Double(t)) }
     for label in option("press") {
-        guard let e = ui.outline().elements.first(where: { $0.label == label }) else { print("There is no \(label)"); continue }
+        let all = ui.outline().elements.filter { $0.label == label }
+        guard let e = all.first(where: { $0.role == .button }) ?? all.first else { print("There is no \(label)"); continue }
         _ = ui.apply(Command(e.id, .press, by: .person)); frame(time + 1.0 / 120); frame(time + 1)
         if label == option("press").last, let after = option("at").compactMap({ Double($0) }).first { time += after - 1 }
+    }
+    if let label = option("over").first, let e = ui.outline().elements.first(where: { $0.label == label }) {
+        ui.pointer(.moved, x: e.frame.x + e.frame.width / 2, y: e.frame.y + e.frame.height / 2); frame(time + 1.0 / 120); frame(time + 1)
+    }
+    if let after = option("wipe").compactMap({ Double($0) }).first {
+        _ = try easel.finish(easel.prepare(&ui, at: time))
+        ui.pointer(.down, x: 200, y: 160); ui.pointer(.up, x: 200, y: 160)
+        ui.setLighting(ui.lighting.isDark ? .light : .dark, wipes: true)
+        frame(time)
+        try easel.gpu.wait(for: easel.gpu.submit(easel.prepare(&ui, at: time)))
+        time += after
     }
     if words.contains("outline") { for e in ui.outline().elements { print(String(repeating: "  ", count: Int(e.depth)), e.role, e.label, e.frame) } }
     print(ui.work, "instances", ui.display.instances.count, "GPU ms", try easel.finish(easel.prepare(&ui, at: time)))

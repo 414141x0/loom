@@ -3,6 +3,7 @@
 
 import FontLayout
 import FontSystem
+import GalleryPages
 import Loom
 import LoomFlow
 import LoomViews
@@ -19,10 +20,11 @@ struct Settings {
 }
 
 /// Pages to look at, by their names.
-@MainActor let gallery: [String: (inout UI) -> Void] = [
-    "everything": everything(Settings()),
-    "basics": { ui in ui.show { Basics() } },
-]
+@MainActor let gallery: [String: (inout UI) -> Void] = {
+    var all: [String: (inout UI) -> Void] = ["everything": everything(Settings()), "basics": { ui in ui.show { Basics() } }, "gallery": { ui in ui.show { GalleryView() } }]
+    for p in Page.allCases { all["\(p)"] = { ui in ui.show { p.view } } }
+    return all
+}()
 
 /// A bit of everything.
 @MainActor func everything(_ s: Settings) -> (inout UI) -> Void {

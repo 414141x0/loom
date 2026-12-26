@@ -143,6 +143,8 @@ extension View {
     public func foregroundStyle(_ color: Color) -> some View { around { $0.look.color = color } }
     /// Whether buttons in it that have a symbol say in words what they do. Those who can't see the symbol always hear it.
     public func titles(_ isShown: Bool) -> some View { around { $0.look.showsTitles = isShown } }
+    /// The room around each row of the lists in it.
+    public func listRowInsets(_ x: Float, _ y: Float) -> some View { around { $0.look.insets = SIMD2(x, y) } }
     /// How much the buttons in it stand out.
     public func buttonStyle(_ kind: UI.ButtonKind) -> some View { around { $0.look.button = kind } }
     /// Presses the buttons in it with keys, by default with the command key.

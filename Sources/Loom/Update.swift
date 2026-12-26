@@ -43,6 +43,8 @@ extension UI {
             let isMore = updateLists()
             if !tellSizes(), !isMore { break }
         }
+        for g in tree.goals where tree.isAlive(g.node) { tree.go(g.node.index, to: g.child, glides: g.glides, at: time) }
+        tree.goals.removeAll(keepingCapacity: true)
         turn()
         placeOverlays()
         let isOther = display.update(&tree)

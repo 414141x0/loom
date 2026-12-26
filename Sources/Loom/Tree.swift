@@ -26,12 +26,16 @@ struct Tree: ~Copyable {
     /// Those who want to know how large an element is.
     var readers = Attached<Cell<SIMD2<Float>>>()
 
+    /// Whether something has ever been in front of those after it.
+    var hasRaised = false
     /// Elements over all others, the last one on top.
     var overlays: [Int32] = []
     /// Glass over something else than what it is in, in the order in which it came.
     var floats: [Int32] = []
     /// Those that have come and have a way to do so, and those that go.
     var arrived: [Int32] = [], leaving: [Int32] = []
+    /// Which child an element shall be scrolled to once everything has its place, and whether it glides there.
+    var goals: [(node: NodeID, child: Int, glides: Bool)] = []
     /// Elements that are kept from now on, or shown again.
     var turned: [Int32] = []
 
@@ -195,7 +199,13 @@ struct Tree: ~Copyable {
         var q = p
         if let s = spaces[n] {
             if s.place.clips, !isInside { return nil }
-            q += s.place.scroll
+            if s.place.scrolls { q += s.place.scroll }
+        }
+        // Those in front are asked first.
+        var raised = hasRaised ? boxes[n].last : -1
+        while raised >= 0 {
+            if nodes[raised].flags.contains(.isRaised), let found = descend(raised, q - SIMD2(boxes[raised].origin + offset(of: raised)), isWanted) { return found }
+            raised = boxes[raised].previous
         }
         var c = boxes[n].last
         while c >= 0 {

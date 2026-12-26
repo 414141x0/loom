@@ -15,12 +15,12 @@ let symbols: [Target.Dependency] = [.product(name: "VectorSymbols", package: "sw
 func gpu(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-gpu") } }
 
 let core: [Target.Dependency] = ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "Loom"]
-let all = core + ["LoomGPU", "LoomAgents", "LoomViews"] + font("FontCore", "FontGraphics", "FontLayout", "FontSystem") + gpu("GPU", "GPUMetal")
+let all = core + ["LoomGPU", "LoomAgents", "LoomViews", "LoomCharts"] + font("FontCore", "FontGraphics", "FontLayout", "FontSystem") + gpu("GPU", "GPUMetal")
 
 let package = Package(
     name: "Loom",
     platforms: [.macOS("27.0"), .iOS("27.0"), .visionOS("27.0")],
-    products: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "LoomSystem", "Loom", "LoomGPU", "LoomAgents", "LoomViews", "LoomApple"].map {
+    products: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "LoomSystem", "Loom", "LoomGPU", "LoomAgents", "LoomViews", "LoomCharts", "LoomApple"].map {
         .library(name: $0, targets: [$0])
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
@@ -43,6 +43,7 @@ let package = Package(
         .target(name: "LoomGPU", dependencies: ["Loom"] + gpu("GPU"), swiftSettings: safe),
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),
         .target(name: "LoomViews", dependencies: core + symbols, swiftSettings: main),
+        .target(name: "LoomCharts", dependencies: ["LoomFoundation", "LoomFlow", "Loom", "LoomViews"], swiftSettings: main),
 
         // The system, without Foundation. The header says how large everything is, so that Swift needs no pointers.
         .systemLibrary(name: "CLoomSystem"),
@@ -54,9 +55,10 @@ let package = Package(
         .target(name: "LoomApple", dependencies: all + ["LoomSystem"], swiftSettings: main),
         .executableTarget(name: "LoomTool", dependencies: ["LoomSystem"], swiftSettings: safe),
 
-        .executableTarget(name: "Gallery", dependencies: ["LoomApple", "Loom", "LoomFlow"], swiftSettings: main),
+        .target(name: "GalleryPages", dependencies: ["Loom", "LoomLight", "LoomViews", "LoomCharts"] + symbols, swiftSettings: main),
+        .executableTarget(name: "Gallery", dependencies: ["GalleryPages", "LoomApple", "Loom", "LoomLight", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "Notes", dependencies: ["LoomApple", "Loom", "LoomViews"], swiftSettings: main),
-        .executableTarget(name: "LoomBench", dependencies: all, swiftSettings: safe),
+        .executableTarget(name: "LoomBench", dependencies: all + ["GalleryPages"], swiftSettings: safe),
         .testTarget(name: "LoomTests", dependencies: all + ["LoomApple"], swiftSettings: safe),
     ]
 )

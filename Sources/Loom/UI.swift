@@ -124,6 +124,8 @@ public struct UI: ~Copyable {
 
     /// The colours at the place where the next element goes.
     public var theme: Theme { surroundings.theme }
+    /// Whether reading goes from right to left here.
+    public var isMirrored: Bool { surroundings.isMirrored }
     /// Whether there is room for only one thing at a time, on a phone or in a small window.
     /// This, not the platform, is what a layout should go by.
     public var isNarrow: Bool { mutating get { flow[currentNarrow] } }
@@ -131,9 +133,14 @@ public struct UI: ~Copyable {
     /// The light everything is seen in.
     public var lighting: Lighting { display.glazier.lighting }
     /// Lets the light change. Glass follows without any element being made again. Only the ink changes with day and night.
-    public mutating func setLighting(_ l: Lighting) {
-        let old = lighting
+    /// - Parameter wipes: Whether one light gives way to the other little by little, beginning where somebody has just pressed something.
+    public mutating func setLighting(_ l: Lighting, wipes: Bool = false) {
+        let old = lighting, time = display.view.time
         if old == l { return }
+        if wipes, l.isDark != old.isDark {
+            let isAsked = time - pointer.since < 0.6 && !display.isCalm
+            display.wipe(from: isAsked ? pointer.start : nil, at: time)
+        }
         display.glazier.lighting = l
         if l.isDark != old.isDark || l.canvas != old.canvas { setTheme { $0.isLight = l.isDark; $0.canvas = Color(linear: l.canvas) } }
     }
@@ -148,6 +155,8 @@ public struct UI: ~Copyable {
         display.isCalm = lessMotion
         if theme.isStrong != moreContrast { setTheme { $0.isStrong = moreContrast } }
     }
+    /// Whether the person wants things to fade instead of moving.
+    public var prefersLessMotion: Bool { display.isCalm }
     /// The colours of what is most important and of what can't be taken back.
     public mutating func setAccent(_ accent: Color, danger: Color? = nil) {
         setTheme { $0.accent = accent; if let danger { $0.danger = danger } }
@@ -296,6 +305,10 @@ public struct UI: ~Copyable {
         tree.boxes.setStyle(n, box, mirrored: surroundings.isMirrored)
         tree.nodes[n].flags.set(.hugs, style.hugs); tree.nodes[n].flags.set(.isWrapper, style.isWrapper)
         tree.nodes[n].flags.set(.hasLightInk, surroundings.theme.isLight)
+        if style.isRaised != tree.nodes[n].flags.contains(.isRaised) {
+            tree.nodes[n].flags.set(.isRaised, style.isRaised); tree.hasRaised = true
+            tree.markPath(tree.boxes[n].parent)
+        }
         tree.nodes[n].motion = style.motion
         setManner(n, style.manner)
         setLook(n, style.look)
@@ -343,7 +356,7 @@ public struct UI: ~Copyable {
     private mutating func setSpace(_ n: Int32, _ style: Style, floats: Bool) {
         let scrolls = style.box.scrolls != [], clips = style.look.clips || scrolls
         let pose = Pose(x: style.offset.x, y: style.offset.y, scale: style.scale, turn: style.turn, opacity: style.opacity), m = style.manner
-        let isWhole = !scrolls && (style.motion != nil || pose != Pose() || floats || m.transition != nil || m.cue != nil)
+        let isWhole = !scrolls && (style.motion != nil || pose != Pose() || floats || m.transition != nil || m.cue != nil || style.recedes != 0)
         guard clips || isWhole else {
             if tree.spaces.has(n) { tree.spaces[n] = nil; tree.repaintAll(in: n) }
             return
@@ -352,12 +365,12 @@ public struct UI: ~Copyable {
             if tree.spaces.has(n) { tree.spaces[n]?.isWhole = isWhole } else { tree.spaces[n] = Space(isWhole: isWhole) }
             tree.repaintAll(in: n)
         }
-        guard let s = tree.spaces[n]?.place, (isWhole && s.pose != pose) || s.clips != clips || s.scrolls != scrolls || s.pivot != style.pivot else { return }
+        guard let s = tree.spaces[n]?.place, (isWhole && s.pose != pose) || s.clips != clips || s.scrolls != scrolls || s.pivot != style.pivot || s.recedes != style.recedes else { return }
         let isNew = tree.nodes[n].flags.contains(.isNew), a = isNew ? nil : style.motion ?? m.transition?.entering
         let time = display.view.time, isCalm = display.isCalm
         tree.animate(n) { p in
             if isWhole { p.take(pose, a, isCalm: isCalm, at: time) }
-            p.clips = clips; p.scrolls = scrolls; p.pivot = style.pivot
+            p.clips = clips; p.scrolls = scrolls; p.spills = style.box.scrolls == .horizontal; p.pivot = style.pivot; p.recedes = style.recedes
         }
     }
 
@@ -368,7 +381,11 @@ public struct UI: ~Copyable {
         if p < 0 || tree.merges(n) { return false }
         if surroundings.isOver { return true }
         let a = tree.boxes[p].style.arrangement
-        return tree.boxes[n].previous >= 0 && (a == .stack || a == .free)
+        guard a == .stack || a == .free else { return false }
+        // What isn't shown isn't behind it either, such as the other pages of a window.
+        var b = tree.boxes[n].previous
+        while b >= 0, tree.boxes[b].style.isDetached || tree.isAside(b) { b = tree.boxes[b].previous }
+        return b >= 0
     }
 
     /// Says what an element is to those who don't see it.

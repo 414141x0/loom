@@ -32,7 +32,8 @@ public struct KeyChord: Equatable, Hashable, Sendable {
 /// What a pointer is doing.
 struct Pointer {
     var hovered: Int32 = -1, pressed = NodeID.none
-    var start = SIMD2<Float>(0, 0)
+    /// Where and when it was pressed.
+    var start = SIMD2<Float>(0, 0), since = -10.0
     /// Whether what is pressed follows it.
     var isDragging = false
     /// Where it was before it moved, and what it will point at when it rests.
@@ -63,9 +64,10 @@ extension UI {
         case .left: pointer.next = nil; hover(-1)
         case .down:
             let n = target(at: p)
+            pointer.start = p; pointer.since = time
             closeOverlay(ifOutside: p)
             guard n >= 0, !tree.nodes[n].state.contains(.disabled) else { return focus(on: -1) }
-            pointer.pressed = tree.id(n); pointer.start = p
+            pointer.pressed = tree.id(n)
             pointer.held = tree.actions[n]?.hold.map { time + $0 }
             hideHelp()
             if let touch = tree.actions[n]?.touch { edit { touch(true, &$0) } }
@@ -238,7 +240,7 @@ extension UI {
         case .began:
             pointer.scrolled = .none
             while n >= 0 {
-                if let s = tree.spaces[n]?.place, s.scrolls, !s.glide.isNone || !s.y.isNone { tree.catchScroll(n, at: at) }
+                if let s = tree.spaces[n]?.place, s.scrolls, !s.glide.isNone || !s.y.isNone || !s.x.isNone { tree.catchScroll(n, at: at) }
                 n = tree.boxes[n].parent
             }
         case .moved:
@@ -247,10 +249,10 @@ extension UI {
                 // The first one that can go there is meant for the whole movement.
                 var i = n, first: Int32 = -1
                 while i >= 0 {
-                    let d = along(i), far = tree.longestScroll(of: i), to = tree.scroll(of: i) - d
+                    let d = along(i), far = tree.longestScroll(of: i), to = tree.scroll(of: i) - d, can = tree.scrollable(i, to)
                     if d != .zero, far.max() > 0 {
                         if first < 0 { first = i }
-                        if any((to .>= 0) .& (to .<= far) .& (d .!= 0)) { first = i; break }
+                        if any((to .== can) .& (d .!= 0)) { first = i; break }
                     }
                     i = tree.boxes[i].parent
                 }
@@ -262,7 +264,8 @@ extension UI {
         case .ended:
             let id = pointer.scrolled
             pointer.scrolled = .none
-            if tree.isAlive(id) { tree.fling(id.index, speed: along(id.index), at: at) }
+            guard tree.isAlive(id) else { return }
+            if let i = tree.fling(id.index, speed: along(id.index), at: at), let stopped = tree.actions[id.index]?.stop { edit { stopped(i, &$0) } }
         }
     }
 
@@ -317,6 +320,7 @@ extension UI {
         let n = focus.index
         switch k.key {
         case .enter, .space:
+            if k.key == .enter, let submit = tree.actions[n]?.submit { edit(submit); return true }
             if tree.fields.has(n) || tree.actions[n]?.press == nil { return false }
             press(n)
         case .left, .right, .up, .down:
@@ -330,6 +334,9 @@ extension UI {
             let now = tree.scroll(of: i), page = Double(tree.boxes[i].size.y) * 0.9
             let y = switch k.key { case .home: 0.0; case .end: Double.infinity; case .pageUp: now.y - page; default: now.y + page }
             tree.scroll(i, to: SIMD2(now.x, y), glides: true, at: time)
+        case .delete:
+            guard let f = tree.fields[n], f.text.string.isEmpty, let back = tree.actions[n]?.back else { return false }
+            edit(back)
         default: return false
         }
         return true
@@ -362,16 +369,17 @@ extension Tree {
     }
     /// Stops what still moves where it is seen now.
     fileprivate mutating func catchScroll(_ n: Int32, at time: Double) {
-        let far = longestScroll(of: n)
+        guard let now = spaces[n]?.place.scroll(at: time) else { return }
+        let to = scrollable(n, now)
         animate(n) { p in
-            p.scroll = pointwiseMin(pointwiseMax(p.scroll(at: time), .zero), far)
+            p.scroll = to
             p.glide = .none; p.x = .none; p.y = .none; p.pose.x = 0; p.pose.y = 0; p.scrolled = time
         }
         spaces[n]?.excess = .zero
     }
     fileprivate mutating func pull(_ n: Int32, by d: SIMD2<Double>, at time: Double) {
         guard let s = spaces[n] else { return }
-        let far = longestScroll(of: n), wanted = s.place.scroll + s.excess - d, to = pointwiseMin(pointwiseMax(wanted, .zero), far)
+        let far = longestScroll(of: n), wanted = s.place.scroll + s.excess - d, to = scrollable(n, wanted)
         let excess = wanted - to, size = pointwiseMax(SIMD2<Double>(boxes[n].size), SIMD2(repeating: 1))
         // However far the finger goes, it never comes farther than the size of what is seen.
         func soft(_ v: Double, _ size: Double) -> Float { let a = v.magnitude; return Float((v < 0 ? -1 : 1) * (1 - 1 / (a * 0.55 / size + 1)) * size) }
@@ -381,20 +389,31 @@ extension Tree {
             p.pose.x = far.x > 0 ? soft(excess.x, size.x) : 0; p.pose.y = far.y > 0 ? soft(excess.y, size.y) : 0
         }
     }
-    /// Lets it go on by itself, slower and slower.
-    fileprivate mutating func fling(_ n: Int32, speed v: SIMD2<Double>, at time: Double) {
-        guard let s = spaces[n] else { return }
+    /// Lets it go on by itself, slower and slower. Returns the child it will stop at, if it stops at children.
+    fileprivate mutating func fling(_ n: Int32, speed v: SIMD2<Double>, at time: Double) -> Int? {
+        guard let s = spaces[n] else { return nil }
         if s.excess != .zero {
             spaces[n]?.excess = .zero
-            return animate(n) { p in
+            animate(n) { p in
                 p.take(Pose(), .spring(duration: 0.5), at: time)
                 p.scrolled = time
             }
+            return boxes[n].style.snaps ? stop(n, near: s.place.scroll).child : nil
         }
         // A spring without swing that starts at the right speed is nothing but friction. One that is stopped by the end goes a little beyond.
-        let friction = 0.325, from = s.place.scroll
-        guard v.y.magnitude > 20, scroll(n, to: SIMD2(from.x, from.y - v.y * friction), at: time) else { return }
-        let way = from.y - scroll(of: n).y, isShort = way.magnitude < v.y.magnitude * friction * 0.98
-        spaces[n]?.place.glide = Motion(.spring(duration: isShort ? 0.6 : 2 * .pi * friction), from: Float(way), speed: Float(-v.y), at: time)
+        let friction = 0.325, from = s.place.scroll, wanted = from - v * friction, snaps = boxes[n].style.snaps
+        let to = snaps ? stop(n, near: wanted) : (at: scrollable(n, wanted), child: 0)
+        guard snaps || max(v.x.magnitude, v.y.magnitude) > 20, scroll(n, to: to.at, at: time) else { return snaps ? to.child : nil }
+        func motion(_ i: Int) -> Motion {
+            let way = from[i] - to.at[i], isShort = snaps || way.magnitude < v[i].magnitude * friction * 0.98
+            return way == 0 ? .none : Motion(.spring(duration: snaps ? 0.45 : isShort ? 0.6 : 2 * .pi * friction), from: Float(way), speed: Float(-v[i]), at: time)
+        }
+        spaces[n]?.place.x = motion(0); spaces[n]?.place.glide = motion(1)
+        return snaps ? to.child : nil
+    }
+    /// Scrolls to a child of an element that stops at children.
+    mutating func go(_ n: Int32, to child: Int, glides: Bool, at time: Double) {
+        let all = stops(n)
+        if all.indices.contains(child) { scroll(n, to: all[child], glides: glides, at: time) }
     }
 }

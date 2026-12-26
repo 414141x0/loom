@@ -81,6 +81,12 @@ public struct DisplayList: ~Copyable {
         takePatches(into: &d.patches)
     }
 
+    /// Lets the next picture take the place of this one little by little, from somewhere in points or everywhere at once.
+    mutating func wipe(from p: SIMD2<Float>?, at time: Double) {
+        composition.wipe = Composition.Wipe(from: p.map { $0 * view.scale }, start: time)
+        isOther = true
+    }
+
     private mutating func note(_ r: Range<Int>) {
         changed = changed.union(r)
     }
@@ -217,10 +223,14 @@ public struct DisplayList: ~Copyable {
 
         if slot >= 0, !isWhole { here = .zero &- (tree.spaces[n]?.place.anchor ?? .zero); there = here; inside = SpaceRecord.number(ofSlot: slot) }
         let forThose = Around(at: here, was: there, from: old, base: first, space: inside, isForced: isForced)
-        var c = tree.boxes[n].first
-        while c >= 0 {
-            if !tree.boxes[c].style.isDetached || tree.nodes[c].flags.contains(.isLeaving), !tree.boxes[c].isSkipped, emit(c, forThose, &tree) { isPartial = true }
-            c = tree.boxes[c].next
+        for isRaised in tree.hasRaised ? [false, true] : [false] {
+            var c = tree.boxes[n].first
+            while c >= 0 {
+                let f = tree.nodes[c].flags
+                if !tree.boxes[c].style.isDetached || f.contains(.isLeaving), !tree.boxes[c].isSkipped, f.contains(.isRaised) == isRaised || !tree.hasRaised,
+                   emit(c, forThose, &tree) { isPartial = true }
+                c = tree.boxes[c].next
+            }
         }
         if slot >= 0, tree.boxes[n].style.scrolls.contains(.vertical), tree.boxes[n].extent.y > tree.boxes[n].size.y + 0.5 {
             paintBar(n, space: SpaceRecord.number(ofSlot: slot) &+ 1, tree)

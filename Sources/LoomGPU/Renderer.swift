@@ -15,7 +15,9 @@ public import Loom
 public struct Renderer<Device: GPUDevice>: ~Copyable {
     private struct Copy { var buffer: GPUBuffer?, stale: Range<Int>? }
 
-    private let pipeline: GPUPipeline, small: GPUPipeline, blur: GPUPipeline
+    private let pipeline: GPUPipeline, small: GPUPipeline, blur: GPUPipeline, wipe: GPUPipeline, format: GPUPixelFormat
+    /// The picture before everything has changed at once, and when and how large the last one was.
+    private var past: GPUTexture?, last: (time: Double, width: Int, height: Int)?
     /// Pictures of what is behind floating glass: as they are painted, blurred along one way, and blurred along both.
     private var frosts: [(painted: GPUTexture, half: GPUTexture, whole: GPUTexture)] = [], frostSize = SIMD2(0, 0)
     private var lights: GPUFrameBuffer
@@ -46,10 +48,12 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         let whole = try make("loom_vertex", "loom_fragment", target, blends: isBound)
         let quarter = try make("loom_vertex", "loom_fragment", .rgba16Float, blends: isBound)
         let soft = try make("loom_whole", "loom_blur", .rgba16Float, blends: false)
-        pipeline = whole; small = quarter; blur = soft
-        lights = GPUFrameBuffer(framesInFlight: framesInFlight)
-        copies = [Copy](repeating: Copy(buffer: nil, stale: nil), count: framesInFlight)
-        spaces = GPUFrameBuffer(framesInFlight: framesInFlight)
+        let hole = try make("loom_whole", "loom_wipe", target, blends: true)
+        pipeline = whole; small = quarter; blur = soft; wipe = hole; format = target
+        // One more, for the frame in which the last picture is painted once again.
+        lights = GPUFrameBuffer(framesInFlight: framesInFlight + 1)
+        copies = [Copy](repeating: Copy(buffer: nil, stale: nil), count: framesInFlight + 1)
+        spaces = GPUFrameBuffer(framesInFlight: framesInFlight + 1)
     }
 
     /// What there is to do for a frame.
@@ -68,14 +72,28 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
 
     /// Takes over what is new in an interface.
     public mutating func take(_ delivery: inout Delivery, with device: inout Device) throws(GPUError) {
+        if delivery.wipes(composition) { try keep(with: &device) }
         for p in delivery.takePatches() { try send(p, pageSize: delivery.pageSize, with: &device) }
         guard let c = delivery.take(into: &composition) else { return }
         for i in copies.indices { copies[i].stale = copies[i].stale.map { min($0.lowerBound, c.lowerBound)..<max($0.upperBound, c.upperBound) } ?? c }
     }
 
+    /// Paints what was seen last into a picture, before it is something else.
+    private mutating func keep(with device: inout Device) throws(GPUError) {
+        guard let last, last.width > 0, last.height > 0 else { return }
+        let f = try draw(at: last.time, width: last.width, height: last.height, with: &device)
+        if f.draws.isEmpty { return }
+        let t = try device.makeTexture(width: last.width, height: last.height, format: format)
+        if let past { old.append((past, copies.count)) }
+        past = t
+        // It has to be there before the pictures of letters and lines in it are others. That takes some milliseconds, once.
+        try device.wait(for: device.submit(f.before + [GPUPass(target: t, clearColor: .zero, draws: f.draws)]))
+    }
+
     /// What to draw at a time on something `width` by `height` pixels large.
     public mutating func draw(at time: Double, width: Int, height: Int, with device: inout Device) throws(GPUError) -> Frame {
         sent = 0
+        last = (time, width, height)
         for i in retired.indices { retired[i].frames &-= 1 }
         while let i = retired.firstIndex(where: { $0.frames < 0 }) { device.release(retired.remove(at: i).buffer) }
 
@@ -144,6 +162,16 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         }
         let (all, textures) = try arguments(grain: 1, frosts: ends.count)
         frame.draws = [GPUDraw(pipeline, instanceCount: count, arguments: all, buffers: [buffer, table, lit], textures: textures)]
+        if let t = past {
+            if let w = composition.wipe, !w.isDone(at: time) {
+                let s = w.state(at: time, width: Float(width), height: Float(height))
+                var b = GPUArguments()
+                b.append(SIMD2(Float(width), Float(height))); b.append(s.place); b.append(s.radius); b.append(s.opacity)
+                b.append(composition.scale); b.append(Float(0)); b.append(try device.address(of: t))
+                frame.draws.append(GPUDraw(wipe, instanceCount: 1, arguments: b, textures: [t]))
+                frame.isMoving = true
+            } else { old.append((t, copies.count)); past = nil }
+        }
         return frame
     }
 

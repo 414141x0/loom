@@ -20,6 +20,35 @@ public struct Locale: Equatable, Sendable {
     }
     public var isRightToLeft: Bool { switch base { case "ar", "he", "fa", "ur", "ps", "sd", "ug", "yi", "dv", "ckb", "syr": true; default: false } }
 
+    /// A number as it is written in the language, with its signs between thousands and before parts. Digits are those of the West, which are
+    /// read everywhere.
+    public func text(_ v: Double, digits: Int = 0) -> String {
+        guard v.isFinite, v.magnitude < 1e15 else { return "\(v)" }
+        var unit = 1
+        for _ in 0..<max(digits, 0) { unit *= 10 }
+        let n = Int((v.magnitude * Double(unit)).rounded(.toNearestOrAwayFromZero)), whole = String(n / unit), rest = String(n % unit)
+        let (group, point) = signs, isIndian = language.hasSuffix("IN") || ["hi", "bn", "mr", "gu", "ta", "te", "kn", "ml", "pa"].contains(base)
+        var out = v < 0 && n > 0 ? "\u{2212}" : "", left = whole.count
+        for c in whole {
+            // Thousands, and in India hundreds of them after the first.
+            if left < whole.count, left == 3 || left > 3 && (isIndian ? left % 2 == 1 : left % 3 == 0) { out += group }
+            out.append(c); left -= 1
+        }
+        if digits > 0 { out += point + String(repeating: "0", count: digits - rest.count) + rest }
+        return out
+    }
+    public func text(_ v: Int) -> String { text(Double(v)) }
+    private var signs: (group: String, point: String) {
+        switch base {
+        case "de" where language == "de-CH": ("\u{2019}", ".")
+        case "de", "it", "nl", "id", "tr", "el", "da", "hr", "sl", "ro", "vi": (".", ",")
+        case "es" where language == "es-MX": (",", ".")
+        case "es", "pt": (".", ",")
+        case "fr", "ru", "uk", "be", "pl", "cs", "sk", "sv", "nb", "no", "nn", "fi", "hu", "bg", "lt", "lv", "et": ("\u{202F}", ",")
+        default: (",", ".")
+        }
+    }
+
     public enum Plural: UInt8, Sendable, CaseIterable { case zero, one, two, few, many, other }
     /// Which form a language has for a number of things, by the rules of Unicode's CLDR for whole numbers.
     public func plural(_ count: Int) -> Plural {

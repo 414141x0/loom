@@ -35,7 +35,11 @@ extension UI {
         control(.button, style, label, state: state, Actions(press: action, key: key), line, column, body)
     }
 
-    public enum ButtonKind: Sendable { case plain, prominent, borderless }
+    public enum ButtonKind: Sendable {
+        case plain, prominent, borderless
+        /// Nothing but what is in it, for what looks like something to press already.
+        case bare
+    }
 
     /// - Parameters:
     ///   - symbol: Stands before the title.
@@ -49,15 +53,40 @@ extension UI {
         // In a menu, titles are below each other.
         if fills { s = s.width(.fill).padding(9, 5).radius(.concentric).justify(.start).gap(8) }
         let isAlone = symbol != nil && (!showsTitle || title.isEmpty), title = title.isEmpty ? symbol?.name ?? "" : title
-        if isAlone { s = s.padding(7, 7) }
+        if isAlone { s = s.padding(kind == .bare ? 4 : 7, kind == .bare ? 4 : 7) }
         pressable(title, s, isGrave: isGrave, key: key, line: line, column: column, { ui in
             var look = TextLook(13, Typeface(weight: fills ? 400 : 500)).lines(1)
-            look.color = isOn ? kind == .borderless && isGrave ? ui.theme.danger : nil : ui.theme.text.opacity(0.4)
+            look.color = isOn ? isGrave && kind != .prominent ? ui.theme.dangerText : nil : ui.theme.text.opacity(0.4)
             // What can't be taken back is said twice: by its colour, and by being bold.
             if isGrave, kind != .prominent { look.face.weight = 700 }
             if let symbol { ui.symbol(symbol, .beside(look)) }
             if isAlone { ui.help(title) } else { ui.caption(title, look) }
         }, action: action)
+    }
+    /// A button that does nothing until it was held for a while. Meanwhile it fills up, and empties at once if it is let go.
+    ///
+    /// For what can't be taken back and doesn't need words to be confirmed. Agents and those who can't hold it confirm it instead.
+    public mutating func holdButton(
+        _ title: String, symbol: Symbol? = nil, seconds: Double = 2, line: UInt32 = #line, column: UInt32 = #column, action: @escaping Action
+    ) {
+        let danger = theme.dangerText, s = look(of: .plain, isGrave: true)
+        control(.button, s.padding(0).clipped().arranged(.stack), title, state: .grave, Actions(press: action, hold: seconds), line, column) { ui in
+            let isHeld = ui.state(false)
+            ui.with { $0.touch = { $1[isHeld] = $0 } }
+            var under = Style.fills()
+            under.box.isExtra = true
+            ui.container(under) { ui in
+                if ui[isHeld] {
+                    let fill = Transition.move(.leading)
+                    ui.container(Style.fills().fill(danger.opacity(0.35)).transition(.asymmetric(fill.animation(.linear(duration: seconds)), fill.animation(.linear(duration: 0.2))))) { _ in }
+                }
+            }
+            ui.container(Style.padding(12, 5).gap(6).arranged(.row, align: .center)) { ui in
+                let look = TextLook(13, Typeface(weight: 700)).lines(1).color(danger)
+                if let symbol { ui.symbol(symbol, .beside(look)) }
+                ui.caption(title, look)
+            }
+        }
     }
     /// A small number or word on something, that wants to be seen.
     public mutating func badge(_ text: String, line: UInt32 = #line, column: UInt32 = #column) {
@@ -70,6 +99,7 @@ extension UI {
         case .plain: s.glass(Glass(frost: 0.4, height: 3))
         case .prominent: s.glass(.tinted(isGrave ? theme.danger : theme.accent))
         case .borderless: s.hover(theme.hover).pressed(theme.press)
+        case .bare: { var s = Style.plain.arranged(.row, align: .center); s.hugs = true; return s }()
         }
     }
 
@@ -154,9 +184,11 @@ extension UI {
     public mutating func onHover(_ body: @escaping (Bool, inout Edit) -> Void) { with { $0.hover = body } }
     /// Tells when the element that is being made is pressed, and when it is let go.
     public mutating func onTouch(_ body: @escaping (Bool, inout Edit) -> Void) { with { $0.touch = body } }
+    /// Says what the element that is being made amounts to: the number behind a bar, for those who can't see it.
+    public mutating func value(_ text: String) { let n = cursor.parent; describe(n, label: tree.nodes[n].label, value: text) }
     /// Says what the element that is being made is for, to those who wait over it. The first one makes them wait, those next to it don't.
     public mutating func help(_ text: String) { with { $0.help = text } }
-    private mutating func with(_ change: (inout Actions) -> Void) {
+    mutating func with(_ change: (inout Actions) -> Void) {
         let n = cursor.parent
         var a = tree.actions[n] ?? Actions()
         change(&a)

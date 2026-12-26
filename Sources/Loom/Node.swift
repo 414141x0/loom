@@ -63,6 +63,10 @@ struct Actions {
     var hold: Double?
     /// What it is for, for those who wait there.
     var help: String?
+    /// Is told at which child it comes to rest, if it scrolls from one to the next.
+    var stop: ((Int, inout Edit) -> Void)?
+    /// What a field does when its text is complete, and when somebody deletes before its beginning.
+    var submit: Action?, back: Action?
     var named: [(name: String, body: Action)] = []
     /// Keys that press it from anywhere.
     var key: KeyChord?
@@ -126,6 +130,8 @@ struct Node {
         static let isGhost = Flags(rawValue: 1 << 18)
         /// As large as the window, to put everything behind it out of focus.
         static let isVeil = Flags(rawValue: 1 << 19)
+        /// In front of those after it.
+        static let isRaised = Flags(rawValue: 1 << 20)
     }
 
     /// Where it was called from.

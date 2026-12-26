@@ -83,11 +83,13 @@ public struct BoxStyle: Equatable, BitwiseCopyable, Sendable {
     /// Width by height, where the height isn't given otherwise.
     public var aspect: Float = 0
     public var scrolls: ScrollAxes = []
+    /// Whether it comes to rest only where a child begins.
+    public var snaps = false
     /// Where it is in a parent with a `free` arrangement.
     public var place = SIMD2<Float>(0, 0)
     /// How far it is moved from where it belongs. Nobody else makes room for that.
     public var shift = SIMD2<Float>(0, 0)
-    /// Whether its parent is as large as it would be without it, in a stack.
+    /// Whether its parent is as large as it would be without it, in a stack. In what scrolls from child to child, it is only room at an end.
     public var isExtra = false
     /// Whether it is in nobody's way: it is laid out by itself, and put somewhere by its owner.
     public var isDetached = false

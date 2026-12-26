@@ -38,10 +38,14 @@ extension UI {
     ) {
         field(title, self[text], placeholder: placeholder, look, isMultiline: isMultiline, style, line: line, column: column) { $1[text] = $0 }
     }
-    /// The same for a text that is kept in some other way. `set` gets the new one.
+    /// The same for a text that is kept in some other way.
+    /// - Parameters:
+    ///   - submit: What the key for a new line does, in a field with only one.
+    ///   - back: What deleting does when there is nothing left to delete.
+    ///   - set: Gets the new text.
     public mutating func field(
         _ title: String, _ string: String, placeholder: String = "", _ look: TextLook = .body, isMultiline: Bool = false, _ style: Style? = nil,
-        line: UInt32 = #line, column: UInt32 = #column, set: @escaping (String, inout Edit) -> Void
+        line: UInt32 = #line, column: UInt32 = #column, submit: Action? = nil, back: Action? = nil, set: @escaping (String, inout Edit) -> Void
     ) {
         let theme = theme, n = element(.field, line, column)
         var look = look
@@ -58,7 +62,7 @@ extension UI {
             tree.boxes.mark(n); tree.repaint(n)
         } else if tree.fields[n]?.look != look { tree.fields[n]?.look = look; tree.repaint(n) }
         describe(n, label: title, value: string)
-        tree.actions[n] = Actions(set: set)
+        tree.actions[n] = Actions(set: set, submit: isMultiline ? nil : submit, back: back)
         fill(n) { ui in if string.isEmpty, !placeholder.isEmpty { ui.caption(placeholder, look.color(theme.secondary.opacity(0.7))) } }
     }
 

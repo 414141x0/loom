@@ -2,7 +2,7 @@
 // Values that views read and write.
 
 public import LoomFlow
-import Loom
+public import Loom
 import LoomFoundation
 public import LoomLight
 
@@ -139,7 +139,13 @@ public struct EnvironmentValues {
     var isNarrowNow = false
     /// Whether dark or light ink is read.
     public internal(set) var colorScheme = ColorScheme.light
+    /// The colours that go with what is around it: of texts, of lines, and of what is most important.
+    public let theme: Theme
+    /// Whether reading goes from right to left. Rows, columns and edges heed that by themselves.
+    public let isMirrored: Bool
     let now: Daylight
+    /// Whether the person wants things to fade instead of moving. What moves by itself heeds that by itself.
+    public let prefersLessMotion: Bool
     /// The sky over this place, now. Who reads it is made again when the sun has moved.
     public var daylight: Daylight { Scope.note(Sky()); return now }
     private struct Sky: Readable { func read(in ui: inout UI) { _ = ui.daylight } }

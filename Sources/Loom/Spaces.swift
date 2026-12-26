@@ -25,14 +25,41 @@ extension Tree {
         if let l = lists[n] { size.y = l.heights.total + Double(boxes[n].style.padding.top + boxes[n].style.padding.bottom) }
         return pointwiseMax(size - SIMD2<Double>(boxes[n].size), .zero)
     }
+    /// The nearest place that an element can be scrolled to. Where reading goes to the left, so does what can't be seen yet: less than 0.
+    func scrollable(_ n: Int32, _ p: SIMD2<Double>) -> SIMD2<Double> {
+        let far = longestScroll(of: n), isMirrored = boxes[n].isMirrored
+        return SIMD2(min(max(p.x, isMirrored ? -far.x : 0), isMirrored ? 0 : far.x), min(max(p.y, 0), far.y))
+    }
+    /// Where to scroll so that a child begins where the first one does, for each child. An extra one is only room at an end.
+    func stops(_ n: Int32) -> [SIMD2<Double>] {
+        let pad = boxes[n].style.padding, isAcross = boxes[n].style.scrolls.contains(.horizontal), now = scroll(of: n)
+        var all: [SIMD2<Double>] = [], room: Float = 0, c = present(boxes[n].first)
+        while c >= 0 {
+            let b = boxes[c]
+            c = present(b.next)
+            if b.style.isExtra { if all.isEmpty { room = isAcross ? b.size.x : b.size.y }; continue }
+            if b.style.isDetached { continue }
+            let x = b.isMirrored ? b.origin.x + b.size.x - boxes[n].size.x + pad.start + room : b.origin.x - pad.start - room
+            all.append(scrollable(n, isAcross ? SIMD2(Double(x), now.y) : SIMD2(now.x, Double(b.origin.y - pad.top - room))))
+        }
+        return all
+    }
+    /// The stop that is nearest to a place, and which child is there.
+    func stop(_ n: Int32, near p: SIMD2<Double>) -> (at: SIMD2<Double>, child: Int) {
+        var best = (at: scrollable(n, p), child: 0), least = Double.infinity
+        for (i, s) in stops(n).enumerated() { let d = s - p, way = d.x.magnitude + d.y.magnitude; if way < least { least = way; best = (s, i) } }
+        return best
+    }
 
     /// Scrolls an element, at once or little by little. Returns whether it wasn't there already.
     @discardableResult
     mutating func scroll(_ n: Int32, to p: SIMD2<Double>, glides: Bool = false, at time: Double) -> Bool {
         guard let s = spaces[n]?.place else { return false }
-        let to = pointwiseMin(pointwiseMax(p, .zero), longestScroll(of: n))
+        let to = scrollable(n, p)
         if to == s.scroll { return false }
-        spaces[n]?.place.glide = glides ? s.glide.onward(.smooth, by: Float(s.scroll.y - to.y), at: time) : .none
+        let way = s.scroll - to
+        spaces[n]?.place.glide = glides ? s.glide.onward(.smooth, by: Float(way.y), at: time) : .none
+        spaces[n]?.place.x = glides ? s.x.onward(.smooth, by: Float(way.x), at: time) : .none
         spaces[n]?.place.scroll = to
         spaces[n]?.place.scrolled = time
         needsSpaces = true
@@ -87,7 +114,7 @@ extension DisplayList {
             s.place.settle(view.time)
             if s.place.scrolls {
                 let far = tree.longestScroll(of: n)
-                s.place.scroll = pointwiseMin(pointwiseMax(s.place.scroll, .zero), far)
+                s.place.scroll = tree.scrollable(n, s.place.scroll)
                 s.place.far = far.y; s.place.bar = Self.barLength(s.place.size.y, of: tree.boxes[n].extent.y)
                 // Before places in it get too large, they are counted from somewhere else.
                 let q = SIMD2<Int32>(clamping: SIMD2<Int64>((s.place.scroll(at: view.time) * Double(view.scale)).rounded(.toNearestOrAwayFromZero)))

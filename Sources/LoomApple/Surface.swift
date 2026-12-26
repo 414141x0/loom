@@ -82,14 +82,14 @@ import QuartzCore
     private func lookUp() { ui.setDaylight(Daylight(at: Clock.now, from: Self.place)); if appearance.value == .adaptive { seen = nil }; wake() }
     /// Takes the light that was chosen.
     private func light() {
-        let a = appearance.value
+        let a = appearance.value, wipes = stage.frames > 0
         if a == seen { return }
         seen = a
         switch a {
-        case .system: ui.setLighting(isSystemDark ? .dark : .light); turned(nil)
-        case .light: ui.setLighting(.light); turned(false)
-        case .dark: ui.setLighting(.dark); turned(true)
-        case .adaptive: ui.setLighting(Lighting(Daylight(at: Clock.now, from: Self.place))); turned(ui.lighting.isDark)
+        case .system: ui.setLighting(isSystemDark ? .dark : .light, wipes: wipes); turned(nil)
+        case .light: ui.setLighting(.light, wipes: wipes); turned(false)
+        case .dark: ui.setLighting(.dark, wipes: wipes); turned(true)
+        case .adaptive: ui.setLighting(Lighting(Daylight(at: Clock.now, from: Self.place)), wipes: wipes); turned(ui.lighting.isDark)
         }
     }
 

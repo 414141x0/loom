@@ -4,7 +4,7 @@
 public import Loom
 import LoomFlow
 import LoomLayout
-import VectorSymbols
+public import VectorSymbols
 
 /// A text, in any language and script. It takes as many lines as it needs.
 public struct Text: Primitive {
@@ -96,13 +96,25 @@ public struct Slider<Value: BinaryFloatingPoint>: Primitive {
 public struct TextField: Primitive {
     let title: String, isMultiline: Bool
     @Binding var text: String
+    private var isPlain = false, submit: (() -> Void)?, back: (() -> Void)?
     /// - Parameter title: What it is for. It is shown while the field is empty.
     public init(_ title: String, text: Binding<String>, isMultiline: Bool = false) {
         self.title = title; _text = text; self.isMultiline = isMultiline
     }
+    /// Without a hollow of its own, in something that has one.
+    public func plain() -> TextField { var f = self; f.isPlain = true; return f }
+    /// Does something with the text when the key for a new line is pressed.
+    public func onSubmit(_ action: @escaping () -> Void) -> TextField { var f = self; f.submit = action; return f }
+    /// Does something when there is nothing left to delete, and somebody deletes.
+    public func onDeleteBackward(_ action: @escaping () -> Void) -> TextField { var f = self; f.back = action; return f }
     public func _make(_ box: Box, _ ui: inout UI) {
         let now = Scope.reading(&ui) { text }, look = Scope.around.look.text
-        ui.apart(box) { $0.field(title, now, placeholder: title, look, isMultiline: isMultiline, set: Scope.action { text = $0 }) }
+        let plain = Style.width(.fill).minimum(width: 40, height: look.size * 1.3).clipped()
+        ui.apart(box) {
+            $0.field(
+                title, now, placeholder: title, look, isMultiline: isMultiline, isPlain ? plain : nil, submit: submit.map { Scope.action($0) }, back: back.map { Scope.action($0) },
+                set: Scope.action { text = $0 })
+        }
     }
 }
 /// How much of something is done, or, without a value, that something is being done.

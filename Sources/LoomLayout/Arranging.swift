@@ -156,7 +156,8 @@ extension Boxes {
                 var e = Share(box: c, weight: 1, least: b.least[axis], most: b.natural[axis], size: b.natural[axis], isFixed: false)
                 switch l.kind {
                 case .points: e.size = b.style.clamp(l.value, axis); e.isFixed = true; fixed += e.size
-                case .part: e.size = b.style.clamp(l.value * room, axis); e.isFixed = true; fixed += e.size
+                // Where it scrolls, that is a part of what can be seen at once.
+                case .part: e.size = b.style.clamp(l.value * (s.scrolls(axis) ? max(boxes[i].size[axis] - s.inset(axis), 0) : room), axis); e.isFixed = true; fixed += e.size
                 case .fit: wanted += e.size
                 case .fill: e.weight = -l.value; e.most = b.style.maximum[axis]; hasFill = true; fillLeast += e.least
                 }

@@ -156,7 +156,7 @@ public struct List<Data: RandomAccessCollection, ID: Hashable, Row: View>: Primi
         ui.apart(box) { ui in
             let style = Style.fills().padding(Edges(bottom: around.look.room))
             ui.list(name, count: data.count, rowHeight: rowHeight, id: { id(element($0)) }, style) { ui, i in
-                Scope.within(around) { ui.container(Style.width(.fill).padding(14, 6)) { $0.make { row(element(i)) } } }
+                Scope.within(around) { ui.container(Style.width(.fill).padding(around.look.insets.x, around.look.insets.y)) { $0.make { row(element(i)) } } }
             }
         }
     }

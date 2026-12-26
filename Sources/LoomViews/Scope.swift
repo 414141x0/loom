@@ -1,7 +1,7 @@
 // LoomViews/Scope.swift
 // What is going on while views are made and used.
 
-import Loom
+package import Loom
 import LoomFlow
 import LoomFoundation
 import LoomLight
@@ -9,11 +9,11 @@ import LoomLight
 /// What property wrappers have to know and can't be told: which view is asking, whether it is being made or used, and by which edit.
 ///
 /// A body and an action run from beginning to end on the main actor, so that what is said here holds for all of it.
-enum Scope {
+package enum Scope {
     static var around = Around()
     /// What a body has read so far, or `nil` if none is being read.
     private static var reads: [any Readable]?
-    static var values = EnvironmentValues(now: Daylight(sun: Sun(altitude: 30, azimuth: 200)))
+    static var values = EnvironmentValues(theme: Theme(isLight: false), isMirrored: false, now: Daylight(sun: Sun(altitude: 30, azimuth: 200)), prefersLessMotion: false)
     private static var lastNumber: UInt64 = 0
     /// A number that is given only once.
     static func nextNumber() -> UInt64 { lastNumber += 1; return lastNumber }
@@ -30,10 +30,10 @@ enum Scope {
     }
 
     /// Looks at values. What is being made depends on them from now on.
-    static func reading<R>(_ ui: inout UI, _ body: () -> R) -> R {
+    package static func reading<R>(_ ui: inout UI, _ body: () -> R) -> R {
         let outer = reads
         reads = []
-        values = EnvironmentValues(isNarrowNow: ui.isNarrowNow, colorScheme: ui.lighting.isDark ? .dark : .light, now: ui.currentDaylight.value)
+        values = EnvironmentValues(isNarrowNow: ui.isNarrowNow, colorScheme: ui.lighting.isDark ? .dark : .light, theme: ui.theme, isMirrored: ui.isMirrored, now: ui.currentDaylight.value, prefersLessMotion: ui.prefersLessMotion)
         let result = body()
         for r in reads ?? [] { r.read(in: &ui) }
         reads = outer
@@ -75,6 +75,8 @@ struct Around {
         var showsTitles = true
         /// Room at the end of what scrolls, for what floats over it.
         var room: Float = 0
+        /// Around each row of a list.
+        var insets = SIMD2<Float>(14, 6)
     }
     var look = Look()
     var key: KeyChord?

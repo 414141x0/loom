@@ -30,6 +30,11 @@ public struct Color: Equatable, Hashable, BitwiseCopyable, Sendable {
     }
     public var isClear: Bool { bits &>> 24 == 0 }
     /// The same colour, of which less can be seen.
+    /// The same colour with more light on it, as at the upper edge of something round.
+    public func lighter(_ v: Float) -> Color {
+        func up(_ shift: UInt32) -> UInt32 { let c = Float(bits &>> shift & 0xFF); return UInt32(min(max(c + (255 - c) * v, 0), 255)) &<< shift }
+        return Color(bits: up(0) | up(8) | up(16) | bits & 0xFF00_0000)
+    }
     public func opacity(_ v: Float) -> Color { Color(bits: bits & 0xFF_FFFF | UInt32(min(max(opacity * v, 0), 1) * 255 + 0.5) &<< 24) }
 }
 
@@ -104,6 +109,8 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     /// How it is seen: how much, how large, how far turned, and around which point.
     var opacity: Float = 1, scale: Float = 1, turn: Float = 0, pivot = SIMD2<Float>(0.5, 0.5), offset = SIMD2<Float>(0, 0)
     var manner = Manner()
+    /// Whether it is in front of those after it, and how much smaller it is the farther it is from the middle of what it is scrolled in.
+    var isRaised = false, recedes: Float = 0
     /// Whether it takes all the room there is if something in it does.
     package var hugs = false
     /// Whether it is only there to hold something: glass in it is on the level of what is around it.
@@ -145,6 +152,10 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     /// In a parent with a `free` arrangement.
     public func place(_ x: Float, _ y: Float) -> Style { with { $0.box.place = SIMD2(x, y) } }
 
+    /// In front of those after it, as what is lifted.
+    public func raised(_ isRaised: Bool = true) -> Style { with { $0.isRaised = isRaised } }
+    /// Smaller and fainter the farther it is from the middle of what it is scrolled in. 0.2 is a fifth smaller at the edge.
+    public func receding(_ v: Float = 0.2) -> Style { with { $0.recedes = v } }
     /// Whether all in a row are as wide as the widest.
     public func even() -> Style { with { $0.box.isEven = true } }
     /// Moves it from where it belongs. The others don't make room for it.
@@ -189,6 +200,7 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
 // The same, to start a chain with.
 extension Style {
     public static func gap(_ v: Float) -> Style { plain.gap(v) }
+    public static func gap(_ v: Float, lines: Float) -> Style { plain.gap(v, lines: lines) }
     public static func padding(_ v: Float) -> Style { plain.padding(v) }
     public static func padding(_ x: Float, _ y: Float) -> Style { plain.padding(x, y) }
     public static func width(_ v: Length) -> Style { plain.width(v) }
@@ -234,8 +246,11 @@ public struct Theme: Equatable, BitwiseCopyable, Sendable {
     public internal(set) var isStrong = false
     /// The colour of what is most important, of what can't be taken back, and of what everything lies on.
     public internal(set) var accent = Color(0x2F6FED), danger = Color(0xD1343A), canvas = Color(0xF2F2F3)
-    init(isLight: Bool) { self.isLight = isLight }
+    package init(isLight: Bool) { self.isLight = isLight }
 
+    /// The same as the colour of a text. In the dark, they are lighter, so that they can be read.
+    public var accentText: Color { isLight ? accent.lighter(0.36) : accent }
+    public var dangerText: Color { isLight ? danger.lighter(0.42) : danger }
     public var text: Color { isLight ? Color(0xF7F8FA) : Color(0x12141A) }
     /// As faint as it may be to be read everywhere.
     public var secondary: Color { isStrong ? text : text.opacity(isLight ? 0.84 : 0.76) }

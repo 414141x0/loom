@@ -439,5 +439,29 @@ enum Shader {
         }
         return half4(sum / all);
     }
+
+    // MARK: - From one light to another
+
+    struct WipeArguments {
+        float2 size, place;
+        float radius, opacity, scale, unused;
+    #ifndef BOUND
+        texture2d<half> from;
+    #endif
+    };
+    /// The picture before, with a hole in it. The edge of the hole is a little soft, as that of a drop.
+    fragment half4 loom_wipe(Whole c [[stage_in]], constant WipeArguments& a [[buffer(0)]]
+    #ifdef BOUND
+        , texture2d<half> from [[texture(0)]]
+    #endif
+    ) {
+    #ifndef BOUND
+        texture2d<half> from = a.from;
+    #endif
+        constexpr sampler near(coord::normalized, filter::nearest);
+        float edge = a.radius > 0 ? saturate((distance(c.at * a.size, a.place) - a.radius) / (a.scale * 3) + 0.5) : 1;
+        half k = half(edge * a.opacity);
+        return half4(from.sample(near, c.at).rgb * k, k);
+    }
     """
 }

@@ -153,7 +153,7 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         if s == "\n", surface.with({ $0.key(KeyChord(.enter)) }) { return }
         surface.with { _ = $0.editText { $0.insert(s) } }
     }
-    func deleteBackward() { surface.with { _ = $0.editText { $0.delete() } } }
+    func deleteBackward() { if surface.with({ $0.key(KeyChord(.delete)) }) { return }; surface.with { _ = $0.editText { $0.delete() } } }
 
     override func pressesBegan(_ presses: Set<UIPress>, with e: UIPressesEvent?) {
         let isTyping = surface.ui.withFocusedText { _ in true } ?? false

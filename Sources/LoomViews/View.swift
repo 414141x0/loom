@@ -102,7 +102,7 @@ public struct Box {
 
 extension UI {
     /// Makes something in an element of its own if something is wanted from it that it can't do.
-    mutating func apart(_ box: Box, _ body: (inout UI) -> Void) {
+    package mutating func apart(_ box: Box, _ body: (inout UI) -> Void) {
         if box.layers.isEmpty { body(&self) } else { container(box.holder) { body(&$0) } }
     }
 }

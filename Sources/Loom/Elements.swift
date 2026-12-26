@@ -80,6 +80,33 @@ extension UI {
         if s.box.height == .fit { s.box.height = .fill }
         container(s, .scroll, name, line: line, column: column, body)
     }
+    /// Children side by side, that are pushed along with a finger. It comes to rest where one of them begins.
+    ///
+    /// How wide they are, `.width(.part(1))` says as a part of what can be seen at once.
+    /// - Parameters:
+    ///   - share: How much of the width a child takes, so that it can be in the middle, with a part of the next one beside it.
+    ///   - current: The child to be at. When that is another one than before, it goes there.
+    ///   - stopped: Is told which child a finger has brought.
+    public mutating func pages(
+        _ name: String = "", _ style: Style = Style(), share: Float = 1, current: Int? = nil, line: UInt32 = #line, column: UInt32 = #column, _ body: (inout UI) -> Void,
+        stopped: @escaping (Int, inout Edit) -> Void = { _, _ in }
+    ) {
+        var s = style.arranged(.row)
+        s.box.scrolls = .horizontal; s.box.snaps = true
+        if s.box.width == .fit { s.box.width = .fill }
+        let last = kept(line: line, column: column) { Stop() }
+        container(s, .scroll, name, line: line, column: column) { ui in
+            let n = ui.cursor.parent
+            ui.with { $0.stop = { last.child = $0; stopped($0, &$1) } }
+            var room = Style.width(.part((1 - share) / 2))
+            room.box.isExtra = true
+            if share < 1 { ui.container(room) { _ in } }
+            body(&ui)
+            if share < 1 { ui.container(room) { _ in } }
+            if let current, last.child != current { last.child = current; ui.tree.goals.append((ui.tree.id(n), current, !ui.tree.nodes[n].flags.contains(.isNew))) }
+        }
+    }
+    private final class Stop { var child = 0 }
     /// Takes the room that the others leave.
     public mutating func spacer(line: UInt32 = #line, column: UInt32 = #column) { container(.fills(), line: line, column: column) { _ in } }
     /// A line between things.
@@ -189,9 +216,9 @@ extension UI {
         describe(n, label: string)
     }
     /// A text that is only a picture of what the element around it says.
-    package mutating func caption(_ string: String, _ look: TextLook, line: UInt32 = #line, column: UInt32 = #column) {
+    package mutating func caption(_ string: String, _ look: TextLook, _ style: Style = .plain, line: UInt32 = #line, column: UInt32 = #column) {
         // What a control is called is never cut off to make room for something else.
-        setText(element(.none, line, column), string, look, .plain, isWhole: true)
+        setText(element(.none, line, column), string, look, style, isWhole: true)
     }
 
     private mutating func setText(_ n: Int32, _ string: String, _ look: TextLook, _ style: Style, isWhole: Bool = false) {

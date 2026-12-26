@@ -225,7 +225,7 @@ final class HostView: NSView, @MainActor NSTextInputClient {
     override func keyDown(with e: NSEvent) {
         let isTyping = isEditing
         // While an input method composes, even Tab and Escape are its own.
-        if !hasMarkedText(), let k = chord(e), !isTyping || [.tab, .escape].contains(k.key), surface.with({ $0.key(k) }) { return }
+        if !hasMarkedText(), let k = chord(e), !isTyping || [.tab, .escape, .enter, .delete].contains(k.key), surface.with({ $0.key(k) }) { return }
         if isTyping { interpretKeyEvents([e]) } else { super.keyDown(with: e) }
     }
     private var isEditing: Bool { surface.ui.withFocusedText { _ in true } ?? false }
