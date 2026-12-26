@@ -171,7 +171,7 @@ Everything else is said in the language of agents, without a window.
 
 ## What was tried otherwise
 
-- *Constraints*, as in Cassowary: more general, and the time depends on how they are connected. What interfaces need can be said with rows, columns, grids and weights, in four sweeps.
+- *Constraints*, as in Cassowary: more general, and the time depends on how they are connected. What interfaces need can be said with rows, columns, grids and weights, in four sweeps. What can't be said here: that something lines up with something in another container, or that one is at least twice as wide as the other. The first takes a grid, the second a size.
 - *Comparing trees of values*: needs an allocation or a type for each element, and a second tree. Here the calls are the comparison.
 - *A copy of the screen behind each piece of glass*: is what makes glass expensive. Reading the tile gives the same for all that lies flat.
 - *Modes for light and dark*: two designs, neither of which fits the room one is in.
