@@ -4,6 +4,7 @@
 import FontLayout
 public import Loom
 import LoomFlow
+import LoomFoundation
 import LoomLight
 import LoomSystem
 import QuartzCore
@@ -130,7 +131,14 @@ import QuartzCore
         refresh()
         stage.paintNow()
     }
+    /// How far things were scrolled when the program ran before.
+    var scrolls: [Identity: SIMD2<Double>] = [:]
     func update(at time: Double) {
+        if !scrolls.isEmpty {
+            // Rows are measured when they are first seen, and only then it is known how far one can go.
+            for _ in 0..<2 { _ = ui.update(width: width, height: height, scale: scale, time: time); ui.scroll(to: scrolls) }
+            scrolls = [:]
+        }
         if ui.update(width: width, height: height, scale: scale, time: time) { isNew = true }
         if ui.epoch != told { told = ui.epoch; changed() }
     }

@@ -14,6 +14,7 @@
 #include <pthread.h>
 #include <ptrcheck.h>
 #include <signal.h>
+#include <spawn.h>
 #include <pthread/qos.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -25,6 +26,7 @@
 #include <sys/stat.h>
 #include <sys/syslimits.h>
 #include <sys/un.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -51,6 +53,13 @@ static inline int sys_open(const char *__sized_by(n) path __noescape, long n) {
     return sys_is_path(path, n) ? open(path, O_RDONLY | O_CLOEXEC) : -1;
 }
 static inline long sys_size(int fd) { struct stat s; return fstat(fd, &s) == 0 ? (long)s.st_size : -1; }
+/// When something was last changed, in seconds since 1970, less than 0 for a folder, and 0 if there is nothing.
+static inline double sys_changed(const char *__sized_by(n) path __noescape, long n) {
+    struct stat s;
+    if (!sys_is_path(path, n) || stat(path, &s) != 0) return 0;
+    double t = (double)s.st_mtimespec.tv_sec + (double)s.st_mtimespec.tv_nsec * 1e-9;
+    return S_ISDIR(s.st_mode) ? -t : t;
+}
 static inline int sys_remove(const char *__sized_by(n) path __noescape, long n) { return sys_is_path(path, n) ? unlink(path) : -1; }
 /// What a link leads to. Returns its length.
 static inline long sys_link(const char *__sized_by(n) path __noescape, long n, void *__sized_by(room) p __noescape, long room) {
@@ -169,6 +178,33 @@ static inline long sys_argument(int i, void *__sized_by(room) p __noescape, long
     long n = (long)strlen(word);
     memcpy(p, word, (size_t)(n < room ? n : room));
     return n;
+}
+/// Starts a program, which is looked for as a shell does. Its words have a zero after each. Returns its number.
+static inline int32_t sys_spawn(const char *__sized_by(n) words __noescape, long n) {
+    char *all[64];
+    int k = 0;
+    pid_t id;
+    if (!sys_is_path(words, n)) return -1;
+    for (long i = 0; i < n && k < 63; i += (long)strlen(words + i) + 1) all[k++] = (char *)words + i;
+    all[k] = NULL;
+    return posix_spawnp(&id, all[0], NULL, NULL, all, *_NSGetEnviron()) == 0 ? id : -1;
+}
+/// What came of a program this one has started: 0 or more once it has ended, -2 as long as it runs.
+static inline int sys_outcome(int32_t id, bool waits) {
+    int s;
+    pid_t r;
+    do r = waitpid(id, &s, waits ? 0 : WNOHANG); while (r < 0 && errno == EINTR);
+    return r == 0 ? -2 : r < 0 ? -1 : WIFEXITED(s) ? WEXITSTATUS(s) : 128 + WTERMSIG(s);
+}
+static inline int sys_stop(int32_t id) { return kill(id, SIGTERM); }
+/// Sets a word for the programs that are started from now on. The name and the value have a zero after each.
+static inline int sys_set(const char *__sized_by(n) words __noescape, long n) {
+    long k = sys_is_path(words, n) ? (long)strlen(words) + 1 : n;
+    return k < n ? setenv(words, words + k, 1) : -1;
+}
+static inline void sys_sleep(double seconds) {
+    struct timespec t = {(time_t)seconds, (long)((seconds - (double)(time_t)seconds) * 1e9)};
+    nanosleep(&t, NULL);
 }
 static inline bool sys_is_running(int32_t id) { return kill(id, 0) == 0 || errno == EPERM; }
 static inline int sys_cores(void) { return (int)sysconf(_SC_NPROCESSORS_ONLN); }

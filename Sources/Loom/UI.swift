@@ -54,6 +54,8 @@ public struct UI: ~Copyable {
     /// Texts that were chosen.
     var choice: TextChoice?
     let textMenu = Cell(TextMenu.closed)
+    /// Is given all that is kept from now on, and where, so that it can be what it was when the program ran before.
+    package var recall: ((Identity, AnyObject) -> Void)?
     /// The field that a menu is about.
     var menuField = NodeID.none
     /// What a note is being written about, and what was written. See ``beginNote()``.
@@ -108,6 +110,7 @@ public struct UI: ~Copyable {
         let new = make()
         if !tree.kept.has(n) { tree.kept[n] = [] }
         tree.kept[n]?.append(Kept(key: key, object: new))
+        if let recall { recall(tree.path(n).adding(key.rawValue), new) }
         return new
     }
 

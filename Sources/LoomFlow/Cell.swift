@@ -243,3 +243,21 @@ public struct History: ~Copyable {
         return edit
     }
 }
+
+#if !hasFeature(Embedded)
+/// A cell of which nobody knows what is in it, for those who write down all there are.
+package protocol AnyCell: AnyObject {
+    var type: Any.Type { get }
+    /// Where it is declared.
+    var line: Int { get }
+    var anything: Any { get }
+    /// Takes a value, if it is one of its kind. Only before anybody has read it.
+    func set(anything: Any)
+}
+extension Cell: AnyCell {
+    package var type: Any.Type { Value.self }
+    package var line: Int { Int(place.line) }
+    package var anything: Any { value }
+    package func set(anything v: Any) { if let v = v as? Value { set(v) } }
+}
+#endif

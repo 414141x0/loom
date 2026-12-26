@@ -35,7 +35,7 @@ import UIKit
 
     private init(_ name: String, _ agents: Agents) {
         self.name = name
-        if agents == .allowed { hub = Hub(name) }
+        if agents == .allowed || Rest.path != nil { hub = Hub(name) }
     }
 
     /// Adds a window. Several can show the same cells. Where there is only one window, it is the first.
@@ -53,6 +53,8 @@ import UIKit
         shared = app
         Storage.shared.read = { UserDefaults.standard.string(forKey: $0) }
         Storage.shared.write = { UserDefaults.standard.set($1, forKey: $0) }
+        Rest.begin()
+        Rest.previous?.appearance?.restore(appearance)
         body(app)
         app.main()
     }

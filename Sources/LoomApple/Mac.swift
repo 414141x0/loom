@@ -22,7 +22,9 @@ extension Program {
     }
 
     func open(_ w: Window) {
-        let v = HostView(w.body)
+        let k = (AppDelegate.shared.windows.keys.max() ?? 0) + 1, past = Rest.previous?.windows[k], recall = past?.recall
+        // The first time that everything is made, it has to be there already.
+        let v = HostView { ui in ui.recall = recall; w.body(&ui) }
         let n = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: w.width, height: w.height),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -31,14 +33,24 @@ extension Program {
         // The interface goes up to the edge. The title and its buttons are written on it.
         n.titlebarAppearsTransparent = true
         v.surface.turned = { [weak n] in n?.appearance = $0.flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) } }
+        v.surface.scrolls = past?.places ?? [:]
         n.contentView = v
-        n.center()
+        if let f = past?.frame { n.setFrame(NSRectFromString(f), display: false) } else { n.center() }
         n.makeFirstResponder(v)
         n.makeKeyAndOrderFront(nil)
-        let k = (AppDelegate.shared.windows.keys.max() ?? 0) + 1
         AppDelegate.shared.windows[k] = n
         hub?.surfaces[k] = (w.title, v.surface)
         v.surface.changed = { [weak self, weak v] in self?.hub?.changed(k); v?.outlineChanged() }
+    }
+}
+
+extension Program {
+    /// Writes down what all windows know, and ends.
+    func rest() {
+        var r = Rest(appearance: Program.appearance)
+        for (k, s) in hub?.surfaces ?? [:] { r.windows[k] = Rest.Window(s.surface.ui, frame: AppDelegate.shared.windows[k].map { NSStringFromRect($0.frame) }) }
+        r.save()
+        NSApplication.shared.terminate(nil)
     }
 }
 

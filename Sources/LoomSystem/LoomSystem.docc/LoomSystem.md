@@ -28,6 +28,7 @@ while let line = client?.receive() { print(line) }
 
 ### Programs
 - ``Process``
+- ``Child``
 - ``Meeting``
 - ``LineClient``
 - ``LineServer``

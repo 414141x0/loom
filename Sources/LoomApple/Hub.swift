@@ -96,6 +96,9 @@ nonisolated final class Hub: Sendable {
             case .windows: answers.append((j.caller, surfaces.sorted { $0.key < $1.key }.map { "\($0.key) \"\($0.value.title)\"\n" }.joined()))
             case .act, .undo: answers.append((j.caller, s.ui.answer(j.request, by: j.author, teller))); used.insert(j.window)
             case .rows, .why: answers.append((j.caller, s.ui.answer(j.request, by: j.author, teller)))
+            case .rest:
+                guard Rest.path != nil else { answers.append((j.caller, "this can't be done: `loom run` hasn't started it\n")); continue }
+                Program.shared?.rest()
             default: looks.append(j)
             }
         }

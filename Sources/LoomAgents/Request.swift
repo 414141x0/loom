@@ -40,6 +40,8 @@ public enum Request: Equatable, Sendable {
     case windows
     /// Why parts of the interface were made again.
     case why
+    /// Writes down what it knows, and ends. Only programs that `loom run` has started do that.
+    case rest
     case help
 
     public struct Mistake: Error, Equatable, Sendable { public let text: String }
@@ -101,6 +103,7 @@ public enum Request: Equatable, Sendable {
         case "watch": self = .watch
         case "windows": self = .windows
         case "why": self = .why
+        case "rest": self = .rest
         case "help": self = .help
         default: throw Mistake(text: "there is no \(verb.text); try help")
         }

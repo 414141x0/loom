@@ -3,6 +3,7 @@
 //   loom                        the programs that let agents in
 //   loom Gallery look           what is in it
 //   loom Gallery press @12      see `loom Gallery help`
+//   loom run Gallery            builds it and starts it, and again whenever its sources change; it goes on where it was
 //   loom Gallery                reads lines from the input, and answers each
 //
 // Programs let agents in only if they say so, and only those of the same user.
@@ -54,8 +55,9 @@ guard let name = words.first else {
     for p in programs { print("\(p.name) (\(p.id))") }
     Process.end()
 }
+if name == "run" { run(Array(words.dropFirst())) }
 if ["help", "--help", "-h"].contains(name) {
-    print("loom, loom <program>, or loom <program> <request>. `loom <program> help` lists the requests.")
+    print("loom, loom run <product>, loom <program>, or loom <program> <request>. `loom <program> help` lists the requests.")
     Process.end()
 }
 

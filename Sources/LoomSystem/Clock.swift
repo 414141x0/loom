@@ -46,6 +46,30 @@ public enum Process {
     public static var parent: Int32 { getppid() }
     public static func isRunning(_ id: Int32) -> Bool { sys_is_running(id) }
     public static func end(_ isRight: Bool = true) -> Never { exit(isRight ? 0 : 1) }
+    /// Hands over words with a zero after each. None may have one inside.
+    static func withWords<R>(_ words: [String], _ body: (RawSpan) -> R) -> R {
+        var bytes: [UInt8] = []
+        for w in words { bytes += w.utf8.filter { $0 != 0 }; bytes.append(0) }
+        return body(bytes.span.bytes)
+    }
+    /// Sets a variable of the environment for all that is started from now on.
+    public static func set(_ name: String, _ value: String) { _ = withWords([name, value]) { sys_set($0) } }
+    public static func sleep(_ seconds: Double) { sys_sleep(seconds) }
     /// Says what went wrong, and ends.
     public static func fail(_ text: String) -> Never { Descriptor.errors.write(text + "\n"); end(false) }
+}
+
+/// A program that this one has started.
+public struct Child: Sendable {
+    public let id: Int32
+    /// Starts a program that is looked for as a shell does. It has the same input and output.
+    public init?(_ words: [String]) {
+        id = Process.withWords(words) { sys_spawn($0) }
+        if id < 0 { return nil }
+    }
+    /// What came of it, and `nil` as long as it runs.
+    public var outcome: Int32? { let r = sys_outcome(id, false); return r == -2 ? nil : r }
+    /// Waits for its end. Returns whether it went well.
+    public func waits() -> Bool { sys_outcome(id, true) == 0 }
+    public func stop() { _ = sys_stop(id) }
 }

@@ -3,7 +3,7 @@
 
 package import Loom
 import LoomFlow
-import LoomFoundation
+package import LoomFoundation
 import LoomLight
 
 /// What property wrappers have to know and can't be told: which view is asking, whether it is being made or used, and by which edit.
@@ -16,6 +16,10 @@ package enum Scope {
     static var values = EnvironmentValues(theme: Theme(isLight: false), isMirrored: false, now: Daylight(sun: Sun(altitude: 30, azimuth: 200)), prefersLessMotion: false)
     private static var lastNumber: UInt64 = 0
     /// A number that is given only once.
+    #if !hasFeature(Embedded)
+    /// Tells types apart in a way that is the same each time the program runs, which costs more.
+    package static var kind: ((Any.Type) -> Identity)?
+    #endif
     static func nextNumber() -> UInt64 { lastNumber += 1; return lastNumber }
 
     /// The edit of the action that runs now.
@@ -96,13 +100,17 @@ struct Around {
 }
 
 /// The state of a view, for as long as it is there.
-final class Store {
-    private var cells: [(place: Identity, cell: AnyObject)] = []
+package final class Store {
+    private var known: [(place: Identity, cell: AnyObject)] = []
+    package var cells: [AnyObject] { known.map { $0.cell } }
+    /// Is given each new cell.
+    package var recall: ((AnyObject) -> Void)?
     /// The value that is declared at a place.
     func cell<Value>(at place: Identity, _ make: () -> Cell<Value>) -> Cell<Value> {
-        for c in cells where c.place == place { if let cell = c.cell as? Cell<Value> { return cell } }
+        for c in known where c.place == place { if let cell = c.cell as? Cell<Value> { return cell } }
         let new = make()
-        cells.append((place, new))
+        known.append((place, new))
+        recall?(new)
         return new
     }
 }

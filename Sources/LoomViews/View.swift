@@ -140,7 +140,11 @@ extension Optional: View where Wrapped: View {
 public struct AnyView: Primitive {
     private let make: (Box, inout UI) -> Void
     public init<V: View>(_ view: V) {
+        #if hasFeature(Embedded)
         let kind = Identity(ObjectIdentifier(V.self))
+        #else
+        let kind = Scope.kind?(V.self) ?? Identity(ObjectIdentifier(V.self))
+        #endif
         make = { box, ui in ui.with(kind) { view._make(box, &$0) } }
     }
     public func _make(_ box: Box, _ ui: inout UI) { make(box, &ui) }

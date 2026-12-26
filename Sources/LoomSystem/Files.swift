@@ -61,6 +61,14 @@ public enum Files {
     /// Where a link leads to.
     public static func destination(ofLink path: String) -> String? { text { p in path.withPath { sys_link($0, &p) } } }
 
+    /// When any of the files in a folder, or in those in it, was last changed, in seconds since 1970. Hidden ones don't count.
+    public static func lastChange(in folder: String, of suffix: String) -> Double {
+        names(in: folder).reduce(0) { latest, name in
+            if name.hasPrefix(".") { return latest }
+            let path = folder + "/" + name, t = path.withPath { sys_changed($0) }
+            return max(latest, t < 0 ? lastChange(in: path, of: suffix) : name.hasSuffix(suffix) ? t : 0)
+        }
+    }
     /// Makes a folder that only the user can look into. Returns whether there is one now.
     public static func makePrivateFolder(_ path: String) -> Bool { path.withPath { sys_make_private_folder($0) } == 0 }
     /// The names of what is in a folder, in order.
