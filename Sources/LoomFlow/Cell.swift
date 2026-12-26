@@ -20,7 +20,9 @@ public final class Cell<Value> {
     /// - Parameter undoable: Whether changes to it can be taken back.
     public init(_ value: Value, undoable: Bool = false) { self.value = value; isUndoable = undoable; isSame = nil }
     /// Writing the same value again changes nothing.
-    public init(_ value: Value, undoable: Bool = false) where Value: Equatable { self.value = value; isUndoable = undoable; isSame = { $0 == $1 } }
+    public init(_ value: Value, undoable: Bool = false) where Value: Equatable {
+        self.value = value; isUndoable = undoable; isSame = { $0 == $1 }
+    }
 
     /// Before anybody has read it.
     package func set(_ v: Value) { value = v }
@@ -62,7 +64,9 @@ public final class Rule<Value> {
 
     public init(_ compute: @escaping (inout Flow) -> Value) where Value: Equatable { self.compute = compute; isSame = { $0 == $1 } }
     /// - Parameter isSame: Whether a new value may be taken for the old one.
-    public init(isSame: @escaping (Value, Value) -> Bool, _ compute: @escaping (inout Flow) -> Value) { self.compute = compute; self.isSame = isSame }
+    public init(isSame: @escaping (Value, Value) -> Bool, _ compute: @escaping (inout Flow) -> Value) {
+        self.compute = compute; self.isSame = isSame
+    }
 
     func value(in flow: inout Flow) -> Value {
         let k: Known
@@ -109,7 +113,8 @@ extension Flow {
     /// Makes the changes of an edit known. All of them are seen together.
     public mutating func commit(_ edit: borrowing Edit) {
         for s in edit.changed {
-            if s.home === home { changed(s.number, by: edit.author) } else if !s.home.isGone { s.home.changes.append((s.number, edit.author)); s.home.wake?() }
+            if s.home === home { changed(s.number, by: edit.author); continue }
+            if !s.home.isGone { s.home.changes.append((s.number, edit.author)); s.home.wake?() }
         }
     }
 }

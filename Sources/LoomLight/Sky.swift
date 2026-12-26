@@ -20,7 +20,9 @@ struct Atmosphere {
         SIMD3(Float(exponential(-max(h, 0) / 8)), Float(exponential(-max(h, 0) / 1.2)), Float(max(1 - (h - 25).magnitude / 15, 0)))
     }
     /// How far it is to a sphere from inside.
-    static func distance(_ r: Double, _ mu: Double, to sphere: Double) -> Double { -r * mu + max(r * r * (mu * mu - 1) + sphere * sphere, 0).squareRoot() }
+    static func distance(_ r: Double, _ mu: Double, to sphere: Double) -> Double {
+        -r * mu + max(r * r * (mu * mu - 1) + sphere * sphere, 0).squareRoot()
+    }
     static func loss(_ amount: SIMD3<Float>) -> SIMD8<Float> { exponential(-(air * amount.x + ozone * amount.z + haze * 1.1 * amount.y)) }
 
     /// What is left of sunlight at a place. The Earth is in the way when the sun is low.
@@ -120,7 +122,8 @@ public struct Daylight: Equatable, Sendable {
             return Self.fit(c, isDay: isDay, vivid: vivid)
         }
         // Everything together, washed out by all that is white around.
-        let seen = sky.reduce(.zero, +) / Float(sky.count), whole = Spectrum(linear: seen / max(luminance(seen), 1e-6)), w = Float(along([(-18, 0.55), (-9, 0.7), (0, 0.65), (4, 0.5), (10, 0.65), (30, 0.8)], sun.altitude))
+        let seen = sky.reduce(.zero, +) / Float(sky.count), whole = Spectrum(linear: seen / max(luminance(seen), 1e-6))
+        let w = Float(along([(-18, 0.55), (-9, 0.7), (0, 0.65), (4, 0.5), (10, 0.65), (30, 0.8)], sun.altitude))
         let level = Float(along([(-18, 0.55), (-9, 0.42), (1, 0.42), (1.001, 0.86), (12, 0.93), (30, 0.97)], sun.altitude))
         ambient = Spectrum(pointwiseMax(whole.bands * (1 - w) + w, SIMD8(repeating: 0.2))) * level
         let ray = Atmosphere.sunlight(Atmosphere.ground + 0.2, sineAndCosine(max(sun.altitude, -1) * rad).sine), most = max(ray.max(), 1e-9)

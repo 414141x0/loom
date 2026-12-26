@@ -54,7 +54,9 @@ public struct Catalog: Sendable {
     public init() {}
 
     public mutating func add(_ language: String, _ key: String, _ text: String) { entries[language, default: [:]][key] = [.other: text] }
-    public mutating func add(_ language: String, _ key: String, _ forms: [Locale.Plural: String]) { entries[language, default: [:]][key] = forms }
+    public mutating func add(_ language: String, _ key: String, _ forms: [Locale.Plural: String]) {
+        entries[language, default: [:]][key] = forms
+    }
 
     /// The text for a key, in the language or its base. `{n}` becomes the count, and `{0}`, `{1}`… the values.
     public func text(_ key: String, _ locale: Locale, count: Int? = nil, _ values: [String] = []) -> String {
@@ -64,7 +66,9 @@ public struct Catalog: Sendable {
         var out = "", name: String?
         for c in pattern.unicodeScalars {
             if c == "{" { name = "" } else if c == "}", let n = name {
-                if n == "n", let count { out += "\(count)" } else if let i = Int(n), values.indices.contains(i) { out += values[i] } else { out += "{" + n + "}" }
+                if n == "n", let count { out += "\(count)" }
+                else if let i = Int(n), values.indices.contains(i) { out += values[i] }
+                else { out += "{" + n + "}" }
                 name = nil
             } else if name != nil { name?.unicodeScalars.append(c) } else { out.unicodeScalars.append(c) }
         }

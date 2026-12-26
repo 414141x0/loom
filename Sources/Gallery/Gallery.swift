@@ -80,7 +80,9 @@ final class Gallery {
                     ui.row(Style.padding(12, 9).gap(10).width(.fill).maximum(width: 560).glass().radius(16).moves(), name: task.title) { ui in
                         ui.button(task.isDone ? "Reopen" : "Done", .plain) { e in
                             e.name = task.isDone ? "Reopen" : "Done"
-                            if let i = e[self.tasks].firstIndex(where: { $0.id == task.id }) { var x = e[self.tasks].remove(at: i); x.isDone.toggle(); if x.isDone { e[self.tasks].append(x) } else { e[self.tasks].insert(x, at: 0) } }
+                            if let i = e[self.tasks].firstIndex(where: { $0.id == task.id }) {
+                                var x = e[self.tasks].remove(at: i); x.isDone.toggle(); if x.isDone { e[self.tasks].append(x) } else { e[self.tasks].insert(x, at: 0) }
+                            }
                         }
                         ui.text(task.title, task.isDone ? TextLook.body.secondary : .body)
                         ui.spacer()
@@ -137,7 +139,9 @@ final class Gallery {
                     ui.column { ui in
                         ui.button("More") { e in e[self.more].toggle() }
                         ui.popover("More", isOpen: more) { ui in
-                            for n in ["Rename", "Duplicate", "Share"] { ui.with(id: n) { ui in ui.button(n, .borderless) { e in e[self.more] = false } } }
+                            for n in ["Rename", "Duplicate", "Share"] {
+                                ui.with(id: n) { ui in ui.button(n, .borderless) { e in e[self.more] = false } }
+                            }
                         }
                     }
                     ui.enabled(ui[sound]) { ui in ui.button("Play") { _ in } }

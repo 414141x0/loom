@@ -22,7 +22,9 @@ extension Program {
     func open(_ w: Window) {
         let v: HostView
         do { v = try HostView(w.body) } catch { fatalError("The GPU can't be used: \(error)") }
-        let n = NSWindow(contentRect: NSRect(x: 0, y: 0, width: w.width, height: w.height), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        let n = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: w.width, height: w.height),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         n.title = w.title
         n.isReleasedWhenClosed = false
         // The sky goes up to the edge. The title and its buttons are written on it.
@@ -56,14 +58,21 @@ final class Menus: NSObject, NSMenuDelegate {
         let all = NSMenu()
         func menu(_ title: String, _ items: [(String, String, String)]) -> NSMenu {
             let m = NSMenu(title: title), i = NSMenuItem()
-            for (t, action, key) in items { m.addItem(t.isEmpty ? .separator() : NSMenuItem(title: t, action: Selector(action), keyEquivalent: key)) }
+            for (t, action, key) in items {
+                m.addItem(t.isEmpty ? .separator() : NSMenuItem(title: t, action: Selector(action), keyEquivalent: key))
+            }
             i.submenu = m
             all.addItem(i)
             return m
         }
-        _ = menu(name, [("About \(name)", "orderFrontStandardAboutPanel:", ""), ("", "", ""), ("Hide \(name)", "hide:", "h"), ("Quit \(name)", "terminate:", "q")])
+        _ = menu(name, [
+            ("About \(name)", "orderFrontStandardAboutPanel:", ""), ("", "", ""), ("Hide \(name)", "hide:", "h"), ("Quit \(name)", "terminate:", "q"),
+        ])
         _ = menu("File", [("Close", "performClose:", "w")])
-        _ = menu("Edit", [("Undo", "undo:", "z"), ("Redo", "redo:", "Z"), ("", "", ""), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")])
+        _ = menu("Edit", [
+            ("Undo", "undo:", "z"), ("Redo", "redo:", "Z"), ("", "", ""),
+            ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"),
+        ])
         _ = menu("View", [("Larger", "zoomIn:", "+"), ("Smaller", "zoomOut:", "-"), ("Actual Size", "zoomReset:", "0")])
         menu("Commands", []).delegate = shared
         NSApplication.shared.windowsMenu = menu("Window", [("Minimize", "performMiniaturize:", "m"), ("Zoom", "performZoom:", "")])
@@ -128,7 +137,9 @@ final class HostView: NSView, @MainActor NSTextInputClient {
         surface.resize(width: bounds.width, height: bounds.height, scale: Double(home?.backingScaleFactor ?? 2), zoom: zoom)
         surface.wake()
         // While a corner is dragged, the picture has to be there together with the window's new size.
-        if inLiveResize { surface.layer.presentsWithTransaction = true; surface.draw(at: CACurrentMediaTime()); surface.layer.presentsWithTransaction = false }
+        if inLiveResize {
+            surface.layer.presentsWithTransaction = true; surface.draw(at: CACurrentMediaTime()); surface.layer.presentsWithTransaction = false
+        }
     }
     @objc private func tick(_ l: CADisplayLink) {
         surface.draw(at: l.targetTimestamp)
@@ -269,7 +280,9 @@ final class HostView: NSView, @MainActor NSTextInputClient {
         } ?? (0, "")
     }
     private func utf16(_ r: Range<Int>, _ c: (start: Int, text: String)) -> NSRange {
-        func at(_ i: Int) -> Int { c.text.utf16.distance(from: c.text.startIndex, to: c.text.utf8.index(c.text.startIndex, offsetBy: min(max(0, i - c.start), c.text.utf8.count))) }
+        func at(_ i: Int) -> Int {
+            c.text.utf16.distance(from: c.text.startIndex, to: c.text.utf8.index(c.text.startIndex, offsetBy: min(max(0, i - c.start), c.text.utf8.count)))
+        }
         let a = at(r.lowerBound)
         return NSRange(location: a, length: at(r.upperBound) - a)
     }
@@ -366,7 +379,9 @@ nonisolated final class AccessElement: NSAccessibilityElement {
     }
 
     override func isAccessibilityElement() -> Bool { told.role != .group && told.role != .scroll }
-    override func accessibilityFrame() -> NSRect { let f = told.frame, view = view; return MainActor.assumeIsolated { view?.onScreen(f) ?? .zero } }
+    override func accessibilityFrame() -> NSRect {
+        let f = told.frame, view = view; return MainActor.assumeIsolated { view?.onScreen(f) ?? .zero }
+    }
     override func accessibilityLabel() -> String? { told.label }
     override func accessibilityRole() -> NSAccessibility.Role? {
         switch told.role {

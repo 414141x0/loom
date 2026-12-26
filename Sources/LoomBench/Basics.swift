@@ -38,7 +38,9 @@ struct Basics: View {
                     Canvas(label: "A wave") { d in
                         var p = Path()
                         p.moveTo(Point(x: 4, y: d.height / 2))
-                        for i in 0..<4 { let x = 4 + Float(i) * 40; p.cubicTo(c1: Point(x: x + 14, y: 2), c2: Point(x: x + 26, y: d.height - 2), to: Point(x: x + 40, y: d.height / 2)) }
+                        for i in 0..<4 {
+                            let x = 4 + Float(i) * 40; p.cubicTo(c1: Point(x: x + 14, y: 2), c2: Point(x: x + 26, y: d.height - 2), to: Point(x: x + 40, y: d.height / 2))
+                        }
                         d.stroke(p, Color(0x1B4FD8), width: 4)
                     }.frame(width: 170, height: 60)
                 }

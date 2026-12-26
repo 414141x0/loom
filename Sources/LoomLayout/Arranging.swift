@@ -16,7 +16,9 @@ extension Boxes {
         if b.first >= 0, s.arrangement != .free {
             least = 0; natural = 0
             let along = (s.arrangement == .row && axis == 0) || (s.arrangement == .column && axis == 1)
-            if axis == 1, s.arrangement == .flow || s.arrangement == .grid { natural = lines(i, places: false); least = natural; baseline = firstLine(b) } else {
+            if axis == 1, s.arrangement == .flow || s.arrangement == .grid {
+                natural = lines(i, places: false); least = natural; baseline = firstLine(b)
+            } else {
                 var n: Float = 0, c = b.first
                 while c >= 0 {
                     let child = boxes[c]
@@ -88,9 +90,15 @@ extension Boxes {
             room = (room - Float(n &- 1) * s.gap) / Float(n)
             fallthrough
         default:
+            let stretches = switch s.arrangement {
+            case .grid: true
+            case .column: s.align == .stretch
+            case .stack: s.justify == .stretch
+            default: false
+            }
             var c = b.first
             while c >= 0 {
-                if !boxes[c].style.isDetached { setWidth(c, across(c, 0, room: room, stretches: s.arrangement == .column ? s.align == .stretch : s.arrangement == .grid || (s.arrangement == .stack && s.justify == .stretch), isEndless: s.scrolls(0))) }
+                if !boxes[c].style.isDetached { setWidth(c, across(c, 0, room: room, stretches: stretches, isEndless: s.scrolls(0))) }
                 c = boxes[c].next
             }
         }
@@ -156,7 +164,9 @@ extension Boxes {
         let left = room - Float(shares.count &- 1) * s.gap - fixed
         if wanted > left - fillLeast + 0.001 {
             // Too little: those that share what is left get the least they need, and the largest of the others give way first.
-            for k in shares.indices where shares[k].weight < 0 || (shares[k].weight == 0) { shares[k].size = shares[k].least; shares[k].isFixed = true }
+            for k in shares.indices where shares[k].weight < 0 || (shares[k].weight == 0) {
+                shares[k].size = shares[k].least; shares[k].isFixed = true
+            }
             level(left - fillLeast)
         } else if hasFill {
             for k in shares.indices {
@@ -210,7 +220,9 @@ extension Boxes {
                 var c = b.first
                 while c >= 0 {
                     let child = boxes[c]
-                    if !child.style.isDetached { shares.append(Share(box: c, weight: 0, least: 0, most: 0, size: child.size.x, isFixed: true)); used += child.size.x }
+                    if !child.style.isDetached {
+                        shares.append(Share(box: c, weight: 0, least: 0, most: 0, size: child.size.x, isFixed: true)); used += child.size.x
+                    }
                     c = child.next
                 }
             }
@@ -230,7 +242,8 @@ extension Boxes {
             if axis == 0, s.align == .baseline { for e in shares { line = max(line, boxes[e.box].baseline) } }
             extent[axis] = used
             for e in shares {
-                let c = e.box, size = axis == 0 ? across(c, 1, room: room.y, stretches: s.align == .stretch, isEndless: s.scrolls(1)) : boxes[c].size.x
+                let c = e.box
+                let size = axis == 1 ? boxes[c].size.x : across(c, 1, room: room.y, stretches: s.align == .stretch, isEndless: s.scrolls(1))
                 var off: Float = 0
                 switch s.align {
                 case .center: off = (room[other] - size) / 2
@@ -246,7 +259,9 @@ extension Boxes {
         case .stack, .first:
             var c = b.first
             while c >= 0 {
-                if boxes[c].isSkipped { place(c, 0, 0, height: across(c, 1, room: room.y, stretches: false, isEndless: false), b) } else if !boxes[c].style.isDetached {
+                if boxes[c].isSkipped {
+                    place(c, 0, 0, height: across(c, 1, room: room.y, stretches: false, isEndless: false), b)
+                } else if !boxes[c].style.isDetached {
                     let h = across(c, 1, room: room.y, stretches: s.align == .stretch, isEndless: s.scrolls(1)), w = boxes[c].size.x
                     func off(_ a: Alignment, _ left: Float) -> Float { a == .center ? left / 2 : a == .end ? left : 0 }
                     place(c, off(s.justify, room.x - w), off(s.align, room.y - h), height: h, b)
@@ -274,7 +289,8 @@ extension Boxes {
     /// Puts a child at a place that is counted from where reading starts.
     @inline(__always) private mutating func place(_ c: Int32, _ x: Float, _ y: Float, height: Float, _ parent: Box) {
         let p = parent.style.padding
-        set(c, origin: SIMD2(parent.isMirrored ? parent.size.x - p.start - x - boxes[c].size.x : p.start + x, p.top + y) + boxes[c].style.shift, height: height, in: boxes[c].parent)
+        let left = parent.isMirrored ? parent.size.x - p.start - x - boxes[c].size.x : p.start + x
+        set(c, origin: SIMD2(left, p.top + y) + boxes[c].style.shift, height: height, in: boxes[c].parent)
     }
 
     /// Breaks the children of a flow or a grid into lines. Returns how high these are together.

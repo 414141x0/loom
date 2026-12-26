@@ -54,8 +54,14 @@ import Synchronization
     }
 
     static func fonts(_ t: Typeface) -> FontCascade {
-        let names = switch t.family { case .system: ["SF Pro", "Helvetica Neue"]; case .monospaced: ["SF Mono", "Menlo"]; case .serif: ["New York", "Times New Roman"] }
-        guard let c = SystemFonts.shared.cascade(names, FontQuery(weight: Float(t.weight), isItalic: t.isItalic)) else { fatalError("This system has no fonts") }
+        let names = switch t.family {
+        case .system: ["SF Pro", "Helvetica Neue"]
+        case .monospaced: ["SF Mono", "Menlo"]
+        case .serif: ["New York", "Times New Roman"]
+        }
+        guard let c = SystemFonts.shared.cascade(names, FontQuery(weight: Float(t.weight), isItalic: t.isItalic)) else {
+            fatalError("This system has no fonts")
+        }
         return c
     }
 
@@ -123,6 +129,10 @@ import Synchronization
             }
         }
         frameTime = Clock.uptime - start
-        if layer.presentsWithTransaction { commands.commit(); commands.waitUntilScheduled(); drawable.present() } else { commands.present(drawable); commands.commit() }
+        if layer.presentsWithTransaction {
+            commands.commit(); commands.waitUntilScheduled(); drawable.present()
+        } else {
+            commands.present(drawable); commands.commit()
+        }
     }
 }

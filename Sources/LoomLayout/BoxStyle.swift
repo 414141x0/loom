@@ -49,7 +49,9 @@ public enum Alignment: UInt8, BitwiseCopyable, Sendable {
 public struct Edges: Equatable, BitwiseCopyable, Sendable {
     /// `start` is where reading starts: on the left in English, on the right in Arabic.
     public var start: Float, top: Float, end: Float, bottom: Float
-    public init(start: Float = 0, top: Float = 0, end: Float = 0, bottom: Float = 0) { self.start = start; self.top = top; self.end = end; self.bottom = bottom }
+    public init(start: Float = 0, top: Float = 0, end: Float = 0, bottom: Float = 0) {
+        self.start = start; self.top = top; self.end = end; self.bottom = bottom
+    }
     public init(_ all: Float) { self.init(start: all, top: all, end: all, bottom: all) }
     public init(across x: Float, along y: Float) { self.init(start: x, top: y, end: x, bottom: y) }
 }
@@ -95,6 +97,7 @@ public struct BoxStyle: Equatable, BitwiseCopyable, Sendable {
 
     /// Whether a parent treats a box with this style as one with the other.
     func isPlaced(like o: BoxStyle) -> Bool {
-        width == o.width && height == o.height && minimum == o.minimum && maximum == o.maximum && aspect == o.aspect && place == o.place && shift == o.shift && isExtra == o.isExtra && isDetached == o.isDetached
+        width == o.width && height == o.height && minimum == o.minimum && maximum == o.maximum && aspect == o.aspect
+            && place == o.place && shift == o.shift && isExtra == o.isExtra && isDetached == o.isDetached
     }
 }

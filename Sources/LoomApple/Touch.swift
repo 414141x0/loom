@@ -19,7 +19,9 @@ extension Program {
 }
 
 final class AppDelegate: UIResponder, UIApplicationDelegate {
-    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool { Program.shared?.begin(); return true }
+    func application(_ a: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        Program.shared?.begin(); return true
+    }
     func application(_ a: UIApplication, configurationForConnecting s: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let c = UISceneConfiguration(name: nil, sessionRole: s.role)
         c.delegateClass = SceneDelegate.self
@@ -92,7 +94,9 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         surface.layer.frame = r
         // What is 13 points here is as large as the person wants texts to be.
-        surface.resize(width: r.width, height: r.height, scale: traitCollection.displayScale, zoom: UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection).pointSize / 13)
+        // Everything is as large as the user wants texts to be.
+        let zoom = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection).pointSize / 13
+        surface.resize(width: r.width, height: r.height, scale: traitCollection.displayScale, zoom: zoom)
         CATransaction.commit()
         let i = safeAreaInsets
         surface.ui.setInsets(Edges(start: surface.inside(i.left), top: surface.inside(i.top), end: surface.inside(i.right), bottom: surface.inside(i.bottom)))
@@ -102,7 +106,9 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         surface.draw(at: l.targetTimestamp)
         if !surface.needsFrame { l.isPaused = true }
     }
-    private func inside(_ p: CGPoint) -> (x: Float, y: Float) { (surface.inside(p.x - surface.layer.frame.minX), surface.inside(p.y - surface.layer.frame.minY)) }
+    private func inside(_ p: CGPoint) -> (x: Float, y: Float) {
+        (surface.inside(p.x - surface.layer.frame.minX), surface.inside(p.y - surface.layer.frame.minY))
+    }
 
     // MARK: - Fingers and pointers
 
@@ -110,7 +116,9 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         let p = inside(p)
         surface.with { $0.pointer(phase, x: p.x, y: p.y, clicks: clicks) }
         // The keyboard is there while something is written.
-        if surface.ui.withFocusedText({ _ in true }) == true { if !isFirstResponder { becomeFirstResponder() } } else if isFirstResponder { resignFirstResponder() }
+        let wantsKeys = surface.ui.withFocusedText { _ in true } == true
+        if wantsKeys, !isFirstResponder { becomeFirstResponder() }
+        if !wantsKeys, isFirstResponder { resignFirstResponder() }
     }
     override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) {
         guard finger == nil, let f = t.first else { return }
@@ -137,7 +145,9 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         g.setTranslation(.zero, in: self)
         if g.state == .ended { let v = surface.inside(g.velocity(in: self).y); surface.with { $0.fling(x: p.x, y: p.y, dy: v) } }
     }
-    @objc private func hold(_ g: UILongPressGestureRecognizer) { if g.state == .began, !surface.ui.isDragging { pass(.menu, g.location(in: self)) } }
+    @objc private func hold(_ g: UILongPressGestureRecognizer) {
+        if g.state == .began, !surface.ui.isDragging { pass(.menu, g.location(in: self)) }
+    }
     @objc private func hover(_ g: UIHoverGestureRecognizer) { pass(g.state == .ended ? .left : .moved, g.location(in: self)) }
 
     // MARK: - Keys

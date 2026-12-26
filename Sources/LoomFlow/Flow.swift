@@ -170,7 +170,9 @@ public struct Flow: ~Copyable {
         target = outer.target; cursor = outer.cursor; run = outer.run
         if target < 0 { tidy() }
     }
-    private mutating func tidy() { while stack.isEmpty, target < 0, let i = unread.popLast() { if nodes[i].kind == .rule, nodes[i].firstOutput < 0 { remove(i) } } }
+    private mutating func tidy() {
+        while stack.isEmpty, target < 0, let i = unread.popLast() { if nodes[i].kind == .rule, nodes[i].firstOutput < 0 { remove(i) } }
+    }
     /// A rule is only kept up to date while something depends on it.
     mutating func forgetIfUnread(_ i: Int32) { if target < 0 { unread.append(i); tidy() } }
 
@@ -224,13 +226,11 @@ public struct Flow: ~Copyable {
         nodes[i].state = .stale
     }
 
-    /// The observers that were reached since the last call.
-    public mutating func takeWaiting() -> [Int32] {
+    /// Puts the observers that were reached since the last call into a list, instead of what is in it. Its memory is used for the next ones.
+    public mutating func takeWaiting(into list: inout [Int32]) {
         listen()
-        if waiting.isEmpty { return [] }
-        let w = waiting
-        waiting.removeAll(keepingCapacity: true)
-        return w
+        list.removeAll(keepingCapacity: true)
+        swap(&list, &waiting)
     }
 
     /// Takes in what has happened elsewhere.
@@ -269,7 +269,8 @@ public struct Flow: ~Copyable {
     /// Takes an edge out of the list of its source, and frees it.
     private mutating func unlink(_ e: Int32) {
         let edge = edges[e]
-        if edge.previousOutput >= 0 { edges[edge.previousOutput].nextOutput = edge.nextOutput } else { nodes[edge.source].firstOutput = edge.nextOutput }
+        if edge.previousOutput < 0 { nodes[edge.source].firstOutput = edge.nextOutput }
+        else { edges[edge.previousOutput].nextOutput = edge.nextOutput }
         if edge.nextOutput >= 0 { edges[edge.nextOutput].previousOutput = edge.previousOutput }
         freeEdges.append(e)
     }

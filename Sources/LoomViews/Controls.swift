@@ -50,7 +50,9 @@ public struct Button<Label: View>: Primitive {
     }
 }
 extension Button where Label == EmptyView {
-    public init(_ title: String, role: Role? = nil, action: @escaping () -> Void) { self.title = title; self.role = role; label = nil; self.action = action }
+    public init(_ title: String, role: Role? = nil, action: @escaping () -> Void) {
+        self.title = title; self.role = role; label = nil; self.action = action
+    }
 }
 
 public struct Toggle: Primitive {
@@ -65,7 +67,9 @@ public struct Toggle: Primitive {
 public struct Slider<Value: BinaryFloatingPoint>: Primitive {
     let title: String, range: ClosedRange<Value>
     @Binding var value: Value
-    public init(_ title: String = "", value: Binding<Value>, in range: ClosedRange<Value> = 0...1) { self.title = title; _value = value; self.range = range }
+    public init(_ title: String = "", value: Binding<Value>, in range: ClosedRange<Value> = 0...1) {
+        self.title = title; _value = value; self.range = range
+    }
     public func _make(_ box: Box, _ ui: inout UI) {
         let now = Float(Scope.reading(&ui) { value })
         ui.apart(box) { $0.slider(title, now, in: Float(range.lowerBound)...Float(range.upperBound), set: Scope.action { value = Value($0) }) }
@@ -75,7 +79,9 @@ public struct TextField: Primitive {
     let title: String, isMultiline: Bool
     @Binding var text: String
     /// - Parameter title: What it is for. It is shown while the field is empty.
-    public init(_ title: String, text: Binding<String>, isMultiline: Bool = false) { self.title = title; _text = text; self.isMultiline = isMultiline }
+    public init(_ title: String, text: Binding<String>, isMultiline: Bool = false) {
+        self.title = title; _text = text; self.isMultiline = isMultiline
+    }
     public func _make(_ box: Box, _ ui: inout UI) {
         let now = Scope.reading(&ui) { text }, look = Scope.around.look.text
         ui.apart(box) { $0.field(title, now, placeholder: title, look, isMultiline: isMultiline, set: Scope.action { text = $0 }) }
@@ -83,7 +89,9 @@ public struct TextField: Primitive {
 }
 public struct ProgressView: Primitive {
     let title: String, value: Double
-    public init(_ title: String = "", value: Double, total: Double = 1) { self.title = title; self.value = value / max(total, .leastNormalMagnitude) }
+    public init(_ title: String = "", value: Double, total: Double = 1) {
+        self.title = title; self.value = value / max(total, .leastNormalMagnitude)
+    }
     public func _make(_ box: Box, _ ui: inout UI) { ui.apart(box) { $0.progress(title, Float(value)) } }
 }
 
@@ -99,7 +107,9 @@ public struct Picker<Value: Hashable>: View {
     }
 }
 extension Picker where Value: CustomStringConvertible {
-    public init(_ title: String, selection: Binding<Value>, options: [Value]) { self.init(title, selection: selection, options: options) { $0.description } }
+    public init(_ title: String, selection: Binding<Value>, options: [Value]) {
+        self.init(title, selection: selection, options: options) { $0.description }
+    }
 }
 /// Things to choose from, in a row.
 struct Choices<Value: Hashable>: View {

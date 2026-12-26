@@ -13,7 +13,7 @@ public struct Teller: Sendable {
     public init() {}
 
     public func line(_ e: Outline.Element) -> String {
-        var s = "\(e.id.text) \(e.role.name)"
+        var s = "\(e.id.text) \(e.role.rawValue)"
         if !e.label.isEmpty { s += " " + quoted(e.label) }
         if !e.value.isEmpty { s += " = " + quoted(e.value) }
         if !e.actions.isEmpty { s += " ["; for (i, a) in e.actions.enumerated() { s += (i == 0 ? "" : ", ") + a }; s += "]" }
@@ -59,7 +59,9 @@ public struct Teller: Sendable {
     public func answer(_ r: Request, _ o: Outline) -> String? {
         switch r {
         case .look(nil, let depth): return "epoch \(o.epoch)\n" + tell(o, depth: depth)
-        case .look(.some(let id), let depth): return o.place(of: id).map { "epoch \(o.epoch)\n" + tell(o, from: $0, depth: depth) } ?? "gone: \(id.text)\n"
+        case .look(.some(let id), let depth):
+            guard let i = o.place(of: id) else { return "gone: \(id.text)\n" }
+            return "epoch \(o.epoch)\n" + tell(o, from: i, depth: depth)
         case .find(let text, let role): let l = o.find(text, role: role); return l.isEmpty ? "nothing\n" : tell(o, elements: l)
         case .changes(let old): return "epoch \(o.epoch)\n" + tell(o, elements: o.changes(since: old), since: old)
         case .help: return Request.manual + "\n"
@@ -103,7 +105,9 @@ extension UI {
             var s = ""
             for i in o.children(of: 0) {
                 s += "row \(o.elements[i].value):"
-                for k in i &+ 1..<max(o.elements[i].end, i &+ 1) where !o.elements[k].label.isEmpty { s += " " + o.elements[k].label + (o.elements[k].value.isEmpty ? "" : " = " + o.elements[k].value) + ";" }
+                for k in i &+ 1..<max(o.elements[i].end, i &+ 1) where !o.elements[k].label.isEmpty {
+                    s += " " + o.elements[k].label + (o.elements[k].value.isEmpty ? "" : " = " + o.elements[k].value) + ";"
+                }
                 s += "\n"
             }
             return s

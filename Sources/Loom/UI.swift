@@ -32,6 +32,8 @@ public struct UI: ~Copyable {
     var tree = Tree()
     /// What renderers read.
     public var display = DisplayList()
+    /// Observers that `runParts` goes through.
+    private var waiting: [Int32] = []
 
     var setter: TextSetter
     /// Texts in other languages.
@@ -372,7 +374,7 @@ public struct UI: ~Copyable {
     /// Runs all parts for which something has changed, outer ones first: they may do away with those in them.
     mutating func runParts() {
         while true {
-            let waiting = flow.takeWaiting()
+            flow.takeWaiting(into: &waiting)
             if waiting.isEmpty { return }
             var due: [(depth: Int, node: Int32, observer: Int32)] = []
             for o in waiting { if let n = flow.owner(of: o), n >= 0 { due.append((tree.depth(of: n), n, o)) } }

@@ -114,7 +114,9 @@ public final class LineServer: Sendable {
     }
 
     /// Answers somebody. The answer is made on the thread of their connection, so that many at once are made on many cores.
-    public func reply(to caller: Caller, _ text: @autoclosure @escaping @Sendable () -> String) { workers[caller.thread].leave(.answer(caller, text)) }
+    public func reply(to caller: Caller, _ text: @autoclosure @escaping @Sendable () -> String) {
+        workers[caller.thread].leave(.answer(caller, text))
+    }
 
     /// What a thread does. The first one also lets the new ones in, and gives each thread its share of them.
     private func run(_ i: Int, _ line: @Sendable (String, Caller) -> Void, _ gone: @Sendable (Caller) -> Void) {

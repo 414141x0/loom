@@ -52,7 +52,11 @@ public enum Request: Equatable, Sendable {
         func act(_ id: NodeID, _ a: Command.Action) throws(Mistake) -> Request {
             var seen: UInt32?, isConfirmed = false
             while let w = next() {
-                if w.text == "confirm" { isConfirmed = true } else if w.text == "seen" { seen = UInt32(clamping: try number("an epoch after `seen`")) } else { throw Mistake(text: "what is \(w.text)?") }
+                switch w.text {
+                case "confirm": isConfirmed = true
+                case "seen": seen = UInt32(clamping: try number("an epoch after `seen`"))
+                default: throw Mistake(text: "what is \(w.text)?")
+                }
             }
             return .act(id, a, seen: seen, isConfirmed: isConfirmed)
         }
@@ -60,13 +64,15 @@ public enum Request: Equatable, Sendable {
         case "look":
             var id: NodeID?, depth = 2
             while let w = next() {
-                if w.text == "depth" { depth = try number("a number after `depth`") } else if let i = NodeID(w.text) { id = i } else { throw Mistake(text: "what is \(w.text)?") }
+                if w.text == "depth" { depth = try number("a number after `depth`"); continue }
+                guard let i = NodeID(w.text) else { throw Mistake(text: "what is \(w.text)?") }
+                id = i
             }
             self = .look(id, depth: depth)
         case "find":
             guard let t = next() else { throw Mistake(text: "find needs a text") }
             var role: Role?
-            if let r = next() { guard let known = Role(r.text) else { throw Mistake(text: "there is no role \(r.text)") }; role = known }
+            if let r = next() { guard let known = Role(rawValue: r.text) else { throw Mistake(text: "there is no role \(r.text)") }; role = known }
             self = .find(t.text, role)
         case "changes": self = .changes(since: UInt32(clamping: try number("an epoch")))
         case "rows": self = .rows(try target(), from: try number("the first row"), count: min(try number("how many rows"), 1000))
@@ -137,15 +143,4 @@ extension NodeID {
         self.init(index: Int32(numbers[0]), generation: numbers.count == 2 ? numbers[1] : 0)
     }
     public var text: String { generation == 0 ? "@\(index)" : "@\(index).\(generation)" }
-}
-
-extension Role {
-    public var name: String {
-        switch self {
-        case .none: "none"; case .window: "window"; case .group: "group"; case .heading: "heading"; case .text: "text"; case .image: "image"; case .link: "link"
-        case .button: "button"; case .toggle: "toggle"; case .slider: "slider"; case .field: "field"; case .list: "list"; case .row: "row"; case .scroll: "scroll"
-        case .popover: "popover"; case .command: "command"; case .progress: "progress"
-        }
-    }
-    public init?(_ name: String) { guard let r = Role.allCases.first(where: { $0.name == name }) else { return nil }; self = r }
 }

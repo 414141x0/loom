@@ -104,11 +104,12 @@ import Testing
         _ = settle(&a, x) { seen.0 = $0[double] }; _ = settle(&b, y) { seen.1 = $0[double] }
         let counter = Cell(0)
         b.wake = { counter.set(counter.value + 1) }
-        _ = a.takeWaiting(); _ = b.takeWaiting()
+        var w: [Int32] = []
+        a.takeWaiting(into: &w); b.takeWaiting(into: &w)
         var e = Edit(by: Author(rawValue: 5)); e[c] = 4; a.commit(e)
         wakes = counter.value
         #expect(wakes == 1)
-        let w = b.takeWaiting()
+        b.takeWaiting(into: &w)
         #expect(w == [y])
         #expect(settle(&a, x) { seen.0 = $0[double] } == 1 && settle(&b, y) { seen.1 = $0[double] } == 1)
         #expect(seen == (8, 8))
@@ -136,7 +137,8 @@ import Testing
         let few = flow.count
         #expect(few == 3)
         do { let gone = Cell(0); _ = flow[gone] }
-        _ = flow.takeWaiting()
+        var w: [Int32] = []
+        flow.takeWaiting(into: &w)
         let end = flow.count
         #expect(end == 3)
     }

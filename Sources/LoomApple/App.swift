@@ -81,7 +81,9 @@ extension App {
 /// A window with views in it.
 public struct WindowGroup<Content: View>: Scene {
     let title: String, width: Double, height: Double, content: () -> Content
-    public init(_ title: String = "", width: Double = 900, height: Double = 640, @ViewBuilder content: @escaping () -> Content) { self.title = title; self.width = width; self.height = height; self.content = content }
+    public init(_ title: String = "", width: Double = 900, height: Double = 640, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title; self.width = width; self.height = height; self.content = content
+    }
     public func open(in program: Program) { program.window(title.isEmpty ? program.name : title, width: width, height: height, content) }
 }
 public struct Scenes: Scene {

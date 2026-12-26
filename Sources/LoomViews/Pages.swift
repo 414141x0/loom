@@ -78,7 +78,9 @@ struct Page { let title: String, content: () -> AnyView }
 /// Something that stays as it is while it isn't shown: it is neither made again nor laid out nor painted.
 struct Staying<Content: View>: Primitive {
     let isShown: Bool, fills: Bool, content: () -> Content
-    init(isShown: Bool, fills: Bool = false, @ViewBuilder content: @escaping () -> Content) { self.isShown = isShown; self.fills = fills; self.content = content }
+    init(isShown: Bool, fills: Bool = false, @ViewBuilder content: @escaping () -> Content) {
+        self.isShown = isShown; self.fills = fills; self.content = content
+    }
     func _make(_ box: Box, _ ui: inout UI) {
         var s = box.holder
         if fills { s = s.fills(); s.box.arrangement = .stack; s.box.justify = .center }

@@ -9,7 +9,9 @@ import FontShaper
 public struct Typeface: Hashable, Sendable {
     public enum Family: UInt8, Sendable { case system, monospaced, serif }
     public var family: Family, weight: UInt16, isItalic: Bool
-    public init(_ family: Family = .system, weight: UInt16 = 400, isItalic: Bool = false) { self.family = family; self.weight = weight; self.isItalic = isItalic }
+    public init(_ family: Family = .system, weight: UInt16 = 400, isItalic: Bool = false) {
+        self.family = family; self.weight = weight; self.isItalic = isItalic
+    }
 }
 
 /// How a text is written.

@@ -165,7 +165,9 @@ public struct Boxes: ~Copyable {
         if b.parent >= 0, !b.style.isPlaced(like: style) { mark(b.parent) }
         if style.isDetached { delist(i) }
         // All of them can be seen from now on.
-        if b.style.arrangement == .first, style.arrangement != .first { var c = b.first; while c >= 0 { setSkipped(c, false); c = boxes[c].next } }
+        if b.style.arrangement == .first, style.arrangement != .first {
+            var c = b.first; while c >= 0 { setSkipped(c, false); c = boxes[c].next }
+        }
         boxes[i].style = style
         if mirrored { boxes[i].flags.insert(.mirrored) } else { boxes[i].flags.remove(.mirrored) }
         mark(i)
@@ -204,16 +206,15 @@ public struct Boxes: ~Copyable {
         boxes[i].flags.insert(.moved)
         moved.append(i)
     }
-    public mutating func takeMoved() -> [Int32] {
-        let m = moved
-        for i in m { boxes[i].flags.remove(.moved) }
+    /// Empties `moved` and `turned`, once somebody has seen to them.
+    public mutating func forgetMoved() {
+        for i in moved { boxes[i].flags.remove(.moved) }
         moved.removeAll(keepingCapacity: true)
-        return m
     }
+    public mutating func forgetTurned() { turned.removeAll(keepingCapacity: true) }
 
-    public mutating func takeTurned() -> [Int32] { let t = turned; turned.removeAll(keepingCapacity: true); return t }
-
-    /// Takes the first alternative that fits. That is a choice between constraints, but one that hangs on nothing except the width that is known by now, so there is nothing to search.
+    /// Takes the first alternative that fits. That is a choice between constraints, but one that hangs on nothing except the width, which is
+    /// known by now, so there is nothing to search.
     mutating func choose(_ i: Int32, room: Float) {
         var c = boxes[i].first, it: Int32 = -1
         while c >= 0 {

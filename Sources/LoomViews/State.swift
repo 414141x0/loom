@@ -26,7 +26,9 @@ import LoomFoundation
     private init(_ first: Cell<Value>, _ line: UInt32, _ column: UInt32) { link = Link(Identity.root.adding(line: line, column: column), first) }
     public init(wrappedValue: Value, line: UInt32 = #line, column: UInt32 = #column) { self.init(Cell(wrappedValue), line, column) }
     /// Writing the same value again changes nothing.
-    public init(wrappedValue: Value, line: UInt32 = #line, column: UInt32 = #column) where Value: Equatable { self.init(Cell(wrappedValue), line, column) }
+    public init(wrappedValue: Value, line: UInt32 = #line, column: UInt32 = #column) where Value: Equatable {
+        self.init(Cell(wrappedValue), line, column)
+    }
 
     private var cell: Cell<Value> {
         if let c = link.found { return c }
@@ -84,7 +86,9 @@ extension Shared: nonisolated Hashable {
     private let source: Source
     private let get: () -> Value, set: (Value) -> Void
 
-    private init(_ source: Source, get: @escaping () -> Value, set: @escaping (Value) -> Void) { self.source = source; self.get = get; self.set = set }
+    private init(_ source: Source, get: @escaping () -> Value, set: @escaping (Value) -> Void) {
+        self.source = source; self.get = get; self.set = set
+    }
     /// - Parameters:
     ///   - get: Reads the value.
     ///   - set: Is given the new value.

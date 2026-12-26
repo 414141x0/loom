@@ -13,12 +13,16 @@ public struct Instance: Equatable, BitwiseCopyable, Sendable {
 
     /// - Parameters:
     ///   - frame: Left, top, right and bottom in quarters of a pixel, in its space.
-    ///   - other: The border of a box, the lower colour of a gradient, the kind of glass and its place among those that run together, or how many pixels the distances of a glyph go (the bits of a `Float`).
+    ///   - other: The border of a box, the lower colour of a gradient, the kind of glass and its place among those that run together, or how
+    ///     many pixels the distances of a glyph go (the bits of a `Float`).
     ///   - source: Where in the atlas, and how large there.
     ///   - detail: The width of a border in quarters of a pixel, the page of the atlas, or the `GlassFlags`.
     ///   - radius: Of the corners, in quarters of a pixel.
     ///   - blur: How far a shadow is blurred or glass stands out, in quarters of a pixel.
-    init(_ kind: Kind, _ frame: SIMD4<Int16>, _ color: Color, space: Int, other: UInt32 = 0, source: SIMD4<UInt16> = .zero, detail: UInt8 = 0, radius: UInt16 = 0, blur: UInt16 = 0) {
+    init(
+        _ kind: Kind, _ frame: SIMD4<Int16>, _ color: Color, space: Int, other: UInt32 = 0, source: SIMD4<UInt16> = .zero,
+        detail: UInt8 = 0, radius: UInt16 = 0, blur: UInt16 = 0
+    ) {
         let f = SIMD4<UInt16>(truncatingIfNeeded: frame), c = color.bits
         record = SIMD16(
             f.x, f.y, f.z, f.w, UInt16(truncatingIfNeeded: c), UInt16(truncatingIfNeeded: c &>> 16), UInt16(truncatingIfNeeded: other), UInt16(truncatingIfNeeded: other &>> 16),

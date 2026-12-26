@@ -36,10 +36,13 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         device.release(probe)
         // Shaders lay one over the other themselves: they read what is there. Where they can't, blending is left to the GPU.
         let source = Shader.metal(isBound: isBound)
-        let p = try device.makePipeline(GPUPipelineDescriptor(source: source, vertex: "loom_vertex", fragment: "loom_fragment", target: target, blends: isBound))
-        let q = try device.makePipeline(GPUPipelineDescriptor(source: source, vertex: "loom_vertex", fragment: "loom_fragment", target: .rgba16Float, blends: isBound))
-        let b = try device.makePipeline(GPUPipelineDescriptor(source: source, vertex: "loom_whole", fragment: "loom_blur", target: .rgba16Float, blends: false))
-        pipeline = p; small = q; blur = b
+        func make(_ vertex: String, _ fragment: String, _ target: GPUPixelFormat, blends: Bool) throws(GPUError) -> GPUPipeline {
+            try device.makePipeline(GPUPipelineDescriptor(source: source, vertex: vertex, fragment: fragment, target: target, blends: blends))
+        }
+        let whole = try make("loom_vertex", "loom_fragment", target, blends: isBound)
+        let quarter = try make("loom_vertex", "loom_fragment", .rgba16Float, blends: isBound)
+        let soft = try make("loom_whole", "loom_blur", .rgba16Float, blends: false)
+        pipeline = whole; small = quarter; blur = soft
         lights = GPUFrameBuffer(framesInFlight: framesInFlight)
         copies = [Copy](repeating: Copy(buffer: nil, stale: nil), count: framesInFlight)
         spaces = GPUFrameBuffer(framesInFlight: framesInFlight)
@@ -67,7 +70,9 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         let stride = MemoryLayout<Instance.Record>.stride, count = display.instances.count
         if count == 0 { return Frame() }
         if let c = display.takeChangedInstances() {
-            for i in copies.indices { copies[i].stale = copies[i].stale.map { min($0.lowerBound, c.lowerBound)..<max($0.upperBound, c.upperBound) } ?? c }
+            for i in copies.indices {
+                copies[i].stale = copies[i].stale.map { min($0.lowerBound, c.lowerBound)..<max($0.upperBound, c.upperBound) } ?? c
+            }
         }
         turn = (turn &+ 1) % copies.count
         var copy = copies[turn]
@@ -104,7 +109,9 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
             let seen: [GPUTexture?] = frosts[..<count].map { $0.whole }
             // Places without a texture are never read.
             for (list, places) in [(masks, Shader.pages), (colors, Shader.colorPages), (seen, 3)] {
-                for i in 0..<places { if i < list.count, let t = list[i] { a.append(try device.address(of: t)) } else { a.append(GPUAddress(rawValue: 0)) } }
+                for i in 0..<places {
+                    if i < list.count, let t = list[i] { a.append(try device.address(of: t)) } else { a.append(GPUAddress(rawValue: 0)) }
+                }
             }
             // Bound textures go by their place, so that gaps have to be filled.
             var all = masks
@@ -115,10 +122,13 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         }
         for (i, end) in ends.enumerated() {
             let (a, textures) = try arguments(grain: grain, frosts: i), t = frosts[i]
-            frame.before.append(GPUPass(target: t.painted, clearColor: .zero, draws: [GPUDraw(small, instanceCount: end, arguments: a, buffers: [buffer, table, lit], textures: textures)]))
-            for (from, to, step) in [(t.painted, t.half, SIMD2<Float>(1 / Float(frostSize.x), 0)), (t.half, t.whole, SIMD2(0, 1 / Float(frostSize.y)))] {
+            let draw = GPUDraw(small, instanceCount: end, arguments: a, buffers: [buffer, table, lit], textures: textures)
+            frame.before.append(GPUPass(target: t.painted, clearColor: .zero, draws: [draw]))
+            let pixel = SIMD2<Float>(1, 1) / SIMD2<Float>(frostSize)
+            for (from, to, step) in [(t.painted, t.half, SIMD2(pixel.x, 0)), (t.half, t.whole, SIMD2(0, pixel.y))] {
                 var b = GPUArguments()
-                b.append(step); b.append(8 * display.view.scale / Float(grain)); b.append(UInt32(step.y == 0 ? 1 : 0)); b.append(try device.address(of: from))
+                b.append(step); b.append(8 * display.view.scale / Float(grain))
+                b.append(UInt32(step.y == 0 ? 1 : 0)); b.append(try device.address(of: from))
                 frame.before.append(GPUPass(target: to, clearColor: .zero, draws: [GPUDraw(blur, instanceCount: 1, arguments: b, textures: [from])]))
             }
         }
@@ -143,7 +153,8 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         for c in display.takeAtlasChanges() {
             let bytes = c.isColor ? 4 : 1
             while (c.isColor ? colors.count : masks.count) <= c.page { if c.isColor { colors.append(nil) } else { masks.append(nil) } }
-            let texture = if let t = c.isColor ? colors[c.page] : masks[c.page] { t } else { try device.makeTexture(width: size, height: size, format: c.isColor ? .rgba8 : .r8) }
+            let known = c.isColor ? colors[c.page] : masks[c.page]
+            let texture = if let known { known } else { try device.makeTexture(width: size, height: size, format: c.isColor ? .rgba8 : .r8) }
             if c.isColor { colors[c.page] = texture } else { masks[c.page] = texture }
             var pixels: [UInt8] = []
             pixels.reserveCapacity(c.width &* c.height &* bytes)

@@ -26,7 +26,7 @@ public struct Viewport: Equatable, BitwiseCopyable, Sendable {
 /// Everything a renderer needs to paint an interface.
 ///
 /// ``instances`` is all there is, in the order in which it is painted. Each instance is in a space, and moving a space moves all that is
-/// in it without touching an instance. ``takeChangedInstances()`` and ``takeAtlasChanges(_:)`` tell what has to go to the GPU again.
+/// in it without touching an instance. ``takeChangedInstances()`` and ``takeAtlasChanges()`` tell what has to go to the GPU again.
 public struct DisplayList: ~Copyable {
     public internal(set) var view = Viewport()
     public internal(set) var instances: [Instance.Record] = []
@@ -110,12 +110,13 @@ public struct DisplayList: ~Copyable {
 
     /// Brings the instances up to date.
     private mutating func paint(_ tree: inout Tree) {
-        for n in tree.boxes.takeMoved() where tree.boxes.isUsed(n) {
+        for n in tree.boxes.moved where tree.boxes.isUsed(n) {
             let origin = tree.boxes[n].origin, parent = tree.boxes[n].parent
             if view.pixels(origin + tree.boxes[n].size) &- view.pixels(origin) != traces[n].size { tree.repaint(n) }
             tree.markPath(parent >= 0 ? parent : n)
             tree.needsSpaces = true
         }
+        tree.boxes.forgetMoved()
         // Most of the time, what looks different takes as many instances as before.
         if !tree.needsPaint {
             for n in tree.repaints where tree.boxes.isUsed(n) && tree.nodes[n].flags.contains(.repaint) {

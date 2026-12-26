@@ -31,7 +31,9 @@ struct Motion: BitwiseCopyable {
         let v = e * (value * c + b * s)
         return (v, e * (d * (b * c - value * s)) - z * w * v)
     }
-    func isDone(_ time: Double, within limit: Double) -> Bool { let v = at(time); return v.value.magnitude < limit && v.speed.magnitude < limit * 20 }
+    func isDone(_ time: Double, within limit: Double) -> Bool {
+        let v = at(time); return v.value.magnitude < limit && v.speed.magnitude < limit * 20
+    }
 
     /// Goes on from where a motion is now with the same speed, `by` further away. Without one, it starts from rest.
     static func onward(_ now: Motion?, _ spring: Spring, by: Double, at time: Double) -> Motion {

@@ -47,12 +47,16 @@ public struct HStack<Content: View>: Primitive {
 public struct ZStack<Content: View>: Primitive {
     let alignment: Alignment, content: Content
     public init(alignment: Alignment = .center, @ViewBuilder content: () -> Content) { self.alignment = alignment; self.content = content() }
-    public func _make(_ box: Box, _ ui: inout UI) { content.arranged(.stack, box, &ui) { $0.box.justify = alignment.x; $0.box.align = alignment.y } }
+    public func _make(_ box: Box, _ ui: inout UI) {
+        content.arranged(.stack, box, &ui) { $0.box.justify = alignment.x; $0.box.align = alignment.y }
+    }
 }
 /// In columns of the same width, as many as there is room for.
 public struct Grid<Content: View>: Primitive {
     let width: Float, spacing: Float, content: Content
-    public init(columnWidth: Float, spacing: Float = 8, @ViewBuilder content: () -> Content) { width = columnWidth; self.spacing = spacing; self.content = content() }
+    public init(columnWidth: Float, spacing: Float = 8, @ViewBuilder content: () -> Content) {
+        width = columnWidth; self.spacing = spacing; self.content = content()
+    }
     public func _make(_ box: Box, _ ui: inout UI) {
         content.arranged(.grid, box, &ui) { $0 = $0.gap(spacing).width(.fill).align(.stretch); $0.box.columnWidth = width }
     }

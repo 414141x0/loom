@@ -58,7 +58,9 @@ struct Settings {
                     ui.slider("Size", s.size)
                 }
                 ui.row(.gap(6).merges(14)) { ui in
-                    for (i, c) in [0xF2B233, 0x2F6FED, 0xE0567A, 0x3BA55D].enumerated() { ui.with(id: i) { ui in ui.column(Style.size(54, 54).radius(27).glass(Glass(Color(UInt32(c)), depth: 0.8, frost: 0.8, height: 8))) { _ in } } }
+                    for (i, c) in [0xF2B233, 0x2F6FED, 0xE0567A, 0x3BA55D].enumerated() {
+                        ui.with(id: i) { ui in ui.column(Style.size(54, 54).radius(27).glass(Glass(Color(UInt32(c)), depth: 0.8, frost: 0.8, height: 8))) { _ in } }
+                    }
                 }
                 ui.wrap(.gap(6).width(.fill)) { ui in
                     for w in ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "omicron"] {

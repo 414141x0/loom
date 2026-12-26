@@ -14,7 +14,8 @@ public struct NodeID: Hashable, BitwiseCopyable, Sendable {
 }
 
 /// What an element is to somebody who can't see it.
-public enum Role: UInt8, Sendable, CaseIterable {
+/// Its raw value is what agents call it.
+public enum Role: String, Sendable, CaseIterable {
     /// Only there to arrange others.
     case none
     case window, group, heading, text, image, link, button, toggle, slider, field, list, row, scroll, popover, command, progress

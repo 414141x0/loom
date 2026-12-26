@@ -62,7 +62,9 @@ extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String
 
     func frames(_ name: String, _ k: Int = 100, _ body: (inout UI, Int) -> Void) {
         var t: [Double] = []
-        for i in 0..<k { time += 1.0 / 120; t.append(milliseconds { body(&ui, i); ui.update(width: ui.width, height: ui.height, scale: 2, time: time) }) }
+        for i in 0..<k {
+            time += 1.0 / 120; t.append(milliseconds { body(&ui, i); ui.update(width: ui.width, height: ui.height, scale: 2, time: time) })
+        }
         report(name, t, "\(ui.work.parts) parts, \(ui.work.boxes) boxes, \(ui.work.painted) painted")
     }
     frames("one value of \(n) changes") { ui, i in ui.edit { $0[cells[(i * 37) % n]] += 1000 } }
@@ -104,7 +106,7 @@ extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String
     try scroll("scrolling, 20 points a frame", 20)
     try scroll("scrubbing, a new page each frame", 900)
 
-    try MainActor.assumeIsolated {
+    MainActor.assumeIsolated {
         print("\nThe same 10000 rows as views, each with a state of its own")
         let book = Counts()
         var views: UI?
@@ -127,7 +129,7 @@ extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String
         page.update(width: 1000, height: 900, scale: 2, time: 0); page.update(width: 1000, height: 900, scale: 2, time: 9)
         var other = try Renderer(&gpu, target: .bgra8), onGPU: [Double] = [], onCPU: [Double] = []
         for i in 0..<200 {
-            onCPU.append(try milliseconds { page.setDaylight(Daylight(sun: Sun(altitude: 30 + Double(i) / 100, azimuth: 120))) })
+            onCPU.append(milliseconds { page.setDaylight(Daylight(sun: Sun(altitude: 30 + Double(i) / 100, azimuth: 120))) })
             page.update(width: 1000, height: 900, scale: 2, time: 10 + Double(i) / 120)
             let frame = try other.draw(&page.display, width: 2000, height: 1800, with: &gpu)
             try gpu.wait(for: gpu.submit(frame.before + [GPUPass(target: target, clearColor: .zero, draws: frame.draws)]))
@@ -143,7 +145,9 @@ extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String
     t = []
     for round in 0..<10 {
         t.append(milliseconds {
-            for a in 0..<agents { _ = ui.apply(Command(buttons[(a * 31 + round) % buttons.count], .press, by: Author(rawValue: UInt32(a + 1)), seen: nil)) }
+            for a in 0..<agents {
+                _ = ui.apply(Command(buttons[(a * 31 + round) % buttons.count], .press, by: Author(rawValue: UInt32(a + 1)), seen: nil))
+            }
             ui.update(width: 800, height: 600, scale: 2, time: time)
         })
     }

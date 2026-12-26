@@ -22,7 +22,10 @@ public struct Color: Equatable, Hashable, BitwiseCopyable, Sendable {
     /// Red, green, blue and opacity, from 0 to 1.
     var components: SIMD4<Float> { SIMD4<Float>(SIMD4(bits, bits &>> 8, bits &>> 16, bits &>> 24) & 0xFF) / 255 }
     /// Red, green and blue in linear sRGB.
-    var linear: SIMD3<Float> { let c = components; return SIMD3(LoomFoundation.linear(fromSRGB: c.x), LoomFoundation.linear(fromSRGB: c.y), LoomFoundation.linear(fromSRGB: c.z)) }
+    var linear: SIMD3<Float> {
+        let c = components
+        return SIMD3(LoomFoundation.linear(fromSRGB: c.x), LoomFoundation.linear(fromSRGB: c.y), LoomFoundation.linear(fromSRGB: c.z))
+    }
     public var isClear: Bool { bits &>> 24 == 0 }
     public func opacity(_ v: Float) -> Color { Color(bits: bits & 0xFF_FFFF | UInt32(min(max(opacity * v, 0), 1) * 255 + 0.5) &<< 24) }
 }
@@ -45,7 +48,9 @@ public struct Glass: Equatable, Hashable, BitwiseCopyable, Sendable {
     public var frost: Float
     /// How far it stands out, in points. Less than 0 is a hollow.
     public var height: Float
-    public init(_ color: Color = .white, depth: Float = 1, frost: Float = 0.5, height: Float = 4) { self.color = color; self.depth = depth; self.frost = frost; self.height = height }
+    public init(_ color: Color = .white, depth: Float = 1, frost: Float = 0.5, height: Float = 4) {
+        self.color = color; self.depth = depth; self.frost = frost; self.height = height
+    }
 
     /// For things to lie on.
     public static let sheet = Glass(frost: 0.35, height: 5)

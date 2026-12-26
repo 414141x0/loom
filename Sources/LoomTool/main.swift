@@ -60,7 +60,8 @@ if ["help", "--help", "-h"].contains(name) {
 }
 
 let wanted = name.lowercased()
-let program = programs.first { $0.name.lowercased() == wanted || String($0.id) == wanted } ?? programs.first { $0.name.lowercased().hasPrefix(wanted) }
+let program = programs.first { $0.name.lowercased() == wanted || String($0.id) == wanted }
+    ?? programs.first { $0.name.lowercased().hasPrefix(wanted) }
 guard let program, var client = LineClient(program.path) else { Process.fail("\(name) doesn't run, or doesn't let agents in") }
 if words.count > 1 { Process.end(ask(words.dropFirst().map(quoted).joined(separator: " "), program, &client)) }
 answerInput(program, &client)

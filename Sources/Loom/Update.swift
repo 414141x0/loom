@@ -59,7 +59,9 @@ extension UI {
 
     private mutating func arrange() {
         if tree.boxes.needsLayout(tree.root, width: width, height: height) { arrange(tree.root, width: width, height: height) }
-        for o in tree.overlays where tree.boxes.needsLayout(o, width: tree.boxes[o].size.x, height: tree.boxes[o].size.y) { arrange(o, width: nil, height: nil) }
+        for o in tree.overlays where tree.boxes.needsLayout(o, width: tree.boxes[o].size.x, height: tree.boxes[o].size.y) {
+            arrange(o, width: nil, height: nil)
+        }
     }
     /// - Parameter width: The width it has, or `nil` for as wide as it would like to be, as long as it fits into the window.
     private mutating func arrange(_ n: Int32, width: Float?, height: Float?) {
@@ -94,10 +96,11 @@ extension UI {
 
     /// Shows what was kept, and puts away what is kept from now on.
     private mutating func turn() {
-        let all = tree.boxes.takeTurned() + tree.turned
-        if all.isEmpty { return }
-        tree.turned.removeAll(keepingCapacity: true)
-        for n in all where tree.boxes.isUsed(n) { tree.repaintAll(in: n); tree.touch(n); tree.needsSpaces = true }
+        if tree.boxes.turned.isEmpty, tree.turned.isEmpty { return }
+        for all in [tree.boxes.turned, tree.turned] {
+            for n in all where tree.boxes.isUsed(n) { tree.repaintAll(in: n); tree.touch(n); tree.needsSpaces = true }
+        }
+        tree.boxes.forgetTurned(); tree.turned.removeAll(keepingCapacity: true)
         if tree.isAlive(focus), !tree.isShown(focus.index) { focus(on: -1) }
     }
 
