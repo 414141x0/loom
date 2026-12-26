@@ -27,9 +27,11 @@ public struct Color: Equatable, Hashable, BitwiseCopyable, Sendable {
         return SIMD3(LoomFoundation.linear(fromSRGB: c.x), LoomFoundation.linear(fromSRGB: c.y), LoomFoundation.linear(fromSRGB: c.z))
     }
     public var isClear: Bool { bits &>> 24 == 0 }
+    /// The same colour, of which less can be seen.
     public func opacity(_ v: Float) -> Color { Color(bits: bits & 0xFF_FFFF | UInt32(min(max(opacity * v, 0), 1) * 255 + 0.5) &<< 24) }
 }
 
+/// What something above the page takes away from the light on it.
 public struct Shadow: Equatable, BitwiseCopyable, Sendable {
     public var color: Color, blur: Float, y: Float
     public init(_ color: Color = Color(0, 0, 0, 0.2), blur: Float = 12, y: Float = 4) { self.color = color; self.blur = blur; self.y = y }
@@ -62,7 +64,9 @@ public struct Glass: Equatable, Hashable, BitwiseCopyable, Sendable {
     static let knob = Glass(frost: 1.6, height: 4)
     /// The same in a colour.
     public static func tinted(_ c: Color) -> Glass { Glass(c, depth: 1.3, frost: 1, height: 4) }
+    /// How far above what is behind it, in points. Its edges and its shadow show that.
     public func height(_ v: Float) -> Glass { var g = self; g.height = v; return g }
+    /// How milky it is, from 0 to 1.
     public func frost(_ v: Float) -> Glass { var g = self; g.frost = v; return g }
 
     var pigment: Pigment {
@@ -112,17 +116,22 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     /// Between children, and between lines of them.
     public func gap(_ v: Float) -> Style { with { $0.box.gap = v; $0.box.lineGap = v } }
     public func gap(_ v: Float, lines: Float) -> Style { with { $0.box.gap = v; $0.box.lineGap = lines } }
+    /// Room around what is in it.
     public func padding(_ v: Float) -> Style { with { $0.box.padding = Edges(v) } }
     public func padding(_ x: Float, _ y: Float) -> Style { with { $0.box.padding = Edges(across: x, along: y) } }
     public func padding(_ e: Edges) -> Style { with { $0.box.padding = e } }
+    /// How wide it wants to be.
     public func width(_ v: Length) -> Style { with { $0.box.width = v } }
     public func width(_ v: Float) -> Style { width(.points(v)) }
+    /// How high it wants to be.
     public func height(_ v: Length) -> Style { with { $0.box.height = v } }
     public func height(_ v: Float) -> Style { height(.points(v)) }
     public func size(_ w: Float, _ h: Float) -> Style { width(w).height(h) }
     /// Takes all the room that there is.
     public func fills() -> Style { width(.fill).height(.fill) }
+    /// It is never smaller than this.
     public func minimum(width: Float = 0, height: Float = 0) -> Style { with { $0.box.minimum = SIMD2(width, height) } }
+    /// It is never larger than this.
     public func maximum(width: Float = .infinity, height: Float = .infinity) -> Style { with { $0.box.maximum = SIMD2(width, height) } }
     /// Width by height.
     public func aspect(_ v: Float) -> Style { with { $0.box.aspect = v } }
@@ -142,16 +151,21 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     public func fill(_ c: Color) -> Style { with { $0.look.fill = c } }
     /// From one colour at the top to another at the bottom.
     public func fill(_ top: Color, _ bottom: Color) -> Style { with { $0.look.fill = top; $0.look.fillBelow = bottom } }
+    /// Its colour under the pointer.
     public func hover(_ c: Color) -> Style { with { $0.look.hoverFill = c } }
+    /// Its colour while it is pressed.
     public func pressed(_ c: Color) -> Style { with { $0.look.pressFill = c } }
     /// Makes it a sheet of glass.
     public func glass(_ g: Glass = .sheet) -> Style { with { $0.look.glass = g } }
     /// Glass directly in it is of one liquid: where two are nearer than this, they run together, and their colours mix as paint does.
     public func merges(_ reach: Float = 10) -> Style { with { $0.look.reach = reach } }
+    /// A line around it, inside of its edge.
     public func border(_ c: Color, _ width: Float = 1) -> Style { with { $0.look.border = c; $0.look.borderWidth = width } }
+    /// How round its corners are, in points.
     public func radius(_ v: Float) -> Style { with { $0.look.radius = v } }
     /// The largest circle for which there is room, whatever the box.
     public func circle() -> Style { with { $0.look.isCircle = true; $0.look.radius = 1e4 } }
+    /// Lets it throw a shadow. Glass does by itself.
     public func shadow(_ s: Shadow = Shadow()) -> Style { with { $0.look.shadow = s } }
     /// Doesn't let anything show outside of it.
     public func clipped() -> Style { with { $0.look.clips = true } }

@@ -71,6 +71,18 @@ import Synchronization
         layer.drawableSize = CGSize(width: max(1, width * scale), height: max(1, height * scale))
     }
 
+    /// Whether it is in a window. As long as it is, the sky follows the sun.
+    var isShown = false {
+        didSet {
+            minute?.cancel()
+            guard isShown else { return }
+            followSun()
+            minute = Task.immediate { [weak self] in
+                while (try? await Task.sleep(for: .seconds(60), tolerance: .seconds(10))) != nil { self?.followSun(); self?.wake() }
+            }
+        }
+    }
+    private var minute: Task<Void, Never>?
     /// Lets the sky be that of now. The sun moves a quarter of a degree in a minute, which is as fine as anybody sees.
     func followSun() {
         let now = Clock.now, shift = shift?.value ?? 0

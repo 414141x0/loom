@@ -43,6 +43,7 @@ public protocol Shape: Primitive {
     /// How round its corners are, if it is nothing but a box. The GPU draws those without a picture of them.
     var corners: Corners? { get }
 }
+/// Corners of a box.
 public enum Corners: Sendable { case radius(Float), circle }
 extension Shape {
     public var corners: Corners? { nil }

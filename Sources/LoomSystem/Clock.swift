@@ -3,6 +3,7 @@
 
 private import CLoomSystem
 
+/// What time it is.
 public enum Clock {
     /// Seconds since the beginning of 1970, in Greenwich.
     public static var now: Double { sys_now() }

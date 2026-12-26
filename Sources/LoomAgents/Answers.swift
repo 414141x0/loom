@@ -12,6 +12,7 @@ public struct Teller: Sendable {
     public var limit = 200
     public init() {}
 
+    /// An element in one line.
     public func line(_ e: Outline.Element) -> String {
         var s = "\(e.id.text) \(e.role.rawValue)"
         if !e.label.isEmpty { s += " " + quoted(e.label) }

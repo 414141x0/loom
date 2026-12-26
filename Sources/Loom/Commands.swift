@@ -6,6 +6,7 @@ import LoomFoundation
 
 /// Something that somebody wants to be done.
 public struct Command: Sendable {
+    /// What is to be done.
     public enum Action: Equatable, Sendable {
         case press, focus
         /// Gives a field, a toggle or a slider a value.
@@ -27,6 +28,7 @@ public struct Command: Sendable {
         self.target = target; self.action = action; self.author = author; self.seen = seen; self.isConfirmed = isConfirmed
     }
 
+    /// What came of it.
     public enum Outcome: Equatable, Sendable {
         /// What comes of it can be seen in this epoch.
         case done(epoch: UInt32)

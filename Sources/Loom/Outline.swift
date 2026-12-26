@@ -7,6 +7,7 @@ import LoomLayout
 
 /// An immutable picture of what there is at an epoch. It can be read on any thread, by any number of readers.
 public struct Outline: Sendable {
+    /// One element, as those who can't see it get to know it.
     public struct Element: Sendable {
         public let id: NodeID
         public let role: Role
@@ -69,6 +70,7 @@ public struct Outline: Sendable {
 
     // MARK: - Looking
 
+    /// Where an element is in `elements`, or `nil` if it is gone.
     public func place(of id: NodeID) -> Int? {
         guard id.index >= 0, Int(id.index) < places.count, places[Int(id.index)] >= 0 else { return nil }
         let i = Int(places[Int(id.index)])

@@ -37,6 +37,7 @@ public struct Boxes: ~Copyable {
         static let skipped = Flags(rawValue: 1024)
     }
 
+    /// What is known of one box.
     public struct Box: BitwiseCopyable {
         public internal(set) var parent: Int32 = -1
         public internal(set) var first: Int32 = -1, last: Int32 = -1
@@ -91,6 +92,7 @@ public struct Boxes: ~Copyable {
 
     // MARK: - The tree
 
+    /// Makes a box without a parent, and returns its number.
     public mutating func make(_ style: BoxStyle = BoxStyle(), mirrored: Bool = false) -> Int32 {
         var b = Box()
         b.style = style
@@ -158,6 +160,7 @@ public struct Boxes: ~Copyable {
         }
     }
 
+    /// Changes what a box asks for. Nothing happens if it asks for the same.
     public mutating func setStyle(_ i: Int32, _ style: BoxStyle, mirrored: Bool = false) {
         let b = boxes[i]
         if b.style == style, b.isMirrored == mirrored { return }
@@ -186,12 +189,6 @@ public struct Boxes: ~Copyable {
         boxes[i].baseline = line
         // Those next to it may stand on the same line, also if its height is as before.
         if b.parent >= 0, !b.style.isDetached { boxes[b.parent].flags.insert(.stale) }
-    }
-    /// The size of what is in a box with a `free` arrangement, if it isn't that of its children.
-    public mutating func setExtent(_ i: Int32, _ size: SIMD2<Float>) {
-        if boxes[i].content == size { return }
-        boxes[i].content = size
-        mark(i)
     }
     /// Moves a box without laying out anything. For owners of `free` and detached boxes.
     public mutating func setOrigin(_ i: Int32, _ origin: SIMD2<Float>) {
@@ -231,6 +228,7 @@ public struct Boxes: ~Copyable {
         turned.append(c)
     }
 
+    /// Whether a layout for this size would change anything.
     public func needsLayout(_ root: Int32, width: Float, height: Float) -> Bool {
         let b = boxes[root]
         return !b.flags.isDisjoint(with: [.stale, .path]) || b.size != SIMD2(width, height)

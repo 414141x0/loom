@@ -34,6 +34,7 @@ public struct LineClient: ~Copyable {
         guard let s = Descriptor(path.withPath { sys_socket($0, false) }) else { return nil }
         lines = Lines(s)
     }
+    /// Returns whether there was somebody to hear it.
     public func send(_ line: String) -> Bool { lines.source.write(line + "\n") }
     /// Waits for a line. There is none any more when the other one has ended.
     public mutating func receive() -> String? { lines.next() }

@@ -5,8 +5,11 @@ public import Loom
 import LoomFoundation
 import LoomLayout
 
+/// Where narrower views go in a column.
 public enum HorizontalAlignment: Sendable { case leading, center, trailing }
+/// Where lower views go in a row.
 public enum VerticalAlignment: Sendable { case top, center, bottom, firstTextBaseline }
+/// Where smaller views go in a room, in both directions.
 public struct Alignment: Equatable, Sendable {
     var x: LoomLayout.Alignment, y: LoomLayout.Alignment
     public static let center = Alignment(x: .center, y: .center), leading = Alignment(x: .start, y: .center), trailing = Alignment(x: .end, y: .center)
@@ -97,6 +100,7 @@ public struct Section<Content: View>: Primitive {
     }
 }
 
+/// Takes the room that the others in a row or column leave.
 public struct Spacer: Primitive {
     let least: Float
     public init(minLength: Float = 0) { least = minLength }
@@ -106,6 +110,7 @@ public struct Spacer: Primitive {
         ui.container(s.width(isColumn ? .fit : .fill).height(isRow ? .fit : .fill)) { _ in }
     }
 }
+/// A thin line across the row or column it is in.
 public struct Divider: Primitive {
     public init() {}
     public func _make(_ box: Box, _ ui: inout UI) {
@@ -162,6 +167,7 @@ extension List where Data.Element: Identifiable, ID == Data.Element.ID {
     }
 }
 
+/// Lets what is in it be longer than the room there is.
 public struct ScrollView<Content: View>: Primitive {
     let name: String, content: Content
     public init(_ name: String = "", @ViewBuilder content: () -> Content) { self.name = name; self.content = content() }
@@ -183,6 +189,7 @@ public struct ViewThatFits<Content: View>: Primitive {
     public func _make(_ box: Box, _ ui: inout UI) { content.arranged(.first, box, &ui) { _ in } }
 }
 
+/// How much room there is for a view, in points.
 public struct GeometryProxy: Equatable, Sendable { public let width: Float, height: Float }
 /// Makes a view for the room there is. It is made again when that is another, so prefer `ViewThatFits`, `Flow` and `Grid`, which aren't.
 public struct GeometryReader<Content: View>: Primitive {

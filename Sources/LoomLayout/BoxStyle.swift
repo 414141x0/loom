@@ -46,6 +46,7 @@ public enum Alignment: UInt8, BitwiseCopyable, Sendable {
     case baseline
 }
 
+/// Room at the four sides of a box.
 public struct Edges: Equatable, BitwiseCopyable, Sendable {
     /// `start` is where reading starts: on the left in English, on the right in Arabic.
     public var start: Float, top: Float, end: Float, bottom: Float
@@ -63,6 +64,7 @@ public struct ScrollAxes: OptionSet, Equatable, BitwiseCopyable, Sendable {
     public static let horizontal = ScrollAxes(rawValue: 1), vertical = ScrollAxes(rawValue: 2)
 }
 
+/// Everything a box asks for.
 public struct BoxStyle: Equatable, BitwiseCopyable, Sendable {
     public var arrangement = Arrangement.column
     /// Along the arrangement, and across it. In a stack: horizontally and vertically.

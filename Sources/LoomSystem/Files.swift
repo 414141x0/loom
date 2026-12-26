@@ -48,6 +48,7 @@ public struct Descriptor: ~Copyable, Sendable {
     }
 }
 
+/// What is on the disk. Paths are texts, and nothing is thrown: what isn't there is `nil`.
 public enum Files {
     /// All that is in a file.
     public static func read(_ path: String) -> [UInt8]? {

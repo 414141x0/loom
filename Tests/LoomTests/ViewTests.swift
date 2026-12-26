@@ -193,4 +193,35 @@ struct Row: View, Hashable {
         let w = ui.display.lightWords
         #expect(ui.display.glazier.panes.count == 2 && w.all[w.panes + 1].w == 1)
     }
+
+    @Test func `the rest of the views`() async throws {
+        @MainActor final class Log { @Shared var lines: [String] = [] }
+        struct Page: View {
+            let log: Log
+            var body: some View {
+                VStack {
+                    Text("one two three four five six seven").lineLimit(1).frame(width: 60)
+                    Grid(columnWidth: 100) { Group { Text("a"); Text("b") }.padding(4) }.frame(width: 220)
+                    Divider()
+                    ProgressView("Loading", value: 3, total: 4)
+                    Rectangle().fill(Color(0xFF0000)).frame(width: 20, height: 10)
+                    ZStack(alignment: .bottomTrailing) { Color.clear.frame(width: 50, height: 50); Text("corner") }
+                    Text("tap").onTapGesture { log.lines.append("tapped") }
+                    Text("here").onAppear { log.lines.append("appeared") }
+                    if log.lines.contains("tapped") { AnyView(Text("seen")) }
+                }
+            }
+        }
+        let log = Log()
+        var ui = interface(Page(log: log))
+        let o = ui.outline().elements
+        func frame(_ label: String) throws -> UI.Frame { try #require(o.first { $0.label == label }).frame }
+        #expect(try frame("a").y == frame("b").y && frame("b").x == frame("a").x + 114)
+        #expect(o.contains { $0.role == .progress && $0.value == "75%" })
+        ui.press("tap")
+        #expect(ui.labels.contains("seen"))
+        // It wasn't done while the page was being made.
+        for _ in 0..<100 where !log.lines.contains("appeared") { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(log.lines == ["tapped", "appeared"])
+    }
 }

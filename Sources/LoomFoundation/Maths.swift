@@ -62,10 +62,6 @@ package func linear(fromSRGB v: Float) -> Float {
     if v <= 0.04045 { return v / 12.92 }
     return Float(power((Double(v) + 0.055) / 1.055, 2.4))
 }
-package func sRGB(fromLinear v: Float) -> Float {
-    if v <= 0.0031308 { return max(v, 0) * 12.92 }
-    return Float(1.055 * power(Double(v), 1 / 2.4) - 0.055)
-}
 /// For positive numbers.
 package func power(_ x: Double, _ y: Double) -> Double { exponential(y * logarithm(x)) }
 package func logarithm(_ x: Double) -> Double {

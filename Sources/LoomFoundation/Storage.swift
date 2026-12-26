@@ -31,11 +31,13 @@ extension UniqueArray where Element: ~Copyable {
         _modify { yield &values[i] }
     }
 
+    /// Keeps a value, and returns its number.
     @inlinable public mutating func insert(_ value: Element) -> Int32 {
         if let i = free.popLast() { values[i] = value; return i }
         values.append(value)
         return limit &- 1
     }
+    /// Forgets a value. Its number may be another one's from now on.
     @inlinable public mutating func remove(_ i: Int32) { values[i] = nil; free.append(i) }
 }
 
@@ -75,6 +77,7 @@ extension UniqueArray where Element: ~Copyable {
             }
         }
     }
+    /// Whether an element has a value.
     @inlinable public func has(_ element: Int32) -> Bool { slot(of: element) >= 0 }
 
     @usableFromInline mutating func attach(_ value: Value, to element: Int32) {

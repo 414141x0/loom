@@ -7,6 +7,7 @@ import FontShaper
 
 /// Which font a text is in.
 public struct Typeface: Hashable, Sendable {
+    /// What kind of letters it has. The platform chooses the font.
     public enum Family: UInt8, Sendable { case system, monospaced, serif }
     public var family: Family, weight: UInt16, isItalic: Bool
     public init(_ family: Family = .system, weight: UInt16 = 400, isItalic: Bool = false) {

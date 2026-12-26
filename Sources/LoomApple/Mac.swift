@@ -97,7 +97,7 @@ final class Menus: NSObject, NSMenuDelegate {
 /// What is in a window.
 final class HostView: NSView, @MainActor NSTextInputClient {
     let surface: Surface
-    private var link: CADisplayLink?, minute: Task<Void, Never>?
+    private var link: CADisplayLink?
     private var zoom = 1.0 { didSet { fit() } }
     private var known: [NodeID: AccessElement] = [:], top: [AccessElement] = [], hasReader = false
 
@@ -120,15 +120,11 @@ final class HostView: NSView, @MainActor NSTextInputClient {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         link?.invalidate()
-        minute?.cancel()
+        surface.isShown = home != nil
         guard home != nil else { return }
         link = displayLink(target: self, selector: #selector(tick))
         link?.add(to: .main, forMode: .common)
-        surface.followSun()
         fit()
-        minute = Task.immediate { [weak self] in
-            while (try? await Task.sleep(for: .seconds(60), tolerance: .seconds(10))) != nil { self?.surface.followSun(); self?.surface.wake() }
-        }
     }
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); fit() }
     override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); fit() }

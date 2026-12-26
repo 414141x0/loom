@@ -5,6 +5,7 @@
 public enum Meeting {
     static let folder = Files.temporaryFolder + "loom"
 
+    /// A program that agents can talk to.
     public struct Program: Sendable { public let name: String, id: Int32, path: String }
     /// Programs that let agents in and still run.
     public static var programs: [Program] { all.filter { Process.isRunning($0.id) } }

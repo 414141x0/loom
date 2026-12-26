@@ -5,15 +5,18 @@ import LoomFlow
 import LoomFoundation
 import LoomLayout
 
+/// What a pointer or a finger does.
 public enum PointerPhase: Sendable {
     case moved, down, up, left
     /// The other button, or a finger that stays.
     case menu
 }
 
+/// A key that does something other than write.
 public enum Key: Equatable, Hashable, Sendable {
     case character(UInt32), enter, escape, tab, space, up, down, left, right, pageUp, pageDown, home, end, delete
 }
+/// Keys that are held while another one is pressed.
 public struct Modifiers: OptionSet, Hashable, BitwiseCopyable, Sendable {
     public let rawValue: UInt8
     public init(rawValue: UInt8) { self.rawValue = rawValue }

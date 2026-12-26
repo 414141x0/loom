@@ -56,7 +56,9 @@ epoch 3
 - **Languages**: text in every script, interfaces from right to left, texts in several languages with their plurals.
 - **Everybody else**: VoiceOver, agents and tests read the same outline and send the same commands.
 
-[Docs/Design.md](Docs/Design.md) says how it works and why.
+[Docs/Design.md](Docs/Design.md) says how it works and why. Each module has a page of its own that Xcode shows with *Build Documentation*.
+
+Everything but the windows is Embedded Swift: views, layout, text, light, agents, files and sockets. A program with views in it is 4 MB and needs nothing but libSystem. So does `loom`, with 220 KB. There is no unsafe code in any of that.
 
 ## Try it
 
@@ -66,7 +68,7 @@ Swift 6.4 and macOS 27.
     swift run -c release Notes            # a small program made of views
     swift run -c release LoomBench speed
     swift test
-    Tools/audit.sh                        # the core as Embedded Swift, without unsafe code
+    Tools/audit.sh                        # all but the platform as Embedded Swift, without unsafe code, and two programs made of it
 
 A test needs no window and no device:
 
@@ -83,21 +85,23 @@ One core of an M4 Pro, `LoomBench speed`, middle of many runs. The first six are
 | | |
 |---|---|
 | One value changes | 0.006 ms |
-| 1,000 values change | 4.4 ms |
-| All 10,000 change | 38 ms |
-| A row moves to the front | 2.0 ms |
-| Another width of the window | 3.3 ms |
+| 1,000 values change | 4.3 ms |
+| All 10,000 change | 37 ms |
+| A row moves to the front | 1.7 ms |
+| Another width of the window | 2.7 ms |
 | Nothing changes | 0.0002 ms |
-| The same rows as views: one state changes | 0.008 ms, or 0.17 ms if the row is in sight |
-| …all of them change | 55 ms |
-| …a row moves to the front | 4.9 ms, as the rows are `Hashable`; others are made again, which took 37 ms |
-| A list of 1,000,000 rows, first frame | 1.6 ms |
-| …scrolling / a new page each frame | 0.008 / 0.64 ms, and 0.4 ms on the GPU |
-| A page full of glass, 2000 by 1800 pixels, on the GPU | 0.67 ms |
-| …with frosted glass floating over it | 0.85 ms |
-| Another minute of the day: sun, sky and light | 0.36 ms |
-| 10,000 agents press a button each, in one frame | 57 ms |
-| 10,000 agents look, search or press in the gallery, over its socket | 22 to 41 ms for all answers, before there was glass |
+| The same rows as views: one state changes, in a row in sight | 0.12 ms |
+| …all of them change | 51 ms |
+| …a row moves to the front | 4.7 ms, as the rows are `Hashable`; others are made again, which took 37 ms |
+| A list of 1,000,000 rows, first frame | 1.5 ms |
+| …scrolling / a new page each frame | 0.009 / 0.63 ms, and 0.4 ms on the GPU |
+| A page full of glass, 2000 by 1800 pixels, on the GPU | 0.68 ms |
+| …with frosted glass floating over it | 0.84 ms |
+| Another minute of the day: sun, sky and light | 0.37 ms |
+| 10,000 agents press a button each, in one frame | 53 ms |
+| 10,000 agents look, search or press in the gallery, over 100 connections | 13 to 42 ms for all answers |
+| …over 1,000 connections | 127 to 147 ms |
+| `loom gallery find Done`, from the shell and back | 3 ms as Embedded Swift, 12 ms else |
 
 What it costs in power, at 120 frames a second and 2000 by 1800 pixels, by the counters of the chip (`Tools/gpuwatch.c`, with `LoomBench paced`). Other programs were running, and took 320 to 420 mW by themselves.
 
@@ -112,7 +116,7 @@ The times are longer than those above because the GPU runs at 338 MHz here inste
 
 ## Agents
 
-Nobody gets in unless the program says `agents: .allowed`. Then programs of the same user can, through a socket in a folder that only this user can open. What can't be undone (`isGrave: true`) has to be confirmed. A command with `seen 41` fails if its element has changed since epoch 41, so that nobody acts on what isn't there any more.
+Nobody gets in unless the program says `agents: .allowed`. Then programs of the same user can, through a socket in a folder that only this user can open. On iPhone and iPad, where programs can't reach each other's files, nobody can. What can't be undone (`isGrave: true`) has to be confirmed. A command with `seen 41` fails if its element has changed since epoch 41, so that nobody acts on what isn't there any more.
 
 ## What is missing
 
@@ -123,6 +127,7 @@ Nobody gets in unless the program says `agents: .allowed`. Then programs of the 
 - VoiceOver gets all it needs, but nobody has gone through a program with it yet.
 - Tables with columns, and drag and drop.
 - Fields are for forms and notes. A long document in one lays out all of its glyphs.
+- In Embedded Swift, properties can't be named by key paths: it is `ForEach(words, id: { $0 })`, and `$user.part(id: "name", …)` instead of `$user.name`.
 - Everything but the drawing is on one core. While the program itself keeps the main thread busy, nothing moves.
 
 `LoomApple` uses AppKit and UIKit for what only they can do: windows, events, input methods and accessibility. They draw nothing. SwiftUI isn't used at all.

@@ -66,6 +66,7 @@ struct Framed<Content: View>: Primitive {
     }
 }
 
+/// Sides of a view. `leading` is where reading starts.
 public struct EdgeSet: OptionSet, Sendable {
     public let rawValue: UInt8
     public init(rawValue: UInt8) { self.rawValue = rawValue }
@@ -91,11 +92,14 @@ extension View {
 
     // MARK: Room
 
+    /// Leaves room around it, on all sides.
     public func padding(_ length: Float = 16) -> some View { padding(.all, length) }
+    /// Leaves room around it, on some sides.
     public func padding(_ edges: EdgeSet, _ length: Float = 16) -> some View {
         func at(_ e: EdgeSet) -> Float { edges.contains(e) ? length : 0 }
         return styled(.padding(Edges(start: at(.leading), top: at(.top), end: at(.trailing), bottom: at(.bottom))))
     }
+    /// Gives it a size, in points. What isn't given is as it would be.
     public func frame(width: Float? = nil, height: Float? = nil, alignment: Alignment = .center) -> some View {
         Framed(content: self, alignment: alignment, width: width, height: height)
     }
@@ -117,16 +121,20 @@ extension View {
 
     /// Lays it on a sheet of glass. Over something else, that frosts by itself.
     public func glass(_ glass: Glass = .sheet, radius: Float = 18) -> some View { styled(.glass(glass, radius)) }
+    /// Lays it on glass of a colour.
     public func glass(_ color: Color, radius: Float = 18) -> some View { styled(.glass(Glass(color, depth: 0.5, frost: 0.4), radius)) }
+    /// Lays it on a colour.
     public func background(_ color: Color, radius: Float = 0) -> some View { styled(.fill(color, nil, radius)) }
     /// From one colour at the top to another at the bottom.
     public func background(_ top: Color, _ bottom: Color, radius: Float = 0) -> some View { styled(.fill(top, bottom, radius)) }
+    /// Draws a line around it, inside of its edge.
     public func border(_ color: Color, width: Float = 1, radius: Float = 0) -> some View { styled(.border(color, width, radius)) }
     /// Cuts off its corners, and everything that is outside.
     public func cornerRadius(_ radius: Float) -> some View {
         // Only what is in an element is cut off, so that it takes one around it.
         made { view, box, ui in ui.apart(box) { $0.container(Box().holder.clipped().radius(radius)) { view.make(in: &$0) } } }
     }
+    /// How much can be seen of it, from 0 to 1. At 0, it still has its room.
     public func opacity(_ v: Double) -> some View { styled(.opacity(Float(v))) }
     /// Moves it from where it belongs. The others don't make room for it.
     public func offset(x: Float = 0, y: Float = 0) -> some View { styled(.offset(x, y)) }
@@ -135,11 +143,15 @@ extension View {
 
     // MARK: For all that is in it
 
+    /// How texts look that don't say so themselves.
     public func font(_ look: TextLook) -> some View { around { $0.look.text = look } }
+    /// The colour of texts and symbols that have none of their own.
     public func foregroundStyle(_ color: Color) -> some View { around { $0.look.color = color } }
+    /// How much the buttons in it stand out.
     public func buttonStyle(_ kind: UI.ButtonKind) -> some View { around { $0.look.button = kind } }
     /// Presses the buttons in it with keys, by default with the command key.
     public func keyboardShortcut(_ key: KeyChord) -> some View { around { $0.key = key } }
+    /// Whether nothing in it can be used.
     public func disabled(_ isOff: Bool = true) -> some View { made { view, box, ui in ui.enabled(!isOff) { view._make(box, &$0) } } }
 
     // MARK: For those who can't see it
@@ -163,6 +175,7 @@ extension View {
 
     // MARK: Events
 
+    /// Makes all of it something to press.
     public func onTapGesture(perform action: @escaping () -> Void) -> some View {
         made { view, box, ui in ui.pressable("", box.holder, { view.make(in: &$0) }, action: Scope.action(action)) }
     }
@@ -187,6 +200,7 @@ extension View {
             job.task = Task { await body() }
         }
     }
+    /// Does something once, when it is there.
     public func onAppear(perform action: @escaping () -> Void) -> some View { task { action() } }
 }
 

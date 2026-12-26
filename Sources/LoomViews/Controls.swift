@@ -5,6 +5,7 @@ public import Loom
 import LoomFlow
 import LoomLayout
 
+/// A text, in any language and script. It takes as many lines as it needs.
 public struct Text: Primitive {
     let string: String
     private var look: TextLook?, weight: UInt16?, isItalic = false, color: Color?, isSecondary = false, lines: Int?
@@ -12,12 +13,14 @@ public struct Text: Primitive {
 
     private func with(_ change: (inout Text) -> Void) -> Text { var t = self; change(&t); return t }
     public func font(_ look: TextLook) -> Text { with { $0.look = look } }
+    /// From 100, which is thin, to 900. 400 is as usual.
     public func fontWeight(_ weight: Int) -> Text { with { $0.weight = UInt16(clamping: weight) } }
     public func bold() -> Text { fontWeight(700) }
     public func italic() -> Text { with { $0.isItalic = true } }
     public func foregroundStyle(_ color: Color) -> Text { with { $0.color = color } }
     /// As faint as it may be to be read everywhere.
     public func secondary() -> Text { with { $0.isSecondary = true } }
+    /// What doesn't fit into this many lines is left out. `nil` is no limit.
     public func lineLimit(_ n: Int?) -> Text { with { $0.lines = n ?? 0 } }
 
     public func _make(_ box: Box, _ ui: inout UI) {
@@ -32,7 +35,11 @@ public struct Text: Primitive {
     }
 }
 
+/// Does something when it is pressed.
+/// 
+///     Button("Delete", role: .destructive) { notes.remove(at: i) }
 public struct Button<Label: View>: Primitive {
+    /// What kind of thing it does.
     public enum Role: Sendable {
         /// What it does can't be taken back. Agents have to confirm it.
         case destructive
@@ -55,6 +62,7 @@ extension Button where Label == EmptyView {
     }
 }
 
+/// Something that is on or off.
 public struct Toggle: Primitive {
     let title: String
     @Binding var isOn: Bool
@@ -64,6 +72,7 @@ public struct Toggle: Primitive {
         ui.apart(box) { $0.toggle(title, now, flip: Scope.action { isOn.toggle() }, set: Scope.action { isOn = $0 }) }
     }
 }
+/// A number in a range, to be moved.
 public struct Slider<Value: BinaryFloatingPoint>: Primitive {
     let title: String, range: ClosedRange<Value>
     @Binding var value: Value
@@ -75,6 +84,7 @@ public struct Slider<Value: BinaryFloatingPoint>: Primitive {
         ui.apart(box) { $0.slider(title, now, in: Float(range.lowerBound)...Float(range.upperBound), set: Scope.action { value = Value($0) }) }
     }
 }
+/// A text that can be written.
 public struct TextField: Primitive {
     let title: String, isMultiline: Bool
     @Binding var text: String
@@ -87,6 +97,7 @@ public struct TextField: Primitive {
         ui.apart(box) { $0.field(title, now, placeholder: title, look, isMultiline: isMultiline, set: Scope.action { text = $0 }) }
     }
 }
+/// How much of something is done.
 public struct ProgressView: Primitive {
     let title: String, value: Double
     public init(_ title: String = "", value: Double, total: Double = 1) {
@@ -132,6 +143,7 @@ struct Choice: Primitive {
     }
 }
 
+/// A number that goes up and down in steps.
 public struct Stepper<Value: Strideable & Comparable>: View {
     let title: String, range: ClosedRange<Value>, step: Value.Stride
     @Binding var value: Value

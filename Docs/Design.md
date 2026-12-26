@@ -40,7 +40,7 @@ An element is a call, not a value:
 `LoomViews` is written as SwiftUI is, and does something else. A `View` makes calls like the ones above: its body is asked for, its elements are made or found, and the value is thrown away. No tree of views is kept, and none is compared.
 
 - Each view with a body is a part. What its body reads is noted, so a change runs that body and no other. A view that is `Hashable` and the same as before is skipped when what is around it runs. State is never a difference, and a binding only if it leads elsewhere.
-- `@State` is a cell that is kept at the view's element. The property finds it before the body is asked for. In a `Hashable` view, no reflection is needed for that: the compiler has written a function that visits each property, the one that hashes them, and state answers when it is visited.
+- `@State` is a cell that is kept at the view's element, and is known there by the line and column of its declaration. It looks for its cell when the body reads it for the first time. Nothing has to go through the properties of a view, so there is no reflection.
 - A tab, or a page under another one, stays as it is while it isn't shown. It has its state, and is neither laid out, painted nor told to anybody.
 - What is written in an action is one edit. It is seen at once and undone at once.
 - Modifiers share one element as long as they fit into it: `.padding().glass()` is one box, `.glass().padding()` two.
@@ -114,7 +114,9 @@ What a server of its own is good for is that things go on moving while the progr
 
 Of others, only what the system alone can do: windows, events, input methods and accessibility (AppKit, UIKit), the GPU (Metal), and the layer that is shown (QuartzCore). Text, pictures, paths, layout, drawing, light and data flow are our own.
 
-Three more could be replaced and aren't. Foundation tells the time, the time zone and the languages, and AppKit brings it along in any case. Network and Dispatch are the socket for agents. In plain C calls that socket would need unsafe pointers, and with these it needs none.
+Foundation, Network and Dispatch aren't used by anything but the measurements. The clock, the time zone, files and the socket for agents are calls of the C library. In Swift, those would need unsafe pointers. So they are declared in a header, `CLoomSystem`, in which each pointer says how many bytes it points to and that nobody keeps it. With that, the compiler lets Swift call them with spans, and checks the bounds.
+
+The socket is served by a few threads. Each has a queue of the kernel (`kqueue`) in which it waits, and connections of its own, so nothing about a connection is shared or locked. An answer is made on the thread of who asked: the thread is given the immutable outline and the question, and not the text.
 
 ## Agents
 
@@ -128,6 +130,7 @@ An outline discloses step by step: windows, then what is in them, then more of t
 
 | | |
 |---|---|
+| `LoomFoundation` | storage addressed by number, identities, text and mathematics that several of the others need |
 | `LoomFlow` | cells, rules, edits |
 | `LoomLayout` | boxes |
 | `LoomLight` | the sun, the sky, spectra, pigments |
@@ -135,9 +138,30 @@ An outline discloses step by step: windows, then what is in them, then more of t
 | `LoomGPU` | the shader and what goes to it |
 | `LoomAgents` | outlines and commands as text |
 | `LoomViews` | views with a body, state and bindings |
-| `LoomApple` | windows, input, accessibility, a socket for agents |
+| `LoomSystem` | the clock, files, sockets, on the C library alone |
+| `LoomApple` | windows, input, accessibility |
 
-All but the last two are Embedded Swift. Views need a main actor, which that doesn't have. Only the last one knows a platform, and has unsafe code: five calls into AppKit and UIKit.
+All but the last one are Embedded Swift without unsafe code. The last one has five unsafe calls into AppKit and UIKit.
+
+`Loom` itself is in three layers, and each knows only the ones before it:
+
+- `Tree`: the elements that there are, what they look like, and marks on what has changed. What only few elements have, such as a scroll position or the text of a field, is in a table of its own (`Attached`), as components are in a game.
+- `DisplayList`: what of the tree can be seen, as instances. A renderer needs nothing else.
+- `UI`: makes the tree from calls, and tells it what people and agents do.
+
+## Embedded Swift
+
+It leaves out what needs types at run time: reflection, key paths, casts to protocols. Of what was left out, only key paths are missed, and only in how something is written.
+
+Three things were in the way with Swift 6.4, and are solved in a way that is no worse outside of Embedded Swift:
+
+- *There is no `MainActor`.* Views don't name it. The package says that everything in the module belongs to the main actor, which the usual compiler checks. Embedded programs have one thread for their interface, so there is nothing to keep apart.
+- *Parameter packs can't be gone through* when a protocol's functions are called on their elements. Views in a body are pairs in pairs, of which there can be any number.
+- *There is no `Mutex`*, so `LineServer` is left out. All who only ask don't need it.
+
+## No assembly
+
+The time of the worst case (all of 10,000 values change) was looked at for loops that could be written by hand for the processor. There are none: about two thirds of it is counting references, copying and getting memory, most of it for paragraphs of text that are made anew, and the rest is spread over many small steps that go along links. What helps there is to keep memory and to change things in place.
 
 ## How it is tested
 

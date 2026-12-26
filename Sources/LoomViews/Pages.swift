@@ -117,6 +117,7 @@ public struct NavigationLink<Destination: View>: Primitive {
     }
 }
 
+/// A page of a ``TabView``.
 public struct Tab {
     let title: String, content: () -> AnyView
     public init(_ title: String, @ViewBuilder content: @escaping () -> some View) { self.title = title; self.content = { AnyView(content()) } }
