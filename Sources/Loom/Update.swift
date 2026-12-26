@@ -28,7 +28,7 @@ extension UI {
         let old = display.view
         display.view = Viewport(width: width, height: height, scale: scale, time: time)
         if !tree.leaving.isEmpty { sweep() }
-        if isWaiting { attend() }
+        attend()
         if scale != old.scale { tree.repaintAll() }
         if width != old.width || height != old.height {
             // The canvas is as large as the window.

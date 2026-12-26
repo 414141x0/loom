@@ -164,6 +164,9 @@ struct Surroundings: Equatable {
     var isOver = false
 }
 
+/// Something to be done at a time. Once it was, that time never comes again.
+struct Alarm { let id: Identity, body: Action; var due: Double }
+
 /// An object that a program keeps for as long as an element is there.
 struct Kept { let key: Identity, object: AnyObject }
 

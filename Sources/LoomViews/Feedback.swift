@@ -1,6 +1,7 @@
 // LoomViews/Feedback.swift
 // How an interface answers: that it has heard, that it works on it, and how that went.
 
+import _Concurrency
 public import Loom
 import LoomFlow
 public import VectorSymbols
@@ -40,10 +41,9 @@ public struct AsyncButton: View {
             .task(id: run) {
                 if run == 0 { return }
                 phase = .busy
-                do { try await action(); phase = .done } catch { failures += 1; phase = .idle; return }
-                try? await Task.sleep(for: .seconds(1.5))
-                phase = .idle
+                do { try await action(); phase = .done } catch { failures += 1; phase = .idle }
             }
+            .after(phase == .done ? 1.5 : nil, id: run) { phase = .idle }
     }
 }
 
@@ -117,11 +117,7 @@ private struct Toasts: View {
                 .opacity(depth < (isOpen ? 8 : 3) ? 1 : 0)
                 .animation()
                 .transition(.offset(y: 60).combined(with: .opacity))
-                .task(id: isOpen) {
-                    if isOpen { return }
-                    guard (try? await Task.sleep(for: .seconds(seconds))) != nil else { return }
-                    list.removeAll { $0.id == t.id }
-                }
+                .after(isOpen ? nil : seconds) { list.removeAll { $0.id == t.id } }
             }
         }
         .onHover { isOpen = $0 }
@@ -136,25 +132,20 @@ private struct Toasts: View {
 /// Use it once on a page, for something that has just been found out.
 public struct DecodedText: View {
     let string: String
-    @State private var shown = Int.max
-    @State private var round = 0
+    /// How far it is. In the end, all letters are the right ones.
+    @State private var round = Int.max
     @Environment({ $0.prefersLessMotion }) private var isCalm
     public init(_ string: String) { self.string = string }
     private var letters: String {
         let signs = Array("ABCDEFGHKLMNPRSTUVXYZ0123456789"), n = string.count
-        if shown >= n || isCalm { return string }
-        return String(string.enumerated().map { i, c in i < shown || c == " " ? c : signs[(i * 7 + round * 13) % signs.count] })
+        if round / 3 >= n || isCalm { return string }
+        return String(string.enumerated().map { i, c in i < round / 3 || c == " " ? c : signs[(i * 7 + round * 13) % signs.count] })
     }
     public var body: some View {
         // Those who hear it hear it once, and right.
-        Text(letters).monospacedDigit().accessibilityLabel(string).task(id: string) {
-            if isCalm { return }
-            for i in 0...string.count * 3 {
-                shown = i / 3; round = i
-                guard (try? await Task.sleep(for: .milliseconds(30))) != nil else { return }
-            }
-            shown = .max
-        }
+        Text(letters).monospacedDigit().accessibilityLabel(string)
+            .onChange(of: string) { _, _ in if !isCalm { round = 0 } }
+            .after(round / 3 < string.count ? 0.03 : nil, id: round) { round += 1 }
     }
 }
 

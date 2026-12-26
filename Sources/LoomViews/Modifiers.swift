@@ -204,6 +204,13 @@ extension View {
             job.task = Task { await body() }
         }
     }
+    /// Does something once it has been there for a while, unless it goes before that.
+    /// - Parameters:
+    ///   - seconds: How long that is. With `nil`, nothing happens.
+    ///   - id: With another one, the time begins anew.
+    public func after(_ seconds: Double?, id: some Hashable = 0, perform action: @escaping () -> Void) -> some View {
+        wrapped { $0.after(seconds, id: id, Scope.action(action)) }
+    }
     /// Does something once, when it is there.
     public func onAppear(perform action: @escaping () -> Void) -> some View { task { action() } }
 }

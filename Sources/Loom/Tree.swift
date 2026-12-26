@@ -23,6 +23,8 @@ struct Tree: ~Copyable {
     var anchors = Attached<NodeID>()
     /// Values that programs keep for as long as an element is there.
     var kept = Attached<[Kept]>()
+    /// What elements do after a while.
+    var alarms = Attached<Alarm>()
     /// Those who want to know how large an element is.
     var readers = Attached<Cell<SIMD2<Float>>>()
 
@@ -84,7 +86,7 @@ struct Tree: ~Copyable {
     mutating func release(_ n: Int32) {
         if spaces.has(n) || nodes[n].look.glass != nil { needsSpaces = true }
         parts[n] = nil; actions[n] = nil; spaces[n] = nil; texts[n] = nil; arts[n] = nil; fields[n] = nil; lists[n] = nil
-        kept[n] = nil; readers[n] = nil; manners[n] = nil; anchors[n] = nil
+        kept[n] = nil; alarms[n] = nil; readers[n] = nil; manners[n] = nil; anchors[n] = nil
         if nodes[n].flags.contains(.isLeaving) { leaving.removeAll { $0 == n } }
         if nodes[n].flags.contains(.floats) { floats.removeAll { $0 == n } }
         if nodes[n].flags.contains(.isOverlay) { overlays.removeAll { $0 == n }; needsPaint = true }

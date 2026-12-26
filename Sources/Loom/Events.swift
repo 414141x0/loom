@@ -135,8 +135,20 @@ extension UI {
     }
     /// Whether something is waiting for a moment, so that there has to be an update when it comes.
     var isWaiting: Bool { pointer.held != nil || pointer.next != nil }
+    /// When something is to be done, even if nobody does anything until then. Whoever has the window calls ``update(width:height:scale:time:)``
+    /// at that time.
+    public var nextMoment: Double? {
+        var next = min(pointer.held ?? .infinity, pointer.next?.time ?? .infinity)
+        for slot in tree.alarms.allSlots { next = min(next, tree.alarms[slot: slot]?.due ?? .infinity) }
+        return next.isFinite ? next : nil
+    }
     /// Does what is due.
     mutating func attend() {
+        for slot in tree.alarms.allSlots {
+            guard let a = tree.alarms[slot: slot], time >= a.due else { continue }
+            tree.alarms[slot: slot]?.due = .infinity
+            edit(a.body)
+        }
         if let t = pointer.held, time >= t {
             pointer.held = nil
             if tree.isAlive(pointer.pressed) { press(pointer.pressed.index) }

@@ -195,6 +195,19 @@ extension UI {
         tree.actions[n] = a
     }
 
+    /// Does something once the element that is being made has been there for a while, unless it goes before that.
+    ///
+    /// It goes by the time of ``update(width:height:scale:time:)``, so that a test needs no patience.
+    /// - Parameters:
+    ///   - seconds: How long that is. With `nil`, nothing happens.
+    ///   - id: With another one, the time begins anew.
+    public mutating func after(_ seconds: Double?, id: some Hashable = 0, _ body: @escaping Action) {
+        let n = cursor.parent, id = Identity(id)
+        guard let seconds else { if tree.alarms.has(n) { tree.alarms[n] = nil }; return }
+        let old = tree.alarms[n]
+        tree.alarms[n] = Alarm(id: id, body: body, due: old?.id == id ? old?.due ?? time : time + seconds)
+    }
+
     /// Lets the element that is being made follow a finger or a pressed pointer.
     public mutating func onDrag(_ body: @escaping (Drag, inout Edit) -> Void) {
         if !tree.actions.has(cursor.parent) { tree.actions[cursor.parent] = Actions() }

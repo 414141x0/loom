@@ -2,6 +2,7 @@
 // Charts as views.
 
 public import Loom
+import LoomLayout
 public import LoomViews
 
 /// Values as a picture.
@@ -80,13 +81,12 @@ public struct Sparkline: Primitive {
         let color = color ?? ui.theme.accent, values = values, low = values.min() ?? 0, span = max((values.max() ?? 1) - low, .leastNormalMagnitude), isMirrored = ui.isMirrored
         ui.apart(box) { ui in
             ui.drawing(label: label, Style.size(72, 22)) { d, _ in
-                var line = Path(), last = Point(x: 0, y: 0)
-                for (i, v) in values.enumerated() {
+                let line = values.enumerated().map { i, v in
                     let x = 4 + Float(i) / Float(max(values.count - 1, 1)) * (d.width - 8)
-                    last = Point(x: isMirrored ? d.width - x : x, y: 4 + Float(1 - (v - low) / span) * (d.height - 8))
-                    if i == 0 { line.moveTo(last) } else { line.lineTo(last) }
+                    return SIMD2(isMirrored ? d.width - x : x, 4 + Float(1 - (v - low) / span) * (d.height - 8))
                 }
-                d.stroke(line, color, width: 1.8); d.fill(Path(circle: last, radius: 3), color)
+                d.line(line, color, width: 1.8)
+                if let last = line.last { d.dot(last, radius: 3, color) }
             }
         }
     }

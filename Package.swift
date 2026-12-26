@@ -43,7 +43,7 @@ let package = Package(
         .target(name: "LoomGPU", dependencies: ["Loom"] + gpu("GPU"), swiftSettings: safe),
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),
         .target(name: "LoomViews", dependencies: core + symbols, swiftSettings: main),
-        .target(name: "LoomCharts", dependencies: ["LoomFoundation", "LoomFlow", "Loom", "LoomViews"], swiftSettings: main),
+        .target(name: "LoomCharts", dependencies: core + ["LoomViews"] + font("FontLayout") + symbols, swiftSettings: main),
 
         // The system, without Foundation. The header says how large everything is, so that Swift needs no pointers.
         .systemLibrary(name: "CLoomSystem"),

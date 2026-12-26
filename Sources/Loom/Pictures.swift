@@ -58,6 +58,22 @@ public struct Drawing: Equatable {
     public mutating func stroke(_ path: Path, _ color: Color, width: Float = 1, isRound: Bool = true, dashes: [Float] = []) {
         all.append(.line(path, color, StrokeStyle(width: width, cap: isRound ? .round : .butt, join: isRound ? .round : .miter, dashes: dashes)))
     }
+    /// A line from point to point.
+    public mutating func line(_ points: [SIMD2<Float>], _ color: Color, width: Float = 1, isRound: Bool = true, dashes: [Float] = []) {
+        stroke(Self.path(points), color, width: width, isRound: isRound, dashes: dashes)
+    }
+    /// What is between some points.
+    public mutating func polygon(_ points: [SIMD2<Float>], _ color: Color) { var p = Self.path(points); p.close(); fill(p, color) }
+    public mutating func dot(_ at: SIMD2<Float>, radius: Float, _ color: Color) {
+        var p = Path()
+        p.addEllipse(center: Point(x: at.x, y: at.y), rx: radius, ry: radius)
+        fill(p, color)
+    }
+    private static func path(_ points: [SIMD2<Float>]) -> Path {
+        var p = Path()
+        for (i, q) in points.enumerated() { let q = Point(x: q.x, y: q.y); if i == 0 { p.moveTo(q) } else { p.lineTo(q) } }
+        return p
+    }
     func paint(on c: inout Canvas, scale: Float) {
         for s in all {
             switch s {

@@ -124,6 +124,19 @@ import QuartzCore
         stage.take(&ui.display, isFollowed: ui.needsTicks, isNew: isNew)
         isNew = false
         updateTime = Clock.uptime - start
+        if ui.nextMoment != alarm.time { setAlarm(ui.nextMoment) }
+    }
+    private var alarm: (time: Double?, task: Task<Void, Never>?) = (nil, nil)
+    /// Sleeps until something is to be done that nobody else will ask for.
+    private func setAlarm(_ time: Double?) {
+        alarm.task?.cancel()
+        alarm = (time, time.map { t in
+            Task.immediate { [weak self] in
+                guard (try? await Task.sleep(for: .seconds(max(t - Clock.uptime, 0)))) != nil else { return }
+                self?.alarm.time = nil
+                self?.wake()
+            }
+        })
     }
     /// Does so at once, and paints it on this thread. The new picture and the new size of the window are seen together.
     func refreshNow() {

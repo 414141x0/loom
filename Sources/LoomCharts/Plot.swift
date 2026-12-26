@@ -1,9 +1,12 @@
 // LoomCharts/Plot.swift
 // A chart, made of elements. It knows nothing of where its values come from.
 
+import FontLayout
 import Loom
 import LoomFlow
 import LoomFoundation
+import LoomLayout
+import VectorSymbols
 
 /// Everything that a chart shows, looked up and counted.
 nonisolated struct Plot {
@@ -101,7 +104,7 @@ extension UI {
                     for (k, t) in all.enumerated() { ui.with(id: k) { $0.text(t, look, cell) } }
                 }
             }
-            line(&ui, "", p.series.map(\.name), numbers.size(11).bold, isOdd: false)
+            line(&ui, "", p.series.map { $0.name }, numbers.size(11).bold, isOdd: false)
             for i in p.names.indices { ui.with(id: i) { line(&$0, p.names[i], p.series.map { p.text($0.values[i]) }, numbers, isOdd: i % 2 == 0) } }
         }
     }
@@ -113,7 +116,7 @@ extension UI {
         let scale = Scale(p.span, count: max(Int(high / 46), 2), isRounded: p.range == nil)
         let words = scale.ticks.map { p.format?($0) ?? scale.text($0, in: p.locale) }
         // Values stand where reading ends, so that the picture begins where the title does.
-        let wide = max(width - Float(words.map(\.count).max() ?? 0) * 6.6 - 10, 20)
+        let wide = max(width - Float(words.map { $0.count }.max() ?? 0) * 6.6 - 10, 20)
         let g = Geometry(plot: p, scale: scale, top: top, all: width, width: wide, height: high, isMirrored: isMirrored)
         let theme = theme, small = TextLook.caption.secondary.lines(1), now = p.names.indices.contains(self[chosen] ?? -1) ? self[chosen] : nil
         canvas(.fills()) { ui in
@@ -129,9 +132,7 @@ extension UI {
             for l in p.limits {
                 ui.with(id: l.name) { ui in
                     ui.drawing(Style.size(wide, 4).place(g.left(0, wide), g.y(l.value) - 2)) { d, _ in
-                        var line = Path()
-                        line.moveTo(Point(x: 0, y: 2)); line.lineTo(Point(x: d.width, y: 2))
-                        d.stroke(line, theme.secondary, width: 1.5, isRound: false, dashes: [6, 4])
+                        d.line([SIMD2(0, 2), SIMD2(d.width, 2)], theme.secondary, width: 1.5, isRound: false, dashes: [6, 4])
                     }
                 }
             }
@@ -191,37 +192,28 @@ extension UI {
             with(id: k) { ui in
                 // A little larger than the plot, so that nothing is cut off at its edges.
                 ui.drawing(Style.size(g.width + 12, g.height + 12).place(g.left(0, g.width) - 6, g.top - 6)) { d, _ in
-                    func point(_ i: Int, _ v: Double) -> Point { Point(x: 6 + (g.isMirrored ? g.width - g.x(i) : g.x(i)), y: g.y(v) - g.top + 6) }
-                    if s.kind == .dots {
-                        for (i, v) in s.values.enumerated() { if let v {
-                            let c = point(i, v)
-                            d.fill(Path(circle: c, radius: 5.5), ring); d.fill(Path(circle: c, radius: 4), s.color)
-                        } }
-                        return
-                    }
+                    func point(_ i: Int, _ v: Double) -> SIMD2<Float> { SIMD2(6 + (g.isMirrored ? g.width - g.x(i) : g.x(i)), g.y(v) - g.top + 6) }
+                    func dot(_ at: SIMD2<Float>) { d.dot(at, radius: 5.5, ring); d.dot(at, radius: 4, s.color) }
+                    if s.kind == .dots { for (i, v) in s.values.enumerated() { if let v { dot(point(i, v)) } }; return }
                     for run in g.runs(of: s.values) {
-                        var line = Path()
-                        for (n, i) in run.enumerated() { let c = point(i, s.values[i] ?? 0); if n == 0 { line.moveTo(c) } else { line.lineTo(c) } }
-                        if s.kind == .area, let first = run.first, let last = run.last {
+                        let line = run.map { point($0, s.values[$0] ?? 0) }
+                        guard let first = run.first, let last = run.last else { continue }
+                        if s.kind == .area {
                             let base = Double(max(g.scale.from, 0))
-                            var under = line
-                            under.lineTo(point(last, base)); under.lineTo(point(first, base)); under.close()
-                            d.fill(under, s.color.opacity(0.16))
+                            d.polygon(line + [point(last, base), point(first, base)], s.color.opacity(0.16))
                         }
-                        if run.count == 1, let i = run.first { d.fill(Path(circle: point(i, s.values[i] ?? 0), radius: 3), s.color) }
-                        d.stroke(line, s.color, width: 2)
+                        if line.count == 1 { d.dot(line[0], radius: 3, s.color) }
+                        d.line(line, s.color, width: 2)
                     }
                     // Where it has got to.
-                    if let i = s.values.lastIndex(where: { $0 != nil }), let v = s.values[i] {
-                        d.fill(Path(circle: point(i, v), radius: 5.5), ring); d.fill(Path(circle: point(i, v), radius: 4), s.color)
-                    }
+                    if let i = s.values.lastIndex(where: { $0 != nil }), let v = s.values[i] { dot(point(i, v)) }
                 }
             }
         }
     }
 
     private mutating func names(_ g: Geometry, _ look: TextLook) {
-        let marks = g.plot.marks, widest = Float(marks.map(\.name.count).max() ?? 0) * 6.4 + 10
+        let marks = g.plot.marks, widest = Float(marks.map { $0.name.count }.max() ?? 0) * 6.4 + 10
         let step = max(Int((widest * Float(marks.count) / max(g.width, 1)).rounded(.up)), 1), room = max(g.width / Float(max(marks.count, 1)) * Float(step), widest)
         for (i, m) in marks.enumerated() where i % step == 0 {
             with(id: i) { ui in
@@ -310,17 +302,5 @@ nonisolated struct Geometry {
             let from = k == 0 ? 0 : (x(rows[k - 1]) + x(rows[k])) / 2, to = k == rows.count - 1 ? width : (x(rows[k]) + x(rows[k + 1])) / 2
             return (rows[k], from, max(to - from, 0))
         }
-    }
-}
-extension Path {
-    init(circle c: Point, radius r: Float) {
-        self.init()
-        let k = r * 0.5523
-        moveTo(Point(x: c.x + r, y: c.y))
-        cubicTo(c1: Point(x: c.x + r, y: c.y + k), c2: Point(x: c.x + k, y: c.y + r), to: Point(x: c.x, y: c.y + r))
-        cubicTo(c1: Point(x: c.x - k, y: c.y + r), c2: Point(x: c.x - r, y: c.y + k), to: Point(x: c.x - r, y: c.y))
-        cubicTo(c1: Point(x: c.x - r, y: c.y - k), c2: Point(x: c.x - k, y: c.y - r), to: Point(x: c.x, y: c.y - r))
-        cubicTo(c1: Point(x: c.x + k, y: c.y - r), c2: Point(x: c.x + r, y: c.y - k), to: Point(x: c.x + r, y: c.y))
-        close()
     }
 }

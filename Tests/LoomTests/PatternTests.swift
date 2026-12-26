@@ -86,6 +86,35 @@ private struct Thing: Identifiable, Equatable { let id: Int; var name: String { 
         #expect(!bad.value && bad.failures == 1)
     }
 
+    @Test func `toasts go by themselves, but not under a pointer`() {
+        struct Page: View { @Binding var list: [Toast]; var body: some View { Color(1, 1, 1).toasts($list, seconds: 4) } }
+        let list = Shared(wrappedValue: [Toast("One")])
+        var ui = interface(Page(list: list.projectedValue))
+        ui.at(1)
+        list.wrappedValue.append(Toast("Two")); ui.at(2); ui.at(3.5)
+        #expect(ui.labels.contains("One") && ui.nextMoment == 4)
+        ui.at(4.1); ui.at(5)
+        #expect(list.wrappedValue.map(\.text) == ["Two"])
+        let f = ui.element("Two")
+        ui.pointer(.moved, x: f.x + 4, y: f.y + 4); ui.at(5.5); ui.at(20)
+        #expect(list.wrappedValue.count == 1 && ui.nextMoment == nil)
+        ui.pointer(.left, x: 0, y: 0); ui.at(21); ui.at(26); ui.at(27)
+        #expect(list.wrappedValue.isEmpty && ui.nextMoment == nil)
+    }
+
+    @Test func `letters settle one after the other`() {
+        let words = Shared(wrappedValue: "Gate 12")
+        struct Page: View { @Binding var text: String; var body: some View { DecodedText(text) } }
+        var ui = interface(Page(text: words.projectedValue))
+        #expect(ui.labels.contains("Gate 12"))
+        words.wrappedValue = "Delayed"
+        ui.at(1); ui.at(1.1)
+        #expect(ui.labels.contains("Delayed"), "those who hear it hear it right")
+        #expect(ui.outline().elements.filter { $0.role == .text }.allSatisfy { $0.label != "Delayed" && $0.label.count == 7 })
+        for i in 1...40 { ui.at(1.1 + Double(i) * 0.05) }
+        #expect(ui.outline().elements.contains { $0.role == .text && $0.label == "Delayed" })
+    }
+
     @Test func `words become tokens`() {
         let bin = Bin()
         var ui = interface(TokenField("Add", tokens: bin.$words))
