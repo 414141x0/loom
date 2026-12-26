@@ -16,7 +16,7 @@ struct ThingsPage: View {
     @State private var current = 1
     @State private var search = ""
     @State private var tags = ["sea", "old town"]
-    @State private var chosen: Int?
+    @State private var chosen: Set<Int> = [2]
     @State private var open: Place?
     @State private var rows = places
 
@@ -47,6 +47,11 @@ struct ThingsPage: View {
                         TableColumn("People", isNumber: true, isBefore: { $0.people < $1.people }) { Locale().text($0.people) },
                         TableColumn("Height", width: 110, isNumber: true, isBefore: { $0.height < $1.height }) { "\($0.height) m" },
                     ]).frame(height: 190)
+                }
+                Section("Of different heights") {
+                    Lanes(columnWidth: 180, spacing: 10) {
+                        ForEach(places) { p in Card(place: p).frame(height: Float(70 + p.id * 53 % 90)) }
+                    }
                 }
                 Section("Opens into a page") {
                     Grid(columnWidth: 150, spacing: 10) {

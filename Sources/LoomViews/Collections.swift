@@ -268,14 +268,15 @@ public struct Table<Row: Identifiable>: View {
         return l.listRowInsets(4, 1)
     }
     private func row(_ row: Row, _ i: Int) -> some View {
-        HStack(spacing: 0) {
+        let isChosen = one?.wrappedValue == row.id || many?.wrappedValue.contains(row.id) == true
+        return HStack(spacing: 0) {
             ForEach(columns.indices) { c in
                 Text(columns[c].text(row)).cell(isNumber: columns[c].isNumber).padding(.trailing, 9).frame(width: width(c), alignment: columns[c].isNumber ? .trailing : .leading)
             }
             Spacer()
         }
         // Every other row is a little darker, so that the eye stays in one.
-        .padding(.horizontal, 6).padding(.vertical, 5).background(i % 2 == 1 ? theme.text.opacity(0.045) : .clear, radius: .control)
+        .padding(.horizontal, 6).padding(.vertical, 5).background(i % 2 == 1 && !isChosen ? theme.text.opacity(0.045) : .clear, radius: .control)
     }
 }
 extension Text { fileprivate func cell(isNumber: Bool) -> Text { isNumber ? lineLimit(1).monospacedDigit() : lineLimit(1) } }

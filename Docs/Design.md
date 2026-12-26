@@ -14,10 +14,12 @@ Somebody wants to do something, and the interface is in between. All else follow
 | Familiarity | Controls are where they are on the platform, and are called what SwiftUI calls them. |
 | Flexibility | A layout asks how much room there is, not what device it is on. Every script, both directions, less motion, a keyboard, a voice. |
 | Simplicity | A short program looks right. What it doesn't say is chosen well, and can be said later. |
-| Craft | Corners in corners are concentric, digits don't jump, a submenu stays open while the pointer is on its way to it. |
+| Craft | Corners are one family (8, 14, 22) and concentric when one is in another, bars reach the edges of the window, digits don't jump, a submenu stays open while the pointer is on its way to it. |
 | Delight | It comes last, from all of the above, and is brief. |
 
 **A touch of the physical.** Flat pages make people guess what can be pressed. Here a button has a front, an edge that catches light, and a shadow, and it goes down under the finger. All of it follows from one light and from how high a thing lies, so it always fits together. There are no pictures of leather.
+
+**No dead edges.** A bar at the edge of a window goes up to it. The strip under a tab bar, where the system draws its own line, belongs to the tabs: who presses there means the one above. A sidebar is a part of the window, and what floats is only what goes away again.
 
 **It always answers.** A press is seen in the next frame. After that:
 
@@ -117,6 +119,8 @@ Each box keeps a list of the children in which something has changed. A sweep fo
 
 A choice between layouts (`first`, `ViewThatFits`) is made in the second sweep: the first alternative whose natural width fits is taken, or else the last. Solvers for such either-or constraints search, since anything may depend on anything there. Here a choice depends only on a width that is known by then, so there is nothing to search. All alternatives are there; going from one to another makes no element.
 
+Children of different heights can be put in *lanes*, each under the one that ends first. If several end within a fifth of a column of each other, the first of them is taken: that nobody has to jump around while reading is worth more than a few points.
+
 What is laid out goes by the room there is: `ui.isNarrow` says whether there is room for only one thing at a time. No program has to ask for the platform.
 
 Texts are measured in one batch between the second and the third sweep.
@@ -145,6 +149,8 @@ There are four kinds, and each says something:
 - `.transition`: it is new, or it goes. A menu grows out of what was pressed.
 - `.matched`: this page is that card.
 - `.reaction`: it has heard you, or it says no.
+
+What is used a hundred times a day doesn't move at all: a menu is there at once, and only fades when it goes. While the battery is being saved, it is as if less motion were asked for.
 
 They are short, can be interrupted, and become fades or nothing for those who prefer less motion.
 
@@ -176,6 +182,24 @@ Commands name a node and an action. They are put in one order, and applied toget
 
 An outline discloses step by step: windows, then what is in them, then more of that. A list with a million rows tells how many there are, and describes the ones asked for without showing them.
 
+A note is pinned to an element by a person who points at it, or by an agent. It is a part of the outline, so it needs no words for where it is.
+
+## Choosing
+
+Texts are chosen in a *scope*: what is between two places, counted by row, text and byte. A place doesn't need its element. So the choice stays when rows go out of sight, and what is copied is made anew where it isn't there.
+
+Rows of a list are chosen by the program, not by the list: it hears "only this one", "this one too" or "from here to there", and says which ones are. How that sounds on a keyboard, under a finger or from an agent is the same everywhere.
+
+A finger scrolls first. It chooses a row when it lets go without having scrolled, and a text only after it has rested.
+
+## Lists
+
+Rows out of sight don't exist, so how high they are is a guess. With `.measuresRows`, a few are made with each frame in an interface that nobody sees, measured, and thrown away, until all heights are known. What is in sight doesn't move meanwhile. `.staysAtEnd` keeps the end in sight as long as it was.
+
+## Documents
+
+Markdown is read in blocks. What is added can only change the last one, or make new ones, so an answer of a thousand words costs no more per word than one of ten. What isn't finished is read as if it were: an open `**` is bold already, and the marks themselves are never seen.
+
 ## Charts
 
 A chart is made of elements too. Bars are boxes that glide to their new height, lines are drawings, and each row is something that can be pointed at, heard and read by agents.
@@ -199,6 +223,7 @@ A chart is made of elements too. Bars are boxes that glide to their new height, 
 | `LoomAgents` | outlines and commands as text |
 | `LoomViews` | views with a body, state and bindings, and what is made of them |
 | `LoomCharts` | values as pictures |
+| `LoomDocuments` | Markdown and conversations |
 | `LoomSystem` | the clock, files, sockets, on the C library alone |
 | `LoomApple` | windows, input, accessibility |
 

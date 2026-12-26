@@ -34,6 +34,9 @@ It works without a window too, also in Embedded Swift, where a `Part` takes the 
 - ``State``
 - ``Binding``
 - ``Shared``
+- ``Draft``
+- ``Stored``
+- ``Storage``
 - ``Environment``
 
 ### Arranging
@@ -41,6 +44,7 @@ It works without a window too, also in Embedded Swift, where a `Part` takes the 
 - ``HStack``
 - ``ZStack``
 - ``Grid``
+- ``Lanes``
 - ``Flow``
 - ``List``
 - ``ForEach``
@@ -50,6 +54,7 @@ It works without a window too, also in Embedded Swift, where a `Part` takes the 
 
 ### Controls
 - ``Text``
+- ``Link``
 - ``Button``
 - ``Toggle``
 - ``Slider``

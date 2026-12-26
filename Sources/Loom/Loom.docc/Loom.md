@@ -38,6 +38,8 @@ ui.update(width: 500, height: 400, scale: 2, time: 0)
 
 ### Who uses it
 - ``Outline``
+- ``RowSelection``
+- ``RichText``
 - ``Command``
 - ``PointerPhase``
 - ``Key``

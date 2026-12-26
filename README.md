@@ -55,6 +55,9 @@ epoch 3
 
 - **Views** (`LoomViews`): written as in SwiftUI, with `@State`, `@Binding`, `@Shared` for models, stacks, `List`, `ForEach`, `Form`, controls, menus with submenus, pictures, shapes and `Canvas`, `ViewThatFits`, `GeometryReader`, `TabView`, `NavigationStack`, `NavigationSplitView`, sheets, popovers, alerts, `.transition`, `.matched`, `.onChange`, `.after` and `.task`. What is below them can also be used directly, with less in between: `ui.column { ui in ui.text("…") }`.
 - **Things to use**: `Table` with columns to sort and resize, `ReorderableStack`, `.swipeActions`, `Carousel`, `TokenField`, `SearchField`, `PathControl`, `SplitView`, `AvatarStack`.
+- **Choosing**: a `List` or a `Table` with a `selection` knows the shift and command keys, the arrows, copying, and gets to a name by its first letters. Texts in `.textSelection(.enabled)` can be chosen across elements.
+- **Documents** (`LoomDocuments`): Markdown and conversations that are read and shown while they are being written, without a blink, and can be chosen and copied from end to end.
+- **Waiting and staying**: `Draft` holds what a form changes until somebody saves, with an undo of its own. `@Stored("name")` is there again the next time.
 - **Answers**: `HoldButton` for what can't be taken back, `AsyncButton` that says how it went, `Outbox` that shows a change before the server has it and takes it back if it says no, `.toasts`, `.reaction` to shake, pulse or bounce.
 - **Charts** (`LoomCharts`): bars, lines, areas, dots, limits, parts of a whole, sparklines. The numbers can be pointed at, heard, read by agents, and shown as a table.
 - **Symbols**: strokes of any size and weight that draw themselves and turn into each other. They are a package of their own, `swift-symbols`.
@@ -109,16 +112,19 @@ At 120 frames a second the GPU stays at its lowest clock, by the counters of the
 
 ## Agents
 
+Pointing is quicker than describing. *View › Leave a Note…* lets you click something and say what is wrong with it. `loom gallery notes` tells an agent what it is, where it is and what you said, and `done @12` takes the note away again.
+
 Nobody gets in unless the program says `agents: .allowed`. Then programs of the same user can, through a socket in a folder that only this user can open. On iPhone and iPad, where programs can't reach each other's files, nobody can. What can't be undone (`isGrave: true`) has to be confirmed. A command with `seen 41` fails if its element has changed since epoch 41, so that nobody acts on what isn't there any more.
 
 ## What is missing
 
 - **iPhone and iPad**: run in simulators, not yet on devices. Simulators can't read what is painted already, so glass on glass is only roughly right there. Keyboards that compose, as for Chinese and Japanese, don't work there yet. On the Mac they are written for, but haven't been tried by hand. Vision Pro: compiled earlier, never run.
-- **Views**: no `withAnimation`, as only what says `.animation()` or `.transition()` moves; no fields for passwords, no links in texts, no preferences, no gestures of several fingers. Photos are PNG. A view with several views in its body is a column, also in a row.
+- **Views**: no `withAnimation`, as only what says `.animation()` or `.transition()` moves; no fields for passwords, no preferences, no gestures of several fingers. Photos are PNG. A view with several views in its body is a column, also in a row.
 - **Between programs**: no drag and drop, no share sheet, no menus of the Dock.
 - Glass splits off from its neighbour when it is new. When it is removed, it goes, or fades with a `.transition`, but doesn't flow back.
 - No more than three pictures of what is behind floating glass in a frame. With more levels than that, the uppermost ones don't frost.
 - VoiceOver gets all it needs, but nobody has gone through a program with it yet.
+- Long lines of code in a document are wrapped, they can't be scrolled sideways. A comment over many lines is only coloured in the first few of them.
 - Fields are for forms and notes. A long document in one lays out all of its glyphs.
 - In Embedded Swift there are no key paths. A `Part` says once where something is, and then it is `$user[.name]` there as well.
 - While the program keeps the main thread busy, what moves goes on, but nothing answers: a click waits until it is done.
