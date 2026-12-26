@@ -1,6 +1,7 @@
 // LoomApple/Stage.swift
 // Paints, on a thread of its own.
 
+import FontGraphics
 import Foundation
 import GPU
 import GPUMetal
@@ -61,6 +62,9 @@ nonisolated final class Stage: NSObject {
         layer.presentsWithTransaction = false
     }
 
+    /// What can be seen now, as pixels. This waits until it is painted.
+    func picture() -> Bitmap? { call(#selector(copyFrame), isWaiting: true); defer { copied = nil }; return copied }
+
     /// Does something on the painter, after all that it was told before.
     private func call(_ what: Selector, with link: CADisplayLink? = nil, isWaiting: Bool = false) {
         perform(what, on: painter, with: link, waitUntilDone: isWaiting, modes: [RunLoop.Mode.common.rawValue])
@@ -87,6 +91,21 @@ nonisolated final class Stage: NSObject {
     /// Frames that the GPU still draws. The renderer has memory for three.
     private let behind = Count()
     private final class Count: Sendable { let value = Atomic(0) }
+
+    /// A frame that somebody has asked for. The main thread waits meanwhile.
+    private var copied: Bitmap?
+    @objc private func copyFrame() {
+        check()
+        let size = layer.drawableSize, w = Int(size.width), h = Int(size.height), time = Clock.uptime
+        guard let tools, w > 0, h > 0 else { return }
+        letterbox.withLock { d in if !d.isEmpty { try? tools.renderer.take(&d, with: &tools.gpu); isMoving = true } }
+        guard let t = try? tools.gpu.makeTexture(width: w, height: h, format: .bgra8), let f = try? tools.renderer.draw(at: time, width: w, height: h, with: &tools.gpu),
+            let job = try? tools.gpu.submit(f.before + [GPUPass(target: t, clearColor: .zero, draws: f.draws)]) else { return }
+        try? tools.gpu.wait(for: job)
+        guard var p = try? tools.gpu.pixels(of: t) else { return }
+        for i in stride(from: 0, to: p.count - 3, by: 4) { p.swapAt(i, i + 2) }
+        copied = Bitmap(width: w, height: h, pixels: p)
+    }
 
     private func check() { precondition(Thread.current === painter, "Only the painter may do this") }
 

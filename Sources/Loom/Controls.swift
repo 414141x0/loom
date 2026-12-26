@@ -49,7 +49,8 @@ extension UI {
         key: KeyChord? = nil, line: UInt32 = #line, column: UInt32 = #column, action: @escaping Action
     ) {
         let isOn = surroundings.isEnabled
-        var s = look(of: kind, isGrave: isGrave)
+        // The accent asks to be pressed. What can't be pressed doesn't have it.
+        var s = look(of: isOn || kind != .prominent ? kind : .plain, isGrave: isGrave)
         // In a menu, titles are below each other.
         if fills { s = s.width(.fill).padding(9, 5).radius(.concentric).justify(.start).gap(8) }
         let isAlone = symbol != nil && (!showsTitle || title.isEmpty), title = title.isEmpty ? symbol?.name ?? "" : title

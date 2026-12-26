@@ -26,7 +26,9 @@ public struct Image: Primitive {
     public func _make(_ box: Box, _ ui: inout UI) {
         let s = fit == nil ? box.style : box.style.fills()
         switch source {
-        case .photo(let p): ui.photo(p, fit ?? .fit, label: label, s)
+        case .photo(let p):
+            let look = Scope.around.look
+            ui.photo(p, fit ?? .fit, label: label, tint: look.tint, isMirrored: look.isMirrored, s)
         case .picture(let p): ui.picture(p, Scope.around.look.color, label: label, s)
         case .symbol(let v):
             let look = Scope.around.look
@@ -37,6 +39,10 @@ public struct Image: Primitive {
 extension View {
     /// How symbols in it are drawn, and what they do: how large, how thick, whether they pulse or are drawn with a pen.
     public func symbolStyle(_ look: SymbolLook) -> some View { around { $0.look.symbol = look } }
+    /// Multiplies the colours of photos in it with this one, as if they were seen through coloured glass. One in another goes through both.
+    public func colorMultiply(_ color: Color) -> some View { around { $0.look.tint = $0.look.tint.multiplied(by: color) } }
+    /// Shows photos in it as in a mirror. One in another is the right way round again.
+    public func mirrored(_ isMirrored: Bool = true) -> some View { around { if isMirrored { $0.look.isMirrored.toggle() } } }
     /// Changes one thing about it.
     public func symbolEffect(_ e: SymbolEffect) -> some View { around { $0.look.symbol = $0.look.symbol.effect(e) } }
     public func symbolReaction(_ r: SymbolReaction, on value: some Hashable) -> some View { around { $0.look.symbol = $0.look.symbol.reaction(r, on: value) } }

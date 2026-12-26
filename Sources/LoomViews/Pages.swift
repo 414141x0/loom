@@ -182,14 +182,18 @@ public struct NavigationStack<Root: View>: View {
     }
 }
 
-/// Leads to another page.
-public struct NavigationLink<Destination: View>: Primitive {
-    let title: String, symbol: Symbol?, destination: () -> Destination
-    public init(_ title: String, symbol: Symbol? = nil, @ViewBuilder destination: @escaping () -> Destination) {
-        self.title = title; self.symbol = symbol; self.destination = destination
+/// Leads to another page. By itself, it is a row with an arrow. With a `label`, it is whatever that is.
+public struct NavigationLink<Destination: View, Label: View>: Primitive {
+    let title: String, symbol: Symbol?, destination: () -> Destination, label: Label?
+    /// - Parameter title: What the page is called, also for those who can't see the label.
+    public init(_ title: String, @ViewBuilder destination: @escaping () -> Destination, @ViewBuilder label: () -> Label) {
+        self.title = title; symbol = nil; self.destination = destination; self.label = label()
     }
     public func _make(_ box: Box, _ ui: inout UI) {
         let around = Scope.around, page = Page(title: title) { AnyView(destination()) }, t = ui.theme
+        if let label {
+            return ui.pressable(title, box.holder, { $0.make(Box()) { label } }, action: Scope.action { around.push?(page) })
+        }
         let own = Style.width(.fill).padding(8, 6).radius(.control).hover(t.hover).pressed(t.press)
         ui.pressable(title, box.layers.isEmpty ? own : box.holder, { ui in
             ui.row(.width(.fill).gap(8)) { ui in
@@ -197,6 +201,11 @@ public struct NavigationLink<Destination: View>: Primitive {
                 ui.text(title, around.look.text); ui.spacer(); ui.symbol(.chevronForward, .symbol(11).bold.color(t.secondary))
             }
         }, action: Scope.action { around.push?(page) })
+    }
+}
+extension NavigationLink where Label == EmptyView {
+    public init(_ title: String, symbol: Symbol? = nil, @ViewBuilder destination: @escaping () -> Destination) {
+        self.title = title; self.symbol = symbol; self.destination = destination; label = nil
     }
 }
 

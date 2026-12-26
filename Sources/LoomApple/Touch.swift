@@ -135,7 +135,11 @@ final class HostView: UIView, UITextInput, UIGestureRecognizerDelegate {
         finger = f
         pass(.down, f.location(in: self), clicks: f.tapCount)
     }
-    override func touchesMoved(_ t: Set<UITouch>, with e: UIEvent?) { if let f = finger, t.contains(f) { pass(.moved, f.location(in: self)) } }
+    override func touchesMoved(_ t: Set<UITouch>, with e: UIEvent?) {
+        guard let f = finger, t.contains(f) else { return }
+        // A finger is felt more often than there are frames. All of it counts for how fast it is.
+        for q in e?.coalescedTouches(for: f) ?? [f] { pass(.moved, q.location(in: self)) }
+    }
     override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) {
         guard let f = finger, t.contains(f) else { return }
         finger = nil

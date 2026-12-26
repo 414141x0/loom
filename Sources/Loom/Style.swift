@@ -29,12 +29,30 @@ public struct Color: Equatable, Hashable, BitwiseCopyable, Sendable {
         return SIMD3(LoomFoundation.linear(fromSRGB: c.x), LoomFoundation.linear(fromSRGB: c.y), LoomFoundation.linear(fromSRGB: c.z))
     }
     public var isClear: Bool { bits &>> 24 == 0 }
-    /// The same colour, of which less can be seen.
+    /// - Parameters:
+    ///   - hue: Where it is on the circle of colours, from 0, which is red, over green and blue to 1, which is red again.
+    ///   - saturation: How much colour there is in it. 0 is grey.
+    ///   - brightness: 0 is black.
+    public init(hue: Float, saturation: Float, brightness: Float, opacity: Float = 1) {
+        func part(_ n: Float) -> Float {
+            let k = (n + hue * 6).truncatingRemainder(dividingBy: 6)
+            return brightness * (1 - saturation * max(0, min(k, 4 - k, 1)))
+        }
+        self.init(part(5), part(3), part(1), opacity)
+    }
+    /// What is seen of this colour through glass of another one.
+    public func multiplied(by c: Color) -> Color { let v = components * c.components; return Color(v.x, v.y, v.z, v.w) }
+    /// A colour on the way to another one, which is at 1.
+    public func blended(with c: Color, _ share: Float) -> Color {
+        let v = components + (c.components - components) * min(max(share, 0), 1)
+        return Color(v.x, v.y, v.z, v.w)
+    }
     /// The same colour with more light on it, as at the upper edge of something round.
     public func lighter(_ v: Float) -> Color {
         func up(_ shift: UInt32) -> UInt32 { let c = Float(bits &>> shift & 0xFF); return UInt32(min(max(c + (255 - c) * v, 0), 255)) &<< shift }
         return Color(bits: up(0) | up(8) | up(16) | bits & 0xFF00_0000)
     }
+    /// The same colour, of which less can be seen.
     public func opacity(_ v: Float) -> Color { Color(bits: bits & 0xFF_FFFF | UInt32(min(max(opacity * v, 0), 1) * 255 + 0.5) &<< 24) }
 }
 

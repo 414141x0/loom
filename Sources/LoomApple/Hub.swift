@@ -1,6 +1,8 @@
 // LoomApple/Hub.swift
 // Lets any number of agents in, through one socket.
 
+import FontGraphics
+import Foundation
 import Loom
 import LoomAgents
 import LoomFlow
@@ -96,6 +98,10 @@ nonisolated final class Hub: Sendable {
             case .windows: answers.append((j.caller, surfaces.sorted { $0.key < $1.key }.map { "\($0.key) \"\($0.value.title)\"\n" }.joined()))
             case .act, .undo: answers.append((j.caller, s.ui.answer(j.request, by: j.author, teller))); used.insert(j.window)
             case .rows, .why: answers.append((j.caller, s.ui.answer(j.request, by: j.author, teller)))
+            case .picture(let path):
+                s.update(at: s.ui.time); s.refresh()
+                let isWritten = s.stage.picture().map { FileManager.default.createFile(atPath: path, contents: Data(PNG.encode($0))) } ?? false
+                answers.append((j.caller, isWritten ? "done\n" : "this can't be done: nothing could be painted, or written there\n"))
             case .rest:
                 guard Rest.path != nil else { answers.append((j.caller, "this can't be done: `loom run` hasn't started it\n")); continue }
                 Program.shared?.rest()

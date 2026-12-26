@@ -279,7 +279,8 @@ extension UI {
                         // Those that go do so the same way as those that come.
                         ui.tree.redirect(ui.cursor.parent, to: roll(isUp ? -way : way))
                         ui.with(id: c) { ui in
-                            ui.setText(ui.element(.none, #line, #column), String(c), look.tabular.lines(1), Style.transition(.asymmetric(roll(isUp ? way : -way), roll(isUp ? -way : way))), isWhole: true)
+                            // A space at the end of a line takes no room, unless no line may end there.
+                            ui.setText(ui.element(.none, #line, #column), c == " " ? "\u{A0}" : String(c), look.tabular.lines(1), Style.transition(.asymmetric(roll(isUp ? way : -way), roll(isUp ? -way : way))), isWhole: true)
                         }
                     }
                 }
@@ -290,6 +291,8 @@ extension UI {
 
     // MARK: - For views
 
+    /// Says that the element that is being made is only there to say what the thing in it is.
+    package mutating func naming() { tree.nodes[cursor.parent].flags.insert(.names) }
     /// How the element that is being made arranges what is in it.
     package var arrangement: Arrangement { tree.boxes[cursor.parent].style.arrangement }
     /// Whether there is room for only one thing at a time, without anything depending on it.

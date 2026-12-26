@@ -165,9 +165,9 @@ extension View {
 
     // MARK: For those who can't see it
 
-    /// What it is, also for agents.
+    /// What it is, for VoiceOver and for agents. A control is called so instead of by its title.
     public func accessibilityLabel(_ label: String) -> some View {
-        made { view, box, ui in ui.container(box.holder, .group, label) { view.make(in: &$0) } }
+        made { view, box, ui in ui.container(box.holder, .group, label) { $0.naming(); view.make(in: &$0) } }
     }
     /// Something agents and VoiceOver can do with it, by its name.
     public func accessibilityAction(named name: String, _ action: @escaping () -> Void) -> some View {

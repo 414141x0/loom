@@ -66,7 +66,7 @@ private struct Count: View {
             Text("moved").offset(x: 40, y: 5)
             Text("next")
         })
-        let both = ui.only("both", .group).frame, moved = ui.only("moved", .text).frame, next = ui.only("next", .text).frame, over = ui.only("over", .group).frame
+        let both = ui.only("both", .group).frame, moved = ui.only("moved", .text).frame, next = ui.only("next", .text).frame, over = ui.only("over", .image).frame
         check(both.width < 60 && (over.x + over.width - both.x - both.width).magnitude < 0.6)
         check((moved.x - both.x - both.width - 40).magnitude < 0.6 && next.x < moved.x + moved.width - 30)
     }
@@ -142,7 +142,7 @@ private struct Count: View {
         check(at("fit", .image, 5, 20) == red && at("fit", .image, 35, 20) == green && at("fit", .image, 5, 5) != red)
         check(at("fill", .image, 5, 5) == red && at("fill", .image, 35, 38) == green)
         check(at("round", .image, 10, 20) == red && at("round", .image, 2, 2) != red)
-        check(at("circle", .group, 40, 20) == SIMD4(0, 0, 255, 255) && at("circle", .group, 10, 20) != SIMD4(0, 0, 255, 255))
+        check(at("circle", .image, 40, 20) == SIMD4(0, 0, 255, 255) && at("circle", .image, 10, 20) != SIMD4(0, 0, 255, 255))
     }
 
     @Test func `what moves also fades`() {

@@ -83,6 +83,8 @@ struct Around {
         var insets = SIMD2<Float>(14, 6)
         /// Whether texts in lists can be chosen.
         var isSelectable = false
+        /// What the colours of photos are multiplied with, and whether they are seen as in a mirror.
+        var tint = Color.white, isMirrored = false
         /// What is to be written in fields.
         var traits = FieldTraits()
     }

@@ -115,6 +115,8 @@ struct Node {
         static let isOut = Flags(rawValue: 1 << 7)
         /// Takes all the room there is if something in it does.
         static let hugs = Flags(rawValue: 1 << 8)
+        /// Only there to say what the thing in it is.
+        static let names = Flags(rawValue: 1 << 21)
         /// Only there to hold something: glass in it is on the level of what is around it.
         static let isWrapper = Flags(rawValue: 1 << 9)
 

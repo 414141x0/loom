@@ -126,7 +126,7 @@ struct Row: View, Hashable {
             Spacer()
             Text("end")
         }.padding(10))
-        let l = ui.only("l", .text).frame, r = ui.only("r", .text).frame, w = ui.only("wide", .text).frame, b = ui.only("box", .group).frame, e = ui.only("end", .text).frame
+        let l = ui.only("l", .text).frame, r = ui.only("r", .text).frame, w = ui.only("wide", .text).frame, b = ui.only("box", .image).frame, e = ui.only("end", .text).frame
         #expect(l.x == 10 && (r.x + r.width - 590).magnitude < 0.1 && (w.x + w.width - 590).magnitude < 0.1)
         #expect(b.width == 50 && b.height == 20 && (b.x + 25 - 300).magnitude < 0.6 && (e.y + e.height - 390).magnitude < 0.1)
     }
@@ -223,5 +223,58 @@ struct Row: View, Hashable {
         // It wasn't done while the page was being made.
         for _ in 0..<100 where !log.lines.contains("appeared") { try await Task.sleep(for: .milliseconds(5)) }
         #expect(log.lines == ["tapped", "appeared"])
+    }
+}
+
+@MainActor @Suite(.serialized) struct SampleTests {
+    @Test func `an accent said in a body doesn't make it run for ever`() {
+        var runs = 0
+        var ui = UI(fonts: fonts) { ui in
+            runs += 1
+            ui.setAccent(Color(0x5E5CE6))
+            ui.show { Text("Birds") }
+        }
+        ui.settle(300)
+        let seen = runs
+        ui.settle(300); ui.settle(300)
+        check(runs == seen && seen <= 3 && !ui.needsUpdate)
+    }
+
+    @Test func `padding is around a symbol and doesn't make it smaller`() {
+        var ui = interface(VStack(alignment: .leading) { Image(.star, label: "bare").symbolStyle(.symbol(20)); Image(.star, label: "padded").symbolStyle(.symbol(20)).padding(8) })
+        let a = ui.only("bare", .image).frame, b = ui.only("padded", .image).frame
+        #expect(a.width == 20 && a.height == 20 && b.width == 36 && b.height == 36)
+    }
+
+    @Test func `rolling text keeps its spaces`() {
+        func width(_ s: String) -> Float { var ui = interface(HStack { Text(s).rolling() }); return ui.only(s, .text).frame.width }
+        #expect(width("3 hr left") > width("3hrleft") + 4)
+    }
+
+    @Test func `what scrolls isn't named after all that is in it`() {
+        var ui = interface(ScrollView { VStack { Text("one"); Text("two") } }.frame(height: 100))
+        #expect(ui.outline().elements.filter { $0.role == .scroll }.allSatisfy { $0.label.isEmpty })
+    }
+
+    @Test func `a shelf is as high as its things and goes sideways`() {
+        var ui = interface(VStack { ScrollView(.horizontal, "Shelf") { HStack(spacing: 10) { ForEach(0..<20) { Text("\($0)").frame(width: 100, height: 60) } } }; Text("below") }, width: 400)
+        let shelf = ui.only("Shelf", .scroll).frame
+        #expect(shelf.height == 60 && shelf.width <= 400 && ui.only("below", .text).frame.y >= shelf.y + 60)
+        let before = ui.only("5", .text).frame.x
+        ui.scroll(x: 50, y: shelf.y + 30, dx: -200, dy: 0)
+        ui.settle(400)
+        #expect(ui.only("5", .text).frame.x < before - 100)
+    }
+
+    @Test func `a link can look like anything, and a gauge says how much there is`() {
+        var ui = interface(NavigationStack { VStack {
+            NavigationLink("Garden") { Text("The garden itself") } label: { Text("a picture") }
+            Button("$2") {}.buttonStyle(.prominent).accessibilityLabel("Buy seeds for $2")
+            Gauge("Water", value: 3, in: 0...4) { Text("w") }.frame(width: 40, height: 40)
+        } })
+        #expect(ui.labels.contains("Water, 75 %"))
+        ui.press("Garden")
+        #expect(ui.labels.contains("The garden itself"))
+        ui.press("Back"); ui.press("Buy seeds for $2")
     }
 }

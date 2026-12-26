@@ -44,6 +44,23 @@ import Testing
         #expect(middle.z > 230 && middle.x < canvas.x - 90)
     }
 
+    @Test func `pictures can be painted over and turned around`() throws {
+        var screen = try Screen(80, 40)
+        // Red at the left, white at the right.
+        let pixels: [UInt8] = (0..<16).flatMap { _ in (0..<16).flatMap { $0 < 8 ? [255, 0, 0, 255] : [255, 255, 255, 255] as [UInt8] } }
+        let photo = Photo(.init(width: 16, height: 16, pixels: pixels))
+        var ui = UI(fonts: fonts) { ui in
+            ui.row { ui in
+                ui.photo(photo, tint: Color(0.5, 1, 0.5), Style.size(40, 40))
+                ui.photo(photo, isMirrored: true, Style.size(40, 40))
+            }
+        }
+        for t in 0...3 { ui.update(width: 80, height: 40, scale: 1, time: Double(t)) }
+        let p = try screen.draw(&ui), a = screen.at(p, 8, 20), b = screen.at(p, 32, 20), c = screen.at(p, 48, 20), d = screen.at(p, 72, 20)
+        #expect(abs(Int(a.x) - 128) < 3 && a.y < 3 && abs(Int(b.x) - 128) < 3 && b.y > 252)
+        #expect(c.y > 252 && d.x > 252 && d.y < 3)
+    }
+
     /// The curve of `RoundedRectangle(style: .continuous)`, in radii from the corner. The first half goes along the side that is `room` long.
     @Test(arguments: [(SIMD2<Int>(300, 100), 40), (SIMD2(240, 240), 60), (SIMD2(200, 90), 45), (SIMD2(130, 110), 50)]) func `corners are those of Apple's shapes`(_ size: SIMD2<Int>, _ r: Int) throws {
         var screen = try Screen(300, 300)

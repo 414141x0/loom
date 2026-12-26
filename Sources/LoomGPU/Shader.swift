@@ -81,6 +81,7 @@ enum Shader {
         c.position = float4(p.x / a.size.x * 2 - 1, 1 - p.y / a.size.y * 2, 0, 1);
         float2 inside = q / s.scale - f.xy;
         c.extent = size / 2;
+        if (i.kind == picture && i.other.x == 1) { inside.x = size.x - inside.x; }
         c.at = i.kind >= mask && i.kind <= picture ? float2(i.source.xy) + inside * float2(i.source.zw) / max(size, 0.01) : inside - c.extent;
         half4 color = half4(i.color) / 255, other = half4(i.other) / 255;
         half opacity = s.opacity;
@@ -355,7 +356,7 @@ enum Shader {
             out = c.color * m;
             break;
         }
-        case picture: out = colors[c.which.y].sample(smooth, c.at) * c.color.a; break;
+        case picture: out = colors[c.which.y].sample(smooth, c.at) * c.color; break;
         case distances: out = c.color * half(saturate((float(masks[c.which.y].sample(smooth, c.at).r) * 255 - 128) / 127 * c.shape.y / a.grain + 0.5)); break;
         case shadow: out = c.color * half(blurred(c.at, c.extent, c.shape.x, c.shape.y)); break;
         case blend: {

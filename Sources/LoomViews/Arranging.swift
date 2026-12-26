@@ -235,11 +235,20 @@ extension List where Data.Element: Identifiable, ID == Data.Element.ID {
     }
 }
 
+public enum Axis: Sendable { case horizontal, vertical }
 /// Lets what is in it be longer than the room there is.
+///
+/// Sideways, what is in it is side by side, and as high as it wants to be.
 public struct ScrollView<Content: View>: Primitive {
-    let name: String, content: Content
-    public init(_ name: String = "", @ViewBuilder content: () -> Content) { self.name = name; self.content = content() }
+    let name: String, axis: Axis, content: Content
+    public init(_ axis: Axis = .vertical, _ name: String = "", @ViewBuilder content: () -> Content) { self.name = name; self.axis = axis; self.content = content() }
+    public init(_ name: String, @ViewBuilder content: () -> Content) { self.init(.vertical, name, content: content) }
     public func _make(_ box: Box, _ ui: inout UI) {
+        if axis == .horizontal {
+            var s = Style.width(.fill).arranged(.row)
+            s.box.scrolls = .horizontal
+            return ui.apart(box) { $0.container(s, .scroll, name) { content.make(in: &$0) } }
+        }
         var s = Box().holder.padding(Edges(bottom: Scope.around.look.room))
         s.isWrapper = false
         ui.apart(box) { $0.scroll(name, s) { content.make(in: &$0) } }

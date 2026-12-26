@@ -179,13 +179,16 @@ public struct UI: ~Copyable {
     }
     /// Whether the person wants things to fade instead of moving.
     public var prefersLessMotion: Bool { display.isCalm }
-    /// The colours of what is most important and of what can't be taken back.
+    /// The colours of what is most important and of what can't be taken back. This can be said in the body of a program.
     public mutating func setAccent(_ accent: Color, danger: Color? = nil) {
         setTheme { $0.accent = accent; if let danger { $0.danger = danger } }
     }
     private mutating func setTheme(_ change: (inout Theme) -> Void) {
         guard var part = tree.parts[tree.root] else { return }
+        let old = part.surroundings.theme
         change(&part.surroundings.theme)
+        // A body may say its accent each time it runs. Only another one makes it run again.
+        if part.surroundings.theme == old { return }
         tree.parts[tree.root] = part
         flow.stale(part.observer)
         tree.repaintAll()

@@ -2,6 +2,7 @@
 // Texts, and what can be used.
 
 public import Loom
+import LoomFoundation
 import LoomFlow
 import LoomLayout
 public import VectorSymbols
@@ -51,7 +52,7 @@ public struct Text: Primitive {
     public func _make(_ box: Box, _ ui: inout UI) {
         let around = Scope.around.look
         var l = look ?? around.text
-        l.color = color ?? around.color
+        l.color = color ?? look?.color ?? around.color
         if let weight { l.face.weight = weight }
         if isItalic { l.face.isItalic = true }
         if isSecondary { l.isSecondary = true }
@@ -291,5 +292,40 @@ public struct DisclosureGroup<Content: View>: View {
             if isOpen { VStack(alignment: .leading, spacing: 4) { content }.padding(.leading, 18).transition(.offset(y: -8).combined(with: .opacity)) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// How much there is of something, as a ring around a view: what is left, what is full.
+///
+///     Gauge("Water", value: hours, in: 0...16) { Image(.cloud) }.tint(.cyan, .blue)
+public struct Gauge<Content: View>: View {
+    private let title: String, share: Double, content: Content
+    private var from: Color?, to: Color?, width: Float = 5
+    public init(_ title: String, value: Double, in range: ClosedRange<Double> = 0...1, @ViewBuilder label: () -> Content) {
+        self.title = title; content = label()
+        share = min(max((value - range.lowerBound) / max(range.upperBound - range.lowerBound, .leastNormalMagnitude), 0), 1)
+    }
+    /// The colour at its beginning and at its end.
+    public func tint(_ from: Color, _ to: Color? = nil) -> Gauge { var g = self; g.from = from; g.to = to ?? from; return g }
+    /// How thick the ring is.
+    public func lineWidth(_ v: Float) -> Gauge { var g = self; g.width = v; return g }
+    @Environment({ $0.theme }) private var theme
+
+    public var body: some View {
+        let from = from ?? theme.accent, to = to ?? theme.accent, rest: Color = theme.text.opacity(0.12)
+        ZStack {
+            Canvas(label: "\(title), \(Int((share * 100).rounded())) %") { d in
+                let r = min(d.width, d.height) / 2 - width / 2, middle = SIMD2(d.width, d.height) / 2
+                func at(_ v: Double) -> SIMD2<Float> { let a = sineAndCosine(v * 2 * .pi); return middle + r * SIMD2(Float(a.sine), -Float(a.cosine)) }
+                d.line((0...72).map { at(Double($0) / 72) }, rest, width: width)
+                // Each piece has one colour. There are enough of them for nobody to see that.
+                let n = Int((share * 48).rounded(.up))
+                for i in 0..<n {
+                    let a = share * Double(i) / Double(n), b = share * Double(i + 1) / Double(n)
+                    d.line([at(a), at((a + b) / 2), at(b)], from.blended(with: to, Float(i) / Float(max(n - 1, 1))), width: width)
+                }
+            }
+            content.padding(width + 3)
+        }
     }
 }

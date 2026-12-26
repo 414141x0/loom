@@ -149,15 +149,20 @@ struct Art: Equatable {
         }
     }
     var kind: Kind, fit: Fit
+    /// Glass before a photo, whose colour is multiplied with those behind it, and whether left and right are the other way round.
+    var tint = Color.white, isMirrored = false
 }
 
 extension UI {
     /// A picture, as large as it is, or smaller where there is less room.
-    /// - Parameter label: What is on it, for those who can't see it.
+    /// - Parameters:
+    ///   - label: What is on it, for those who can't see it.
+    ///   - tint: Is multiplied with the colours of the photo. What is white in it has this colour, and what is black stays black.
+    ///   - isMirrored: Whether left and right are the other way round.
     public mutating func photo(
-        _ photo: Photo, _ fit: Fit = .fit, label: String = "", _ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column
+        _ photo: Photo, _ fit: Fit = .fit, label: String = "", tint: Color = .white, isMirrored: Bool = false, _ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column
     ) {
-        art(Art(kind: .photo(photo), fit: fit), label, style, SIMD2(Float(photo.width), Float(photo.height)), line, column)
+        art(Art(kind: .photo(photo), fit: fit, tint: tint, isMirrored: isMirrored), label, style, SIMD2(Float(photo.width), Float(photo.height)), line, column)
     }
     /// A drawing that is sharp at any size.
     public mutating func picture(
@@ -175,7 +180,12 @@ extension UI {
         var look = look
         look.symbol = symbol
         var s = style
-        if s.box.width == .fit { s.box.width = .points(look.size) }
+        // Padding is around it, and doesn't make it smaller.
+        let pad = s.box.padding
+        if s.box.width == .fit {
+            s.box.width = .points(look.size + pad.start + pad.end)
+            if s.box.height == .fit { s.box.height = .points(look.size + pad.top + pad.bottom) }
+        }
         art(Art(kind: .symbol(look), fit: .fit), label, s, SIMD2(look.size, look.size), line, column)
     }
     /// Many colours that run into each other.

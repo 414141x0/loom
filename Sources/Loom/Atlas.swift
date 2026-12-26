@@ -80,16 +80,18 @@ extension Instance {
         case .color: kind = .picture; range = 0
         }
         self.init(
-            kind, SIMD4<Int16>(clamping: SIMD4<Int32>(q.rounded(.toNearestOrAwayFromZero))), color, space: space, other: range.bitPattern,
+            // What has colours of its own only takes over how much one sees through it.
+            kind, SIMD4<Int16>(clamping: SIMD4<Int32>(q.rounded(.toNearestOrAwayFromZero))), kind == .picture ? Color.white.opacity(color.opacity) : color,
+            space: space, other: range.bitPattern,
             source: SIMD4<UInt16>(truncatingIfNeeded: SIMD4(s.source.x, s.source.y, s.source.width, s.source.height)),
             detail: UInt8(truncatingIfNeeded: s.page))
     }
     /// A part of a page with photos and drawings, or all of what is at a place there.
-    init(_ from: SIMD2<Float>, _ to: SIMD2<Float>, _ place: ImageAtlas.Place, part: SIMD2<Float> = SIMD2(1, 1), space: Int) {
+    init(_ from: SIMD2<Float>, _ to: SIMD2<Float>, _ place: ImageAtlas.Place, part: SIMD2<Float> = SIMD2(1, 1), tint: Color = .white, isMirrored: Bool = false, space: Int) {
         let q = SIMD4(from.x, from.y, to.x, to.y) * 4, r = place.rect
         let size = SIMD2(Float(r.width), Float(r.height)), corner = SIMD2(Float(r.x), Float(r.y)) + size * (1 - part) / 2, seen = size * part
         self.init(
-            .picture, SIMD4<Int16>(clamping: SIMD4<Int32>(q.rounded(.toNearestOrAwayFromZero))), .white, space: space,
+            .picture, SIMD4<Int16>(clamping: SIMD4<Int32>(q.rounded(.toNearestOrAwayFromZero))), tint, space: space, other: isMirrored ? 1 : 0,
             source: SIMD4<UInt16>(SIMD4(corner.x, corner.y, seen.x, seen.y).rounded(.toNearestOrAwayFromZero)),
             detail: UInt8(Atlas.glyphPages &+ place.page))
     }
@@ -119,7 +121,7 @@ extension DisplayList {
             guard let place = atlas.photo(photo, for: wanted) else { return }
             // What doesn't fit is cut off on both sides.
             let shown = pointwiseMin(wanted, box), corner = from + (box - shown) / 2
-            add(Instance(corner, corner + shown, place, part: shown / wanted, space: space))
+            add(Instance(corner, corner + shown, place, part: shown / wanted, tint: a.tint, isMirrored: a.isMirrored, space: space))
         case .drawing(let drawing):
             if let place = place(of: drawing, on: n, SIMD2<Int32>(pointwiseMin(box, SIMD2(repeating: Atlas.pictureSize)))) {
                 add(Instance(from, from + box, place, space: space))

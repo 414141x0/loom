@@ -68,7 +68,7 @@ public struct Teller: Sendable {
         case .notes: let l = o.noted; return l.isEmpty ? "nothing\n" : tell(o, elements: l)
         case .changes(let old): return "epoch \(o.epoch)\n" + tell(o, elements: o.changes(since: old), since: old)
         case .help: return Request.manual + "\n"
-        case .rows, .act, .undo, .watch, .windows, .why, .rest: return nil
+        case .rows, .act, .undo, .watch, .windows, .why, .rest, .picture: return nil
         }
     }
 

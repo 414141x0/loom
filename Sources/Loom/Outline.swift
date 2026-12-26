@@ -10,7 +10,7 @@ public struct Outline: Sendable {
     /// One element, as those who can't see it get to know it.
     public struct Element: Sendable {
         public let id: NodeID
-        public let role: Role
+        public fileprivate(set) var role: Role
         public let state: NodeState
         public let label: String, value: String
         /// What can be done with it: "press", "set", "show", and what the program has added.
@@ -44,18 +44,29 @@ public struct Outline: Sendable {
         elements[0].end = elements.count
     }
 
-    private mutating func add(_ n: Int32, parent: Int, depth: Int, at: SIMD2<Double>, _ tree: borrowing Tree) {
+    /// - Parameter name: What is only there to say what this is.
+    private mutating func add(_ n: Int32, parent: Int, depth: Int, at: SIMD2<Double>, _ tree: borrowing Tree, name: Int32? = nil) {
+        let isName = tree.nodes[n].flags.contains(.names)
+        if isName, let control = tree.onlyControl(in: n) {
+            // It is on the way to the control, and nothing else is.
+            var way = [control]
+            while let up = way.last, up != n { way.append(tree.boxes[up].parent) }
+            var corner = at
+            for i in way.dropFirst().reversed() { corner += SIMD2<Double>(tree.boxes[i].origin + tree.offset(of: i)) - tree.scroll(of: i) }
+            return add(control, parent: parent, depth: depth, at: corner, tree, name: n)
+        }
         let corner = at + SIMD2<Double>(tree.boxes[n].origin + tree.offset(of: n)), role = tree.nodes[n].role, own = elements.count
         if role != .none {
             places[Int(n)] = Int32(truncatingIfNeeded: own)
-            let size = tree.boxes[n].size, isNamed = !tree.nodes[n].label.isEmpty || role == .row || role == .window
+            // What holds other elements isn't named after them: they are told themselves.
+            let size = tree.boxes[n].size, isNamed = !tree.nodes[n].label.isEmpty || [.row, .window, .scroll, .list].contains(role)
             elements.append(Element(
                 id: tree.id(n), role: role, state: tree.nodes[n].state.intersection(.told),
-                label: isNamed ? tree.nodes[n].label : tree.words(in: n), value: tree.nodes[n].value,
+                label: name.map { tree.nodes[$0].label } ?? (isNamed ? tree.nodes[n].label : tree.words(in: n)), value: tree.nodes[n].value,
                 actions: (tree.actions[n]?.names ?? []) + (tree.lists.has(n) ? ["show"] : []),
                 frame: UI.Frame(x: Float(corner.x), y: Float(corner.y), width: max(size.x, 0), height: max(size.y, 0)),
                 parent: parent, end: own &+ 1, depth: depth,
-                epoch: tree.nodes[n].epoch, inner: tree.nodes[n].inner, born: tree.nodes[n].born, author: tree.nodes[n].author, note: tree.notes[n]))
+                epoch: max(tree.nodes[n].epoch, name.map { tree.nodes[$0].epoch } ?? 0), inner: max(tree.nodes[n].inner, name.map { tree.nodes[$0].inner } ?? 0), born: tree.nodes[n].born, author: tree.nodes[n].author, note: tree.notes[n]))
         }
         // The text of a button is told already.
         if role == .button, !tree.nodes[n].label.isEmpty { return }
@@ -68,6 +79,8 @@ public struct Outline: Sendable {
             c = tree.boxes[c].next
         }
         if role != .none { elements[own].end = elements.count }
+        // A picture that somebody has said something about.
+        if isName, elements.count == own + 1 { elements[own].role = .image }
     }
 
     // MARK: - Looking
@@ -111,6 +124,21 @@ public struct Outline: Sendable {
 }
 
 extension Tree {
+    /// The control that is all there is in an element.
+    fileprivate func onlyControl(in n: Int32) -> Int32? {
+        var at = n
+        while true {
+            var only: Int32 = -1, c = boxes[at].first
+            while c >= 0 {
+                if nodes[c].flags.isDisjoint(with: [.isOverlay, .isLeaving]), !isAside(c) { if only >= 0 { return nil }; only = c }
+                c = boxes[c].next
+            }
+            if only < 0 { return nil }
+            if [.button, .link, .toggle, .slider, .field, .image].contains(nodes[only].role) { return only }
+            if nodes[only].role != .none { return nil }
+            at = only
+        }
+    }
     /// All texts in an element, one after another.
     fileprivate func words(in n: Int32) -> String {
         var words = "", pending = [n]

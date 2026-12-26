@@ -22,6 +22,7 @@ import LoomFlow
 ///     done @12                  takes a note away, once what it asks for is done
 ///     watch                     tells what is new, as it happens
 ///     windows                   what `in 2 look` can be about
+///     picture "/tmp/a.png"      what can be seen, as a PNG file
 ///     why                       what was made again since it was asked first, and because of what
 ///
 /// `seen 41` after a command lets it fail if the element has changed since epoch 41.
@@ -38,6 +39,8 @@ public enum Request: Equatable, Sendable {
     case watch
     /// Which windows there are.
     case windows
+    /// What can be seen, written to a file.
+    case picture(String)
     /// Why parts of the interface were made again.
     case why
     /// Writes down what it knows, and ends. Only programs that `loom run` has started do that.
@@ -102,6 +105,9 @@ public enum Request: Equatable, Sendable {
         case "done": self = try act(try target(), .note(nil))
         case "watch": self = .watch
         case "windows": self = .windows
+        case "picture":
+            guard let w = next() else { throw Mistake(text: "picture needs a path") }
+            self = .picture(w.text)
         case "why": self = .why
         case "rest": self = .rest
         case "help": self = .help
@@ -145,6 +151,7 @@ public enum Request: Equatable, Sendable {
     done @id                  takes a note away, once what it asks for is done
     watch                     tells what is new from now on, as it happens
     windows                   which windows there are
+    picture "path"            what can be seen, as a PNG file
     why                       what was made again since it was asked first, and because of what
     After a command, `seen epoch` lets it fail if the element has changed since.
     """
