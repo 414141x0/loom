@@ -384,7 +384,7 @@ extension UI {
     }
 
     /// Scrolls until an element is in sight.
-    private mutating func reveal(_ n: Int32) {
+    mutating func reveal(_ n: Int32) {
         var i = tree.boxes[n].parent
         while i >= 0 {
             if !tree.boxes[i].style.scrolls.isEmpty {

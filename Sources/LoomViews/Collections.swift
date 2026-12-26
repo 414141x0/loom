@@ -130,7 +130,7 @@ public struct AvatarStack<Data: RandomAccessCollection, Content: View>: View whe
     public init(_ data: Data, @ViewBuilder content: @escaping (Data.Element) -> Content) { self.data = data; self.content = content }
     public var body: some View {
         HStack(spacing: isOpen ? 6 : -12) { ForEach(data) { e in content(e).animation(.spring(duration: 0.35, bounce: 0.2)) } }
-            .onHover { isOpen = $0 }.accessibilityLabel("\(data.count) people")
+            .onHover { isOpen = $0 }.group("\(data.count) people")
     }
 }
 

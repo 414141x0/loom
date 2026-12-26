@@ -104,7 +104,9 @@ nonisolated final class Hub: Sendable {
                 answers.append((j.caller, isWritten ? "done\n" : "this can't be done: nothing could be painted, or written there\n"))
             case .rest:
                 guard Rest.path != nil else { answers.append((j.caller, "this can't be done: `loom run` hasn't started it\n")); continue }
+                #if os(macOS)
                 Program.shared?.rest()
+                #endif
             default: looks.append(j)
             }
         }

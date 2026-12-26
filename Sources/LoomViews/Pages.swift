@@ -225,17 +225,18 @@ public struct Tab {
 public struct TabView: View {
     @State private var selected = 0
     @Environment({ $0.isNarrow }) private var isNarrow
+    @Environment({ $0.hasKeyboard }) private var isWriting
     let tabs: [Tab]
     public init(@TabBuilder tabs: () -> [Tab]) { self.tabs = tabs() }
 
     private var bar: some View {
         // Under a thumb, it reaches the edges of the screen: nothing can be pressed beside it by mistake.
         Choices(tabs.map { Choices.Option(name: $0.title, symbol: $0.symbol, badge: $0.badge) }, selected: selected, padding: 4, radius: isNarrow ? 0 : .card, isTall: isNarrow, glass: .floating) { selected = $0 }
-            .accessibilityLabel("Tabs").padding(isNarrow ? 0 : 10)
+            .group("Tabs").padding(isNarrow ? 0 : 10)
     }
     private var page: some View { ZStack { ForEach(tabs.indices) { i in Staying(isShown: i == selected, fills: true) { tabs[i].content() } } } }
     public var body: some View {
-        if isNarrow { ZStack(alignment: .bottom) { page.around { $0.look.room = 58 }; bar } } else { VStack(spacing: 0) { bar; page } }
+        if isNarrow { ZStack(alignment: .bottom) { page.around { $0.look.room = isWriting ? 0 : 58 }; if !isWriting { bar } } } else { VStack(spacing: 0) { bar; page } }
     }
 }
 

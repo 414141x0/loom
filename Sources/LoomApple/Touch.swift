@@ -76,8 +76,16 @@ final class HostView: UIView, UITextInput, UIGestureRecognizerDelegate {
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (v: HostView, _) in v.heed() }
         NotificationCenter.default.addObserver(self, selector: #selector(heed), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(heedPower), name: .NSProcessInfoPowerStateDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(makeRoom), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
     }
     required init?(coder: NSCoder) { nil }
+
+    /// The keyboard comes, goes or gets another size. One that floats covers nothing that must be seen.
+    @objc private func makeRoom(for n: Notification) {
+        guard let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window else { return }
+        let f = convert(window.convert(end, from: window.screen.coordinateSpace), from: window), isAtEdge = f.maxY >= bounds.maxY - 1 && f.width >= bounds.width - 1
+        surface.with { [height = isAtEdge ? max(surface.inside(bounds.maxY - f.minY), 0) : 0] in $0.setKeyboard(height: height) }
+    }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -334,6 +342,8 @@ final class HostView: UIView, UITextInput, UIGestureRecognizerDelegate {
 
     // MARK: - Accessibility
 
+    /// Because it takes text, the system would tell it as one large field, and nothing of what is in it.
+    override var isAccessibilityElement: Bool { get { false } set {} }
     override var accessibilityElements: [Any]? {
         get {
             // In the order in which they are read, without those that only hold others.

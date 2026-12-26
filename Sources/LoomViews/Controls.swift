@@ -184,7 +184,7 @@ public struct Picker<Value: Hashable>: View {
     }
     public var body: some View {
         Choices(options.map { Choices.Option(name: name($0)) }, selected: options.firstIndex(of: selection), padding: 3, radius: 10, glass: .hollow) { selection = options[$0] }
-            .accessibilityLabel(title)
+            .group(title)
     }
 }
 extension Picker where Value: CustomStringConvertible {
@@ -259,7 +259,7 @@ public struct Stepper<Value: Strideable & Comparable>: View {
                 .around { $0.look.showsTitles = false }
             }
         }
-        .accessibilityLabel(title)
+        .group(title)
     }
 }
 

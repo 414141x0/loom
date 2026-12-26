@@ -145,7 +145,7 @@ public enum ColorScheme: Sendable { case light, dark }
 
 /// What a view can know about where it is.
 public struct EnvironmentValues {
-    var isNarrowNow = false
+    var isNarrowNow = false, hasKeyboardNow = false
     /// Whether dark or light ink is read.
     public internal(set) var colorScheme = ColorScheme.light
     /// The colours that go with what is around it: of texts, of lines, and of what is most important.
@@ -161,6 +161,9 @@ public struct EnvironmentValues {
     /// Whether there is room for only one thing at a time.
     public var isNarrow: Bool { Scope.note(Narrowness()); return isNarrowNow }
     private struct Narrowness: Readable { func read(in ui: inout UI) { _ = ui.isNarrow } }
+    /// Whether a keyboard on the screen covers a part of it. What a person doesn't need while writing can give its room away.
+    public var hasKeyboard: Bool { Scope.note(Typing()); return hasKeyboardNow }
+    private struct Typing: Readable { func read(in ui: inout UI) { _ = ui.hasKeyboard } }
 }
 /// Reads one of the ``EnvironmentValues``.
 ///

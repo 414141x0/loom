@@ -193,12 +193,15 @@ extension UI {
         let n = element(.popover, line, column)
         if place == .pointer, !tree.points.has(n) { tree.points[n] = pointer.start }
         var s = style
-        if s.look == Look() { s = s.padding(6).radius(.card).glass(.floating) }
+        // A drawer has its own glass, which moves with the finger.
+        if s.look == Look(), place != .bottom { s = s.padding(6).radius(.card).glass(.floating) }
         s.box.isDetached = true
         if s.manner.transition == nil {
             s = s.transition(place == .bottom ? .move(.bottom).animation(.spring(duration: 0.4)) : place == .trailing ? .move(.trailing).animation(.spring(duration: 0.4))
                 : .scale(place == .center ? 1.06 : 0.86).combined(with: .opacity).animation(.spring(duration: 0.28, bounce: 0.12)))
         }
+        // It rises with a keyboard.
+        if place == .bottom, s.motion == nil { s = s.moves(.spring(duration: 0.4)) }
         // Where it grows from depends on where there is room for it.
         if let known = tree.spaces[n]?.place.pivot { s.pivot = known }
         apply(s, to: n)
@@ -297,4 +300,5 @@ extension UI {
     package var arrangement: Arrangement { tree.boxes[cursor.parent].style.arrangement }
     /// Whether there is room for only one thing at a time, without anything depending on it.
     package var isNarrowNow: Bool { currentNarrow.value }
+    package var hasKeyboardNow: Bool { currentKeyboard.value }
 }

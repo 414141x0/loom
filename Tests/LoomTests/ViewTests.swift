@@ -1,5 +1,6 @@
 @testable import Loom
 import LoomFlow
+import LoomLayout
 import LoomLight
 @testable import LoomViews
 import Testing
@@ -276,5 +277,75 @@ struct Row: View, Hashable {
         ui.press("Garden")
         #expect(ui.labels.contains("The garden itself"))
         ui.press("Back"); ui.press("Buy seeds for $2")
+    }
+
+    @Test(arguments: [320, 900] as [Float]) func `a sheet with shelves comes and goes while everything moves`(_ width: Float) {
+        struct Whole: View {
+            @State private var isOpen = false
+            var body: some View {
+                TabView { Tab("One", symbol: .star) { NavigationStack { ScrollView { VStack {
+                    HStack { Button("Open") { isOpen = true }; Text(isOpen ? "It is open" : "Closed") }.sheet("Food", isPresented: $isOpen, height: .part(0.85)) {
+                        NavigationStack { ScrollView { VStack {
+                            Button("Done") { isOpen = false }
+                            ForEach(0..<2) { i in ScrollView(.horizontal, "Shelf \(i)") { HStack { ForEach(0..<9) { Text("\($0)").padding(20).glass(radius: 20) } } } }
+                        } } }
+                    }
+                    ForEach(0..<6) { Text("row \($0)").padding(20).glass(radius: 20) }
+                } } } }; Tab("Two", symbol: .heart) { Text("two") } }
+            }
+        }
+        var ui = UI(fonts: fonts) { ui in ui.show { Whole() } }
+        var now = 0.0
+        func run(_ ui: inout UI, _ seconds: Double) { for _ in 0..<Int(seconds * 60) { now += 1.0 / 60; ui.update(width: width, height: 700, scale: 2, time: now) } }
+        ui.setInsets(Edges(top: 50, bottom: 30))
+        run(&ui, 0.5)
+        func tap(_ label: String, _ ui: inout UI) {
+            let f = ui.only(label, .button).frame, x = f.x + f.width / 2, y = f.y + f.height / 2
+            ui.pointer(.down, x: x, y: y, isFinger: true); run(&ui, 0.05)
+            ui.pointer(.up, x: x, y: y, isFinger: true); ui.pointer(.left, x: 0, y: 0, isFinger: true)
+        }
+        for wait in [1.0, 0.1, 1.0] {
+            tap("Open", &ui); run(&ui, wait)
+            #expect(ui.labels.contains("Done"))
+            let before = ui.display.instances.count
+            tap("Done", &ui); run(&ui, 0.05)
+            // While it goes, it is there once and not twice.
+            #expect(ui.display.instances.count <= before + 4)
+            run(&ui, 1)
+            #expect(!ui.labels.contains("Done"))
+        }
+    }
+
+    @Test func `a keyboard on the screen covers nothing that is needed`() {
+        struct Whole: View {
+            @State private var isOpen = false
+            @State private var text = ""
+            var body: some View {
+                TabView { Tab("One", symbol: .star) { ScrollView { VStack {
+                    Button("Open") { isOpen = true }.sheet("Sheet", isPresented: $isOpen) { TextField("In a sheet", text: $text) }
+                    ForEach(0..<20) { Text("row \($0)").frame(height: 40) }
+                    TextField("Far down", text: $text)
+                } } } }
+            }
+        }
+        var ui = UI(fonts: fonts) { ui in ui.show { Whole() } }
+        var now = 0.0
+        func run(_ ui: inout UI) { for _ in 0..<60 { now += 1.0 / 60; ui.update(width: 320, height: 700, scale: 2, time: now) } }
+        ui.setInsets(Edges(bottom: 30)); run(&ui)
+        #expect(ui.outline().find("One", role: .button).count == 1)
+        _ = ui.apply(Command(ui.only("Far down", .field).id, .focus, by: .person)); run(&ui)
+        ui.setKeyboard(height: 300); run(&ui)
+        let f = ui.only("Far down", .field).frame
+        #expect(f.y >= 0 && f.y + f.height <= 400, "\(f)")
+        // The tabs make room, and are there again after it.
+        #expect(ui.outline().find("One", role: .button).isEmpty)
+        ui.setKeyboard(height: 0); run(&ui)
+        #expect(ui.outline().find("One", role: .button).count == 1)
+        _ = ui.apply(Command(ui.only("Open", .button).id, .press, by: .person)); run(&ui)
+        _ = ui.apply(Command(ui.only("In a sheet", .field).id, .focus, by: .person)); run(&ui)
+        #expect(ui.only("In a sheet", .field).frame.y > 600)
+        ui.setKeyboard(height: 300); run(&ui)
+        let g = ui.only("In a sheet", .field).frame
+        #expect(g.y + g.height <= 400 && g.y > 300, "\(g)")
     }
 }

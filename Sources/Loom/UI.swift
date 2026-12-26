@@ -42,11 +42,17 @@ public struct UI: ~Copyable {
     public let services = Services()
     /// Where rows are made that aren't in sight.
     var spare: Aside?
-    let currentLocale = Cell(Locale()), currentNarrow = Cell(false), help = Cell<Help?>(nil)
+    let currentLocale = Cell(Locale()), currentNarrow = Cell(false), currentKeyboard = Cell(false), help = Cell<Help?>(nil)
     package let currentDaylight = Cell(Daylight(sun: Sun(altitude: 30, azimuth: 200)))
 
     /// Where the next element goes, and what it gets from those it is in.
     var cursor = Cursor(), surroundings = Surroundings()
+
+    /// What others need at the edges, and how much a keyboard covers.
+    private var insets = Edges()
+    var covered: Float = 0
+    /// Whether where one writes may be out of sight since the last layout.
+    var isFocusHidden = false
 
     // Pointers and keys.
     var pointer = Pointer()
@@ -195,7 +201,22 @@ public struct UI: ~Copyable {
     }
 
     /// Room at the edges that belongs to somebody else, such as a camera or the buttons of a window. What is painted goes on behind them.
-    public mutating func setInsets(_ e: Edges) {
+    public mutating func setInsets(_ e: Edges) { insets = e; makeRoom() }
+    /// How much of the lower edge a keyboard on the screen covers. Pages end above it, sheets rise with it, and where one writes stays in sight.
+    public mutating func setKeyboard(height: Float) {
+        if covered == height { return }
+        covered = height
+        let isThere = height > 0, cell = currentKeyboard
+        if cell.value != isThere { edit { $0[cell] = isThere } }
+        for o in tree.overlays { tree.boxes.mark(o) }
+        makeRoom()
+        isFocusHidden = true
+    }
+    /// Whether a keyboard on the screen covers a part of it.
+    public var hasKeyboard: Bool { mutating get { flow[currentKeyboard] } }
+    private mutating func makeRoom() {
+        var e = insets
+        e.bottom = max(e.bottom, covered)
         var s = tree.boxes[tree.root].style
         if s.padding == e { return }
         s.padding = e

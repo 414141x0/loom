@@ -7,7 +7,7 @@ import LoomViews
 /// Where everything is in a backyard, from how wide the view is.
 struct Scenery {
     let width: Float
-    var height: Float { width < 150 ? 50 : width < 300 ? 120 : width < 600 ? 180 : 240 }
+    var height: Float { width < 150 ? 50 : width < 260 ? 120 : width < 600 ? 180 : 240 }
     var bird: Float { min(max(height * 0.45, 70), 120) }
     var fountain: Float { bird * 2 }
     var plant: Float { bird * 1.5 }

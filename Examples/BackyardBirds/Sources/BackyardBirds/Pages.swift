@@ -96,24 +96,24 @@ struct BackyardCard: View {
     let yard: Backyard, width: Float
     var body: some View {
         ZStack {
-            NavigationLink(yard.name) { BackyardPage(yard: yard) } label: { Viewport(yard, width: width) }
-            VStack {
-                HStack {
-                    Text(yard.name).padding(.horizontal, 9).padding(.vertical, 6).glass(.floating, radius: .control)
-                    Spacer()
-                    FavoriteButton(yard: yard)
-                }
-                Spacer()
-                HStack {
-                    ForEach(Supply.allCases, id: { $0 }) { s in
-                        if s == .water { Spacer() }
-                        SupplyGauge(yard: yard, supply: s, width: 3).frame(width: 34, height: 34).padding(5).glass(.floating, radius: 22)
-                    }
-                }
-            }
-            .padding(10)
+            // All of it leads there, but for the star.
+            NavigationLink(yard.name) { BackyardPage(yard: yard) } label: { ZStack { Viewport(yard, width: width); state } }
+            VStack { HStack { Spacer(); FavoriteButton(yard: yard) }; Spacer() }.padding(10)
         }
         .frame(width: width, height: Scenery(width: width).height)
+    }
+    private var state: some View {
+        VStack {
+            HStack { Text(yard.name).padding(.horizontal, 9).padding(.vertical, 6).glass(.floating, radius: .control); Spacer() }
+            Spacer()
+            HStack {
+                ForEach(Supply.allCases, id: { $0 }) { s in
+                    if s == .water { Spacer() }
+                    SupplyGauge(yard: yard, supply: s, width: 3).frame(width: 34, height: 34).padding(5).glass(.floating, radius: 22)
+                }
+            }
+        }
+        .padding(10)
     }
 }
 struct FavoriteButton: View {
@@ -185,6 +185,7 @@ private struct Happiness: View {
 private struct SupplyRow: View {
     let yard: Backyard, supply: Supply
     @State private var chooses = false
+    @Environment({ $0.isNarrow }) private var isNarrow
     var body: some View {
         Button(supply == .food ? "Choose Food" : "Refill Water", action: { if supply == .food { chooses = true } else { World.shared.refillWater(yard) } }) {
             HStack(spacing: 12) {
@@ -199,7 +200,7 @@ private struct SupplyRow: View {
             .padding(12).glass(radius: 20)
         }
         .buttonStyle(.bare)
-        .sheet("Bird Food", isPresented: $chooses) { FoodSheet(yard: yard, isShown: $chooses).frame(width: 480, height: 520) }
+        .sheet("Bird Food", isPresented: $chooses, height: .part(0.85)) { FoodSheet(yard: yard, isShown: $chooses).frame(width: isNarrow ? nil : 480, height: isNarrow ? nil : 520) }
     }
 }
 
@@ -320,6 +321,7 @@ struct PlantsPage: View {
 struct AccountPage: View {
     @State private var isEditing = false
     @State private var isShopping = false
+    @Environment({ $0.isNarrow }) private var isNarrow
     var body: some View {
         let world = World.shared
         Form {
@@ -338,8 +340,8 @@ struct AccountPage: View {
                 Button(world.pass == nil ? "Get Backyard Birds Pass" : "Your Backyard Birds Pass: \(world.pass!.rawValue)", symbol: .cart) { isShopping = true }
             }
         }
-        .sheet("Account Information", isPresented: $isEditing) { AccountForm(isShown: $isEditing).frame(width: 340) }
-        .sheet("Backyard Birds Pass", isPresented: $isShopping) { PassShop(isShown: $isShopping).frame(width: 340) }
+        .sheet("Account Information", isPresented: $isEditing) { AccountForm(isShown: $isEditing).frame(width: isNarrow ? nil : 340) }
+        .sheet("Backyard Birds Pass", isPresented: $isShopping) { PassShop(isShown: $isShopping).frame(width: isNarrow ? nil : 340) }
     }
 }
 private struct AccountForm: View {
@@ -349,8 +351,8 @@ private struct AccountForm: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Account Information").font(.title)
-            LabeledContent("Name") { TextField("Display Name", text: $name).textContentType(.name).textInputAutocapitalization(.words).frame(width: 230) }
-            LabeledContent("Email") { TextField("Email Address", text: $email).textContentType(.emailAddress).textInputAutocapitalization(.never).frame(width: 230) }
+            LabeledContent("Name") { TextField("Display Name", text: $name).textContentType(.name).textInputAutocapitalization(.words).frame(width: 200) }
+            LabeledContent("Email") { TextField("Email Address", text: $email).textContentType(.emailAddress).textInputAutocapitalization(.never).frame(width: 200) }
             HStack {
                 Spacer()
                 Button("Cancel") { isShown = false }

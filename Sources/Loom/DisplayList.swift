@@ -227,7 +227,8 @@ public struct DisplayList: ~Copyable {
             var c = tree.boxes[n].first
             while c >= 0 {
                 let f = tree.nodes[c].flags
-                if !tree.boxes[c].style.isDetached || f.contains(.isLeaving), !tree.boxes[c].isSkipped, f.contains(.isRaised) == isRaised || !tree.hasRaised,
+                // What is over everything isn't painted here, also not while it goes: then it would be there twice.
+                if !tree.boxes[c].style.isDetached || f.contains(.isLeaving) && !f.contains(.isOverlay), !tree.boxes[c].isSkipped, f.contains(.isRaised) == isRaised || !tree.hasRaised,
                    emit(c, forThose, &tree) { isPartial = true }
                 c = tree.boxes[c].next
             }

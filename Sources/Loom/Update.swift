@@ -46,6 +46,7 @@ extension UI {
             let isMore = updateLists()
             if !tellSizes(), !isMore { break }
         }
+        if isFocusHidden { isFocusHidden = false; if tree.isAlive(focus) { reveal(focus.index) } }
         for g in tree.goals where tree.isAlive(g.node) { tree.go(g.node.index, to: g.child, glides: g.glides, at: time) }
         tree.goals.removeAll(keepingCapacity: true)
         turn()
@@ -80,7 +81,7 @@ extension UI {
     mutating func arrange(_ n: Int32, width: Float?, height: Float?) {
         tree.boxes.solveWidths(of: n, width: width, limit: max(self.width - 16, 0))
         measure()
-        tree.boxes.solveHeights(of: n, height: height, limit: max(self.height - 16, 0))
+        tree.boxes.solveHeights(of: n, height: height, limit: max(self.height - (height == nil ? covered : 0) - 16, 0))
         work.boxes &+= tree.boxes.visits
     }
 
@@ -120,6 +121,7 @@ extension UI {
 
     /// Puts what is over everything next to what it belongs to, on the side where there is room.
     private mutating func placeOverlays() {
+        let height = height - covered
         for o in tree.overlays where !tree.nodes[o].flags.contains(.isLeaving) {
             let around = tree.anchors[o].flatMap { tree.isAlive($0) ? $0.index : nil } ?? tree.boxes[o].parent, flags = tree.nodes[o].flags
             let point = tree.points[o], anchor = point.map { Frame(x: $0.x, y: $0.y - 2, width: 0, height: 0) } ?? tree.frame(of: around), size = tree.boxes[o].size, isMirrored = tree.boxes[o].isMirrored
