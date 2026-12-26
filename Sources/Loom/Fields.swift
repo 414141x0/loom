@@ -4,6 +4,7 @@
 public import FontLayout
 import FontCore
 public import LoomFlow
+import LoomFoundation
 import LoomLayout
 
 /// A text that is being edited. An object, so that it isn't copied.

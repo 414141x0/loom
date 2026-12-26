@@ -56,7 +56,7 @@ extension Cell {
 
 /// A value of a model, which any number of views can read and change.
 ///
-///     @MainActor final class Shop {
+///     final class Shop {
 ///         @Shared(undoable: true) var cart: [Item] = []
 ///     }
 @propertyWrapper public struct Shared<Value> {
@@ -88,7 +88,7 @@ extension Shared: nonisolated Hashable {
     /// - Parameters:
     ///   - get: Reads the value.
     ///   - set: Is given the new value.
-    public init(get: @escaping () -> Value, set: @escaping (Value) -> Void) { self.init(.new(), get: get, set: set) }
+    public init(get: @escaping () -> Value, set: @escaping (Value) -> Void) { self.init(Source(number: Scope.nextNumber()), get: get, set: set) }
     init(_ cell: Cell<Value>) { self.init(Source(cell), get: { cell.read() }, set: { Scope.write(cell, $0) }) }
     public static func constant(_ v: Value) -> Binding { Binding(get: { v }, set: { _ in }) }
 
@@ -118,10 +118,8 @@ nonisolated struct Source: Hashable, Sendable {
     private init(_ cell: ObjectIdentifier?, _ path: Identity) { self.cell = cell; self.path = path }
     init(_ cell: Cell<some Any>) { self.init(ObjectIdentifier(cell), .root) }
     func part(_ id: Identity) -> Source { Source(cell, path.adding(id.rawValue)) }
-
-    @MainActor private static var made: UInt64 = 0
-    /// One that is like no other.
-    @MainActor static func new() -> Source { made += 1; return Source(nil, Identity(rawValue: made)) }
+    /// One of its own, which `number` tells from all others.
+    init(number: UInt64) { self.init(nil, Identity(rawValue: number)) }
 }
 
 /// What a view can know about where it is.

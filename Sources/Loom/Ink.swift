@@ -3,6 +3,7 @@
 
 import FontCore
 import FontLayout
+import LoomFoundation
 import LoomLayout
 
 extension DisplayList {

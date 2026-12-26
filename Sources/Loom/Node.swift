@@ -68,7 +68,7 @@ struct Actions {
         }
     }
     /// What agents are told.
-    var names: [String] { (press == nil ? [] : ["press"]) + (set == nil ? [] : ["set"]) + named.map(\.name) }
+    var names: [String] { (press == nil ? [] : ["press"]) + (set == nil ? [] : ["set"]) + named.map { $0.name } }
 }
 extension Actions {
     /// The names that Loom itself gives.

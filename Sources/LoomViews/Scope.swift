@@ -4,11 +4,7 @@
 import Loom
 import LoomFlow
 import LoomFoundation
-
-#if hasFeature(Embedded)
-/// The actor that interfaces belong to. Embedded Swift 6.4 has none yet. This goes away when it does.
-@globalActor public actor MainActor { public static let shared = MainActor() }
-#endif
+import LoomLight
 
 /// What property wrappers have to know and can't be told: which view is asking, whether it is being made or used, and by which edit.
 ///
@@ -18,6 +14,10 @@ enum Scope {
     /// What a body has read so far, or `nil` if none is being read.
     private static var reads: [any Readable]?
     static var values = EnvironmentValues()
+    private static var lastNumber: UInt64 = 0
+    /// A number that is given only once.
+    static func nextNumber() -> UInt64 { lastNumber += 1; return lastNumber }
+
     /// The edit of the action that runs now.
     private static var change: Change?
     private final class Change { var edit: Edit; init(_ e: consuming Edit) { edit = e } }

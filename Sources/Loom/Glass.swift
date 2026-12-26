@@ -105,7 +105,7 @@ extension DisplayList {
                     if gap < p.reach * 2.5 { near.append((gap, b)) }
                 }
                 if near.count > 8 { near.sort { $0.gap < $1.gap } }
-                all[a]?.near = near.prefix(8).map(\.slot)
+                all[a]?.near = near.prefix(8).map { $0.slot }
             }
         }
         var words: [SIMD4<Float>] = []

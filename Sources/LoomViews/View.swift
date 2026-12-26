@@ -3,6 +3,7 @@
 
 public import Loom
 import LoomFoundation
+import LoomLayout
 
 /// Something to see, made of other views.
 ///
@@ -51,14 +52,14 @@ extension View {
 
 extension UI {
     /// Makes views where the next element goes. What is being made depends on what `views` reads.
-    @MainActor mutating func make(_ box: Box = Box(), _ views: () -> some View) {
+    mutating func make(_ box: Box = Box(), _ views: () -> some View) {
         let v = Scope.reading(&self, views)
         v._make(box, &self)
     }
     /// Shows views in all the room there is.
     ///
     ///     var ui = UI(fonts: fonts) { ui in ui.show { ContentView() } }
-    @MainActor public mutating func show(@ViewBuilder _ views: () -> some View) {
+    public mutating func show(@ViewBuilder _ views: () -> some View) {
         stack(.fills()) { $0.make(Box(), views) }
     }
 }
@@ -100,7 +101,7 @@ public struct Box {
 
 extension UI {
     /// Makes something in an element of its own if something is wanted from it that it can't do.
-    @MainActor mutating func apart(_ box: Box, _ body: (inout UI) -> Void) {
+    mutating func apart(_ box: Box, _ body: (inout UI) -> Void) {
         if box.layers.isEmpty { body(&self) } else { container(box.holder) { body(&$0) } }
     }
 }
@@ -112,14 +113,12 @@ public struct EmptyView: Primitive {
     public func _make(_ box: Box, _ ui: inout UI) {}
 }
 
-/// Several views, one after another. What is around them says where they go.
-public struct Several<each V: View>: Primitive {
-    let views: (repeat each V)
-    init(_ views: repeat each V) { self.views = (repeat each views) }
+/// Two views, one after the other. What is around them says where they go. More than two are pairs in pairs.
+public struct Pair<First: View, Second: View>: Primitive {
+    let first: First, second: Second
     public func _make(_ box: Box, _ ui: inout UI) {
-        var i: UInt64 = 0
-        func make(_ v: some View) { i += 1; ui.with(Identity(rawValue: i)) { v._make(box, &$0) } }
-        repeat make(each views)
+        ui.with(Identity(rawValue: 1)) { first._make(box, &$0) }
+        ui.with(Identity(rawValue: 2)) { second._make(box, &$0) }
     }
 }
 /// One of two views.
@@ -149,8 +148,9 @@ public struct AnyView: Primitive {
 @resultBuilder public enum ViewBuilder {
     public static func buildExpression<V: View>(_ v: V) -> V { v }
     public static func buildBlock() -> EmptyView { EmptyView() }
-    public static func buildBlock<V: View>(_ v: V) -> V { v }
-    public static func buildBlock<each V: View>(_ v: repeat each V) -> Several<repeat each V> { Several(repeat each v) }
+    // Not a parameter pack: Embedded Swift 6.4 can't go through one and call what a protocol asks for.
+    public static func buildPartialBlock<V: View>(first: V) -> V { first }
+    public static func buildPartialBlock<A: View, B: View>(accumulated: A, next: B) -> Pair<A, B> { Pair(first: accumulated, second: next) }
     public static func buildOptional<V: View>(_ v: V?) -> V? { v }
     public static func buildEither<A: View, B: View>(first: A) -> Either<A, B> { .first(first) }
     public static func buildEither<A: View, B: View>(second: B) -> Either<A, B> { .second(second) }

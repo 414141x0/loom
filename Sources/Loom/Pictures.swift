@@ -2,6 +2,7 @@
 // Photos, symbols and drawings.
 
 public import FontGraphics
+import LoomFoundation
 import LoomLayout
 
 public typealias Path = FontGraphics.Path

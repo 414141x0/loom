@@ -1,6 +1,7 @@
 // Loom/DisplayList.swift
 // What of the elements can be seen, as a list for the GPU. What was painted before is kept, copied or moved.
 
+import FontDrawing
 import FontLayout
 import LoomFoundation
 import LoomLayout
@@ -66,7 +67,7 @@ public struct DisplayList: ~Copyable {
     // MARK: - For renderers
 
     /// Where the spaces of the instances are, as the shader reads them.
-    public var spaceWords: [SpaceRecord.Words] { records.map(\.words) }
+    public var spaceWords: [SpaceRecord.Words] { records.map { $0.words } }
     /// The light, all kinds of glass, and glass that runs together, as the shader reads them. `materials` and `panes` say where these begin.
     public var lightWords: (all: [SIMD4<Float>], materials: Int, panes: Int) { glazier.words }
     /// For each picture of what is behind floating glass, how many instances are in it. Most of the time, there is none.

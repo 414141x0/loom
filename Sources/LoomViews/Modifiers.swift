@@ -2,6 +2,7 @@
 // What views can be changed with.
 
 public import Loom
+import _Concurrency
 import LoomFlow
 import LoomFoundation
 import LoomLayout
@@ -175,7 +176,7 @@ extension View {
         }
     }
     /// Begins something when it appears, or when `id` is another one, and cancels it when it goes away.
-    public func task(id: some Hashable = 0, _ body: @escaping @MainActor () async -> Void) -> some View {
+    public func task(id: some Hashable = 0, _ body: @escaping () async -> Void) -> some View {
         let id = Identity(id)
         return wrapped { ui in
             let job = ui.kept { Job() }
