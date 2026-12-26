@@ -25,10 +25,11 @@ let package = Package(
     ],
     targets: [
         // Embedded Swift, without unsafe code. These don't know a platform.
-        .target(name: "LoomFlow", swiftSettings: safe),
-        .target(name: "LoomLayout", swiftSettings: safe),
+        .target(name: "LoomFoundation", swiftSettings: safe),
+        .target(name: "LoomFlow", dependencies: ["LoomFoundation"], swiftSettings: safe),
+        .target(name: "LoomLayout", dependencies: ["LoomFoundation"], swiftSettings: safe),
         .target(name: "LoomLight", swiftSettings: safe),
-        .target(name: "Loom", dependencies: ["LoomFlow", "LoomLayout", "LoomLight", font("FontCore"), font("FontShaper"), font("FontLayout"), font("FontGraphics"), font("FontDrawing")], swiftSettings: safe),
+        .target(name: "Loom", dependencies: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", font("FontCore"), font("FontShaper"), font("FontLayout"), font("FontGraphics"), font("FontDrawing")], swiftSettings: safe),
         .target(name: "LoomGPU", dependencies: ["Loom", .product(name: "GPU", package: "swift-gpu")], swiftSettings: safe),
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),
 

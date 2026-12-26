@@ -1,6 +1,8 @@
 // LoomFlow/Flow.swift
 // Which values depend on which, and what is out of date.
 
+import LoomFoundation
+
 /// Who has changed something. 0 is the person in front of the screen.
 public struct Author: Hashable, BitwiseCopyable, Sendable {
     public let rawValue: UInt32
@@ -73,33 +75,33 @@ public struct Flow: ~Copyable {
     // MARK: - Nodes
 
     private mutating func add(_ kind: Kind) -> Int32 {
-        if let i = freeNodes.popLast() { nodes[Int(i)] = Node(kind: kind); return i }
+        if let i = freeNodes.popLast() { nodes[i] = Node(kind: kind); return i }
         nodes.append(Node(kind: kind))
         return Int32(truncatingIfNeeded: nodes.count &- 1)
     }
     public mutating func addSource() -> Int32 { add(.source) }
     public mutating func addRule(_ compute: @escaping (inout Flow) -> Bool, forget: @escaping () -> Void = {}) -> Int32 {
         let i = add(.rule)
-        nodes[Int(i)].state = .stale
+        nodes[i].state = .stale
         rules[i] = (compute, forget)
         return i
     }
     /// - Parameter owner: A number of yours, to know whose observer it is.
     public mutating func addObserver(for owner: Int32 = -1) -> Int32 {
         let i = add(.observer)
-        nodes[Int(i)].owner = owner
+        nodes[i].owner = owner
         return i
     }
     /// `nil` if it was removed in the meantime.
-    public func owner(of i: Int32) -> Int32? { nodes[Int(i)].kind == .observer ? nodes[Int(i)].owner : nil }
+    public func owner(of i: Int32) -> Int32? { nodes[i].kind == .observer ? nodes[i].owner : nil }
 
     public mutating func remove(_ i: Int32) {
         dropInputs(of: i, after: -1)
-        var e = nodes[Int(i)].firstOutput
-        while e >= 0 { let next = edges[Int(e)].nextOutput; dropInput(e, of: edges[Int(e)].target); e = next }
+        var e = nodes[i].firstOutput
+        while e >= 0 { let next = edges[e].nextOutput; dropInput(e, of: edges[e].target); e = next }
         if let r = rules.removeValue(forKey: i) { r.forget() }
-        nodes[Int(i)].kind = .free
-        nodes[Int(i)].state = .clean
+        nodes[i].kind = .free
+        nodes[i].state = .clean
         freeNodes.append(i)
     }
 
@@ -107,7 +109,7 @@ public struct Flow: ~Copyable {
 
     /// Says that a source has another value now.
     public mutating func changed(_ source: Int32, by author: Author = .person) {
-        nodes[Int(source)].author = author
+        nodes[source].author = author
         spread(from: source, author)
     }
 
@@ -116,15 +118,15 @@ public struct Flow: ~Copyable {
         var pending: [Int32] = [], state = State.stale
         var from = source
         while true {
-            var e = nodes[Int(from)].firstOutput
+            var e = nodes[from].firstOutput
             while e >= 0 {
-                let t = edges[Int(e)].target, old = nodes[Int(t)].state
-                if old.rawValue < state.rawValue { nodes[Int(t)].state = state }
+                let t = edges[e].target, old = nodes[t].state
+                if old.rawValue < state.rawValue { nodes[t].state = state }
                 if old == .clean {
-                    nodes[Int(t)].author = author
-                    if nodes[Int(t)].kind == .observer { waiting.append(t) } else { pending.append(t) }
+                    nodes[t].author = author
+                    if nodes[t].kind == .observer { waiting.append(t) } else { pending.append(t) }
                 }
-                e = edges[Int(e)].nextOutput
+                e = edges[e].nextOutput
             }
             state = .unsure
             guard let next = pending.popLast() else { return }
@@ -138,18 +140,18 @@ public struct Flow: ~Copyable {
     public mutating func read(_ source: Int32) {
         guard target >= 0, isRecording else { return }
         // Twice in one run is as good as once.
-        if nodes[Int(source)].reader == run { return }
-        nodes[Int(source)].reader = run
-        let next = cursor < 0 ? nodes[Int(target)].firstInput : edges[Int(cursor)].nextInput
-        if next >= 0, edges[Int(next)].source == source { cursor = next; return }
+        if nodes[source].reader == run { return }
+        nodes[source].reader = run
+        let next = cursor < 0 ? nodes[target].firstInput : edges[cursor].nextInput
+        if next >= 0, edges[next].source == source { cursor = next; return }
         // Something else than last time.
-        let edge = Edge(source: source, target: target, nextInput: next, previousOutput: -1, nextOutput: nodes[Int(source)].firstOutput)
+        let edge = Edge(source: source, target: target, nextInput: next, previousOutput: -1, nextOutput: nodes[source].firstOutput)
         let e: Int32
-        if let i = freeEdges.popLast() { e = i; edges[Int(i)] = edge } else { edges.append(edge); e = Int32(truncatingIfNeeded: edges.count &- 1) }
-        if edge.nextOutput >= 0 { edges[Int(edge.nextOutput)].previousOutput = e }
-        nodes[Int(source)].firstOutput = e
-        if cursor < 0 { nodes[Int(target)].firstInput = e } else { edges[Int(cursor)].nextInput = e }
-        if next < 0 { nodes[Int(target)].lastInput = e }
+        if let i = freeEdges.popLast() { e = i; edges[i] = edge } else { edges.append(edge); e = Int32(truncatingIfNeeded: edges.count &- 1) }
+        if edge.nextOutput >= 0 { edges[edge.nextOutput].previousOutput = e }
+        nodes[source].firstOutput = e
+        if cursor < 0 { nodes[target].firstInput = e } else { edges[cursor].nextInput = e }
+        if next < 0 { nodes[target].lastInput = e }
         cursor = e
     }
 
@@ -160,7 +162,7 @@ public struct Flow: ~Copyable {
         let outer = Run(target: target, cursor: cursor, run: run)
         runs &+= 1
         target = i; cursor = -1; run = runs
-        nodes[Int(i)].state = .clean
+        nodes[i].state = .clean
         return outer
     }
     public mutating func end(_ outer: Run) {
@@ -168,40 +170,40 @@ public struct Flow: ~Copyable {
         target = outer.target; cursor = outer.cursor; run = outer.run
         if target < 0 { tidy() }
     }
-    private mutating func tidy() { while stack.isEmpty, target < 0, let i = unread.popLast() { if nodes[Int(i)].kind == .rule, nodes[Int(i)].firstOutput < 0 { remove(i) } } }
+    private mutating func tidy() { while stack.isEmpty, target < 0, let i = unread.popLast() { if nodes[i].kind == .rule, nodes[i].firstOutput < 0 { remove(i) } } }
     /// A rule is only kept up to date while something depends on it.
     mutating func forgetIfUnread(_ i: Int32) { if target < 0 { unread.append(i); tidy() } }
 
     /// Makes sure that a rule has the right value.
     public mutating func refresh(_ i: Int32) {
-        if nodes[Int(i)].state == .clean { return }
+        if nodes[i].state == .clean { return }
         // Rules this one hangs on come first, however deep they are, without recursion.
         let base = stack.count
         stack.append(i)
         while stack.count > base {
             let n = stack[stack.count &- 1]
-            if nodes[Int(n)].state == .unsure {
-                var e = nodes[Int(n)].firstInput, needsOther = false
+            if nodes[n].state == .unsure {
+                var e = nodes[n].firstInput, needsOther = false
                 while e >= 0 {
-                    let s = edges[Int(e)].source
-                    if nodes[Int(s)].kind == .rule, nodes[Int(s)].state != .clean { stack.append(s); needsOther = true; break }
-                    if nodes[Int(n)].state == .stale { break }
-                    e = edges[Int(e)].nextInput
+                    let s = edges[e].source
+                    if nodes[s].kind == .rule, nodes[s].state != .clean { stack.append(s); needsOther = true; break }
+                    if nodes[n].state == .stale { break }
+                    e = edges[e].nextInput
                 }
                 if needsOther { continue }
-                if nodes[Int(n)].state == .unsure { nodes[Int(n)].state = .clean }
+                if nodes[n].state == .unsure { nodes[n].state = .clean }
             }
-            if nodes[Int(n)].state == .stale, nodes[Int(n)].kind == .rule, let compute = rules[n]?.compute {
+            if nodes[n].state == .stale, nodes[n].kind == .rule, let compute = rules[n]?.compute {
                 let outer = begin(n)
                 let isOther = compute(&self)
                 end(outer)
                 if isOther {
                     // Only now is it known that those who read it have to run.
-                    var e = nodes[Int(n)].firstOutput
+                    var e = nodes[n].firstOutput
                     while e >= 0 {
-                        let t = Int(edges[Int(e)].target)
+                        let t = Int(edges[e].target)
                         if nodes[t].state == .unsure { nodes[t].state = .stale }
-                        e = edges[Int(e)].nextOutput
+                        e = edges[e].nextOutput
                     }
                 }
             }
@@ -211,15 +213,15 @@ public struct Flow: ~Copyable {
 
     /// Whether an observer has to run. Brings the rules it has read up to date to find out.
     public mutating func needsRun(_ i: Int32) -> Bool {
-        if nodes[Int(i)].kind != .observer { return false }
+        if nodes[i].kind != .observer { return false }
         refresh(i)
-        return nodes[Int(i)].state == .stale
+        return nodes[i].state == .stale
     }
 
     /// Lets an observer run, whether something it has read has changed or not.
     public mutating func stale(_ i: Int32) {
-        if nodes[Int(i)].state == .clean { waiting.append(i) }
-        nodes[Int(i)].state = .stale
+        if nodes[i].state == .clean { waiting.append(i) }
+        nodes[i].state = .stale
     }
 
     /// The observers that were reached since the last call.
@@ -239,36 +241,36 @@ public struct Flow: ~Copyable {
     public var hasWaiting: Bool { !waiting.isEmpty || !home.changes.isEmpty }
 
     /// Who has caused the last change of this.
-    public func author(of i: Int32) -> Author { nodes[Int(i)].author }
+    public func author(of i: Int32) -> Author { nodes[i].author }
 
     // MARK: - Edges
 
     private mutating func dropInputs(of i: Int32, after kept: Int32) {
-        var e = kept < 0 ? nodes[Int(i)].firstInput : edges[Int(kept)].nextInput
+        var e = kept < 0 ? nodes[i].firstInput : edges[kept].nextInput
         if e < 0 { return }
-        if kept < 0 { nodes[Int(i)].firstInput = -1 } else { edges[Int(kept)].nextInput = -1 }
-        nodes[Int(i)].lastInput = kept
+        if kept < 0 { nodes[i].firstInput = -1 } else { edges[kept].nextInput = -1 }
+        nodes[i].lastInput = kept
         while e >= 0 {
-            let next = edges[Int(e)].nextInput, s = edges[Int(e)].source
+            let next = edges[e].nextInput, s = edges[e].source
             unlink(e)
-            if nodes[Int(s)].kind == .rule, nodes[Int(s)].firstOutput < 0 { unread.append(s) }
+            if nodes[s].kind == .rule, nodes[s].firstOutput < 0 { unread.append(s) }
             e = next
         }
     }
     private mutating func dropInput(_ e: Int32, of t: Int32) {
-        var last: Int32 = -1, at = nodes[Int(t)].firstInput
-        while at >= 0, at != e { last = at; at = edges[Int(at)].nextInput }
+        var last: Int32 = -1, at = nodes[t].firstInput
+        while at >= 0, at != e { last = at; at = edges[at].nextInput }
         guard at >= 0 else { return }
-        let next = edges[Int(e)].nextInput
-        if last < 0 { nodes[Int(t)].firstInput = next } else { edges[Int(last)].nextInput = next }
-        if next < 0 { nodes[Int(t)].lastInput = last }
+        let next = edges[e].nextInput
+        if last < 0 { nodes[t].firstInput = next } else { edges[last].nextInput = next }
+        if next < 0 { nodes[t].lastInput = last }
         unlink(e)
     }
     /// Takes an edge out of the list of its source, and frees it.
     private mutating func unlink(_ e: Int32) {
-        let edge = edges[Int(e)]
-        if edge.previousOutput >= 0 { edges[Int(edge.previousOutput)].nextOutput = edge.nextOutput } else { nodes[Int(edge.source)].firstOutput = edge.nextOutput }
-        if edge.nextOutput >= 0 { edges[Int(edge.nextOutput)].previousOutput = edge.previousOutput }
+        let edge = edges[e]
+        if edge.previousOutput >= 0 { edges[edge.previousOutput].nextOutput = edge.nextOutput } else { nodes[edge.source].firstOutput = edge.nextOutput }
+        if edge.nextOutput >= 0 { edges[edge.nextOutput].previousOutput = edge.previousOutput }
         freeEdges.append(e)
     }
 }
