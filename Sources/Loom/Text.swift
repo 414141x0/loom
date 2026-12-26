@@ -25,24 +25,28 @@ public struct TextLook: Hashable, Sendable {
     public var alignment = TextAlignment.start
     /// 0 is as many as it takes. The last one ends with an ellipsis if there is more.
     public var lines = 0
+    /// Whether all digits are as wide as each other, so that numbers don't jump when they change and line up below each other.
+    public var isTabular = false
 
     public init(_ size: Float, _ face: Typeface = Typeface()) { self.size = size; self.face = face }
     public static let body = TextLook(13), caption = TextLook(11), heading = TextLook(15, Typeface(weight: 600))
     public static let title = TextLook(24, Typeface(weight: 700)), code = TextLook(12, Typeface(.monospaced))
 
     private func with(_ change: (inout TextLook) -> Void) -> TextLook { var l = self; change(&l); return l }
-    public func color(_ c: Color) -> TextLook { with { $0.color = c } }
+    public func color(_ c: Color?) -> TextLook { with { $0.color = c } }
     public var secondary: TextLook { with { $0.isSecondary = true } }
     public var bold: TextLook { with { $0.face.weight = 600 } }
     public var italic: TextLook { with { $0.face.isItalic = true } }
     public func size(_ v: Float) -> TextLook { with { $0.size = v } }
     public func aligned(_ a: TextAlignment) -> TextLook { with { $0.alignment = a } }
+    /// With digits that are all as wide as each other.
+    public var tabular: TextLook { with { $0.isTabular = true } }
     public func lines(_ n: Int) -> TextLook { with { $0.lines = n } }
 
     /// Whether it stands out so much that it is the name of what follows.
     var isHeading: Bool { size >= 15 || face.weight >= 600 && size > 13 }
     /// Whether it is set the same, whatever its colour.
-    func isSet(like o: TextLook) -> Bool { face == o.face && size == o.size && alignment == o.alignment && lines == o.lines }
+    func isSet(like o: TextLook) -> Bool { face == o.face && size == o.size && alignment == o.alignment && lines == o.lines && isTabular == o.isTabular }
 }
 
 /// A text in the tree.
@@ -60,17 +64,18 @@ struct TextBlock {
 struct TextSetter: ~Copyable {
     var shaper = TextShaper()
     let fonts: (Typeface) -> FontCascade
-    private var styles: [(face: Typeface, size: Float, language: LanguageTag, style: TextStyle)] = []
+    private var styles: [(face: Typeface, size: Float, isTabular: Bool, language: LanguageTag, style: TextStyle)] = []
     var language = LanguageTag.none
 
     init(fonts: @escaping (Typeface) -> FontCascade) { self.fonts = fonts }
 
     mutating func style(_ look: TextLook) -> TextStyle {
-        for s in styles where s.size == look.size && s.face == look.face && s.language == language { return s.style }
+        for s in styles where s.size == look.size && s.face == look.face && s.isTabular == look.isTabular && s.language == language { return s.style }
         var s = TextStyle(fonts(look.face), size: look.size)
         s.language = language
+        if look.isTabular { s.features.append(FontFeature("tnum")) }
         if styles.count > 64 { styles.removeAll() }
-        styles.append((look.face, look.size, language, s))
+        styles.append((look.face, look.size, look.isTabular, language, s))
         return s
     }
 

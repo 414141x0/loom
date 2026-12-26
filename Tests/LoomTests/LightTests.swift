@@ -65,13 +65,12 @@ func hex(_ v: UInt32) -> SIMD3<Float> { SIMD3(linear(fromSRGB: Float(v >> 16 & 2
         #expect(Place(iso6709: "+404251-0740023")!.longitude < -74)
     }
 
-    /// Whatever the hour, a text on the sky can be read, and the sky is one that a screen can show.
-    @Test func `every hour has a sky one can write on`() {
+    /// Whatever the hour, the sky is one that a screen can show, and what everything lies on in its light can be written on.
+    @Test func `every hour has a light one can write in`() {
         for tenth in -400...900 {
-            let d = Daylight(sun: Sun(altitude: Double(tenth) / 10, azimuth: Double(tenth % 180) + 90)), ink: Float = d.isDay ? 0.012 : 0.9
-            for c in d.sky {
-                #expect(c.min() >= -0.001 && c.max() <= 1.001 && contrast(luminance(c), ink) >= 5.5, "\(tenth)")
-            }
+            let d = Daylight(sun: Sun(altitude: Double(tenth) / 10, azimuth: Double(tenth % 180) + 90)), l = Lighting(d)
+            #expect(d.sky.allSatisfy { $0.min() >= -0.001 && $0.max() <= 1.001 }, "\(tenth)")
+            #expect(l.canvas.min() >= 0 && l.canvas.max() <= 1 && contrast(luminance(l.canvas), l.isDark ? 0.9 : 0.012) >= 12, "\(tenth)")
         }
     }
 

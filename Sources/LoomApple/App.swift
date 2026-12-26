@@ -3,6 +3,7 @@
 
 public import Loom
 public import LoomFlow
+public import LoomLight
 public import LoomViews
 #if canImport(AppKit)
 import AppKit
@@ -21,9 +22,13 @@ import UIKit
         /// Other programs of the same user can see the windows and use them, through a socket that only this user can open.
         case allowed
     }
-    struct Window { var title: String, width: Double, height: Double, shift: Cell<Float>?, body: (inout UI) -> Void }
+    struct Window { var title: String, width: Double, height: Double, body: (inout UI) -> Void }
 
     let name: String
+    /// The light in which all windows are seen: what the person has chosen for the system, unless the program changes it.
+    ///
+    ///     Picker("Light", selection: Binding(Program.appearance), options: Appearance.allCases) { "\($0)" }
+    public static let appearance = Cell(Appearance.system)
     var windows: [Window] = []
     var hub: Hub?
     static var shared: Program?
@@ -34,9 +39,8 @@ import UIKit
     }
 
     /// Adds a window. Several can show the same cells. Where there is only one window, it is the first.
-    /// - Parameter shift: Hours to add to the time that the sky shows. Without it, it is now.
-    public func window(_ title: String, width: Double = 900, height: Double = 640, shift: Cell<Float>? = nil, _ body: @escaping (inout UI) -> Void) {
-        let w = Window(title: title, width: width, height: height, shift: shift, body: body)
+    public func window(_ title: String, width: Double = 900, height: Double = 640, _ body: @escaping (inout UI) -> Void) {
+        let w = Window(title: title, width: width, height: height, body: body)
         windows.append(w)
         if isRunning { open(w) }
     }
@@ -55,8 +59,8 @@ import UIKit
 // MARK: - The same with views
 
 extension Program {
-    public func window(_ title: String, width: Double = 900, height: Double = 640, shift: Cell<Float>? = nil, @ViewBuilder _ view: @escaping () -> some View) {
-        window(title, width: width, height: height, shift: shift) { ui in ui.show(view) }
+    public func window(_ title: String, width: Double = 900, height: Double = 640, @ViewBuilder _ view: @escaping () -> some View) {
+        window(title, width: width, height: height) { ui in ui.show(view) }
     }
 }
 

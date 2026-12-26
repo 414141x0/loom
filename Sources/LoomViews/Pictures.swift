@@ -3,14 +3,17 @@
 
 public import Loom
 import LoomLayout
+public import LoomLight
 
 /// A photo or a symbol, as large as it is, or smaller where there is less room.
 public struct Image: Primitive {
-    private enum Source { case photo(Photo), symbol(Symbol) }
+    private enum Source { case photo(Photo), picture(Picture), symbol(Symbol) }
     private let source: Source, label: String
     private var fit: Fit?
     /// - Parameter label: What is on it, for those who can't see it. Without one, it is only there to look nice.
     public init(_ photo: Photo, label: String = "") { source = .photo(photo); self.label = label }
+    public init(_ picture: Picture, label: String = "") { source = .picture(picture); self.label = label }
+    /// A symbol. When it becomes another one, one goes out of focus and the other comes into it. See ``View/symbolStyle(_:)``.
     public init(_ symbol: Symbol, label: String = "") { source = .symbol(symbol); self.label = label }
     private func with(_ f: Fit) -> Image { var i = self; i.fit = f; return i }
     /// Takes all the room there is.
@@ -24,15 +27,54 @@ public struct Image: Primitive {
         let s = fit == nil ? box.style : box.style.fills()
         switch source {
         case .photo(let p): ui.photo(p, fit ?? .fit, label: label, s)
-        case .symbol(let p): ui.symbol(p, Scope.around.look.color, label: label, s)
+        case .picture(let p): ui.picture(p, Scope.around.look.color, label: label, s)
+        case .symbol(let v):
+            let look = Scope.around.look
+            ui.symbol(v, look.symbol.color(look.symbol.ink ?? look.color), label: label, s)
         }
     }
 }
-/// A symbol with its name.
-public struct Label: View {
+extension View {
+    /// How symbols in it are drawn, and what they do: how large, how thick, whether they pulse or are drawn with a pen.
+    public func symbolStyle(_ look: SymbolLook) -> some View { around { $0.look.symbol = look } }
+    /// Changes one thing about it.
+    public func symbolEffect(_ e: SymbolEffect) -> some View { around { $0.look.symbol = $0.look.symbol.effect(e) } }
+    public func symbolReaction(_ r: SymbolReaction, on value: some Hashable) -> some View { around { $0.look.symbol = $0.look.symbol.reaction(r, on: value) } }
+}
+
+/// A symbol with its name. The symbol is as large and as thick as the text wants it to be.
+public struct Label: Primitive {
     let title: String, symbol: Symbol
     public init(_ title: String, symbol: Symbol) { self.title = title; self.symbol = symbol }
-    public var body: some View { HStack(spacing: 6) { Image(symbol).scaledToFit().frame(width: 16, height: 16); Text(title) } }
+    public func _make(_ box: Box, _ ui: inout UI) {
+        let look = Scope.around.look
+        var s = box.holder.gap(7)
+        s.box.arrangement = .row
+        ui.container(s) { ui in
+            ui.symbol(symbol, SymbolLook.beside(look.text).color(look.symbol.ink ?? look.color))
+            Text(title).make(in: &ui)
+        }
+    }
+}
+
+/// The sky at a place and a time, with the sun in it.
+///
+///     ZStack { Sky(); content }
+///
+/// Without a time, it is that of now and here. Together with the appearance `adaptive`, everything on it is seen in its light.
+public struct Sky: Primitive {
+    private let daylight: Daylight?
+    public init(_ daylight: Daylight? = nil) { self.daylight = daylight }
+    public func _make(_ box: Box, _ ui: inout UI) {
+        let d = daylight ?? ui.daylight
+        ui.sky(d, box.style.fills())
+    }
+}
+/// Many colours that run into each other: row by row, from the top left.
+public struct MeshGradient: Primitive {
+    private let mesh: ColorMesh
+    public init(columns: Int, colors: [Color]) { mesh = ColorMesh(columns: columns, colors) }
+    public func _make(_ box: Box, _ ui: inout UI) { ui.mesh(mesh, box.style.fills()) }
 }
 
 // MARK: - Shapes

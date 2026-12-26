@@ -21,6 +21,8 @@ public struct Color: Equatable, Hashable, BitwiseCopyable, Sendable {
     public var opacity: Float { Float(bits &>> 24) / 255 }
     /// Red, green, blue and opacity, from 0 to 1.
     var components: SIMD4<Float> { SIMD4<Float>(SIMD4(bits, bits &>> 8, bits &>> 16, bits &>> 24) & 0xFF) / 255 }
+    /// - Parameter linear: Red, green and blue in linear sRGB.
+    init(linear c: SIMD3<Float>) { self.init(LoomFoundation.sRGB(fromLinear: c.x), LoomFoundation.sRGB(fromLinear: c.y), LoomFoundation.sRGB(fromLinear: c.z)) }
     /// Red, green and blue in linear sRGB.
     var linear: SIMD3<Float> {
         let c = components
@@ -37,7 +39,7 @@ public struct Shadow: Equatable, BitwiseCopyable, Sendable {
     public init(_ color: Color = Color(0, 0, 0, 0.2), blur: Float = 12, y: Float = 4) { self.color = color; self.blur = blur; self.y = y }
 }
 
-/// A sheet of coloured glass: what lets the light of the hour through, throws some of it back, and has an edge that catches it.
+/// A sheet of coloured glass: what lets light through, throws some of it back, and has an edge that catches it.
 ///
 /// Over other glass, both colour what is behind. Over texts and pictures it frosts by itself, the more the busier it is there.
 /// Whatever is behind it, the ink on it can be read: that is seen to for each pixel.
@@ -60,8 +62,6 @@ public struct Glass: Equatable, Hashable, BitwiseCopyable, Sendable {
     public static let floating = Glass(frost: 0.7, height: 14)
     /// For what is filled in.
     public static let hollow = Glass(frost: 0.12, height: -2)
-    /// For what is taken by a finger.
-    static let knob = Glass(frost: 1.6, height: 4)
     /// The same in a colour.
     public static func tinted(_ c: Color) -> Glass { Glass(c, depth: 1.3, frost: 1, height: 4) }
     /// How far above what is behind it, in points. Its edges and its shadow show that.
@@ -100,8 +100,10 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     public var box = BoxStyle()
     var look = Look()
     /// How it moves when its place changes.
-    var motion: Spring?
-    var opacity: Float = 1
+    var motion: Animation?
+    /// How it is seen: how much, how large, how far turned, and around which point.
+    var opacity: Float = 1, scale: Float = 1, turn: Float = 0, pivot = SIMD2<Float>(0.5, 0.5), offset = SIMD2<Float>(0, 0)
+    var manner = Manner()
     /// Whether it takes all the room there is if something in it does.
     package var hugs = false
     /// Whether it is only there to hold something: glass in it is on the level of what is around it.
@@ -109,7 +111,7 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     public init() {}
     public static let plain = Style()
 
-    @inline(__always) private func with(_ change: (inout Style) -> Void) -> Style { var s = self; change(&s); return s }
+    @inline(__always) func with(_ change: (inout Style) -> Void) -> Style { var s = self; change(&s); return s }
 
     // MARK: - Room
 
@@ -143,6 +145,8 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     /// In a parent with a `free` arrangement.
     public func place(_ x: Float, _ y: Float) -> Style { with { $0.box.place = SIMD2(x, y) } }
 
+    /// Whether all in a row are as wide as the widest.
+    public func even() -> Style { with { $0.box.isEven = true } }
     /// Moves it from where it belongs. The others don't make room for it.
     public func shift(_ x: Float, _ y: Float) -> Style { with { $0.box.shift = SIMD2(x, y) } }
 
@@ -161,7 +165,7 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     public func merges(_ reach: Float = 10) -> Style { with { $0.look.reach = reach } }
     /// A line around it, inside of its edge.
     public func border(_ c: Color, _ width: Float = 1) -> Style { with { $0.look.border = c; $0.look.borderWidth = width } }
-    /// How round its corners are, in points.
+    /// How round its corners are, in points. With ``concentric`` they follow those of what it is in, at the distance it has from there.
     public func radius(_ v: Float) -> Style { with { $0.look.radius = v } }
     /// The largest circle for which there is room, whatever the box.
     public func circle() -> Style { with { $0.look.isCircle = true; $0.look.radius = 1e4 } }
@@ -171,9 +175,9 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     public func clipped() -> Style { with { $0.look.clips = true } }
     public func opacity(_ v: Float) -> Style { with { $0.opacity = v } }
     /// Glides to where it belongs when that is somewhere else than before.
-    public func moves(_ s: Spring = .smooth) -> Style { with { $0.motion = s } }
+    public func moves(_ a: Animation = .smooth) -> Style { with { $0.motion = a } }
 
-    func arranged(_ a: Arrangement, justify: Alignment? = nil, align: Alignment? = nil) -> Style {
+    package func arranged(_ a: Arrangement, justify: Alignment? = nil, align: Alignment? = nil) -> Style {
         with { s in
             s.box.arrangement = a
             if let justify, s.box.justify == .start { s.box.justify = justify }
@@ -205,20 +209,37 @@ extension Style {
     public static func merges(_ reach: Float = 10) -> Style { plain.merges(reach) }
     public static func radius(_ v: Float) -> Style { plain.radius(v) }
     public static func opacity(_ v: Float) -> Style { plain.opacity(v) }
-    public static func moves(_ s: Spring = .smooth) -> Style { plain.moves(s) }
+    public static func scale(_ v: Float) -> Style { plain.scale(v) }
+    public static func transition(_ t: Transition) -> Style { plain.transition(t) }
+    public static func moves(_ a: Animation = .smooth) -> Style { plain.moves(a) }
 }
 
-/// The colours of an interface. Those of texts and lines follow from the glass they are on and the hour.
+extension Style {
+    /// Something to take hold of. It is made of ivory, not of glass: whatever is under it, it looks the same.
+    static func knob(_ width: Float, _ height: Float) -> Style {
+        Style.size(width, height).radius(height / 2).fill(.white, Color(0xE9EAEE)).shadow(Shadow(Color(0, 0, 0, 0.32), blur: 3, y: 1)).moves(.snappy)
+    }
+}
+
+extension Float {
+    /// The radius of corners that follow those around them: the outer one less the distance between both.
+    public static let concentric: Float = -1
+}
+
+/// The colours of an interface. Those of texts and lines follow from the light and from the glass they are on.
 public struct Theme: Equatable, BitwiseCopyable, Sendable {
     /// Whether ink is light here.
     public internal(set) var isLight: Bool
-    public var accent = Color(0x2F6FED), danger = Color(0xD1343A)
-    init(isLight: Bool, accent: Color, danger: Color) { self.isLight = isLight; self.accent = accent; self.danger = danger }
+    /// Whether the person wants to see more clearly where things end.
+    public internal(set) var isStrong = false
+    /// The colour of what is most important, of what can't be taken back, and of what everything lies on.
+    public internal(set) var accent = Color(0x2F6FED), danger = Color(0xD1343A), canvas = Color(0xF2F2F3)
+    init(isLight: Bool) { self.isLight = isLight }
 
     public var text: Color { isLight ? Color(0xF7F8FA) : Color(0x12141A) }
     /// As faint as it may be to be read everywhere.
-    public var secondary: Color { text.opacity(isLight ? 0.84 : 0.76) }
-    public var separator: Color { text.opacity(0.14) }
+    public var secondary: Color { isStrong ? text : text.opacity(isLight ? 0.84 : 0.76) }
+    public var separator: Color { text.opacity(isStrong ? 0.5 : 0.14) }
     /// What lies under the pointer, and what is pressed.
     public var hover: Color { text.opacity(0.08) }
     public var press: Color { text.opacity(0.16) }

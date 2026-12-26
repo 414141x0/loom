@@ -27,9 +27,11 @@ extension UI {
         work = Work()
         let old = display.view
         display.view = Viewport(width: width, height: height, scale: scale, time: time)
+        if !tree.leaving.isEmpty { sweep() }
+        if isWaiting { attend() }
         if scale != old.scale { tree.repaintAll() }
         if width != old.width || height != old.height {
-            // The sky is as large as the window.
+            // The canvas is as large as the window.
             tree.needsPaint = true
             let cell = currentNarrow
             if cell.value != (width < 560) { edit { $0[cell] = width < 560 } }
@@ -51,16 +53,20 @@ extension UI {
 
     /// Whether there is something to do for `update`.
     public var needsUpdate: Bool {
-        flow.hasWaiting || tree.needsPaint || tree.needsSpaces || !tree.repaints.isEmpty || display.isMoving || display.glazier.isStale
+        flow.hasWaiting || tree.needsPaint || tree.needsSpaces || !tree.repaints.isEmpty || display.glazier.isStale || needsTicks
             || tree.boxes.needsLayout(tree.root, width: width, height: height)
     }
+    /// Whether something happens by itself for which an update is needed with every frame: rows have to be made for a list that glides,
+    /// or something ends. Everything else that moves needs nobody but the renderer.
+    public var needsTicks: Bool { !tree.leaving.isEmpty || isWaiting || display.isGliding }
 
     // MARK: - Layout
 
     private mutating func arrange() {
         if tree.boxes.needsLayout(tree.root, width: width, height: height) { arrange(tree.root, width: width, height: height) }
-        for o in tree.overlays where tree.boxes.needsLayout(o, width: tree.boxes[o].size.x, height: tree.boxes[o].size.y) {
-            arrange(o, width: nil, height: nil)
+        for o in tree.overlays where !tree.nodes[o].flags.contains(.isLeaving) {
+            let isVeil = tree.nodes[o].flags.contains(.isVeil), size = isVeil ? SIMD2(width, height) : tree.boxes[o].size
+            if tree.boxes.needsLayout(o, width: size.x, height: size.y) { arrange(o, width: isVeil ? width : nil, height: isVeil ? height : nil) }
         }
     }
     /// - Parameter width: The width it has, or `nil` for as wide as it would like to be, as long as it fits into the window.
@@ -106,12 +112,25 @@ extension UI {
 
     /// Puts what is over everything next to what it belongs to, on the side where there is room.
     private mutating func placeOverlays() {
-        for o in tree.overlays {
-            let anchor = tree.frame(of: tree.boxes[o].parent), size = tree.boxes[o].size, isMirrored = tree.boxes[o].isMirrored
-            var x = isMirrored ? anchor.x + anchor.width - size.x : anchor.x, y = anchor.y + anchor.height + 4
-            if y + size.y > height - 8, anchor.y - size.y - 4 >= 8 { y = anchor.y - size.y - 4 }
-            if tree.nodes[o].flags.contains(.isCentered) { x = (width - size.x) / 2; y = (height - size.y) * 0.4 }
-            let place = SIMD2(max(min(x, width - 8 - size.x), 8), max(min(y, height - 8 - size.y), 8))
+        for o in tree.overlays where !tree.nodes[o].flags.contains(.isLeaving) {
+            let around = tree.anchors[o].flatMap { tree.isAlive($0) ? $0.index : nil } ?? tree.boxes[o].parent, flags = tree.nodes[o].flags
+            let anchor = tree.frame(of: around), size = tree.boxes[o].size, isMirrored = tree.boxes[o].isMirrored
+            var x = isMirrored ? anchor.x + anchor.width - size.x : anchor.x, y = anchor.y + anchor.height + 4, edge: Float = 8
+            if flags.contains(.isGhost) { x = anchor.x + (anchor.width - size.x) / 2; y += 2 }
+            if flags.contains(.isBeside) {
+                let after = anchor.x + anchor.width - 2, before = anchor.x - size.x + 2, isAfter = isMirrored ? before < 8 : after + size.x <= width - 8
+                x = isAfter ? after : before; y = anchor.y - 6
+            } else if y + size.y > height - 8, anchor.y - size.y - 4 >= 8 { y = anchor.y - size.y - 4 }
+            if flags.contains(.isCentered) { x = (width - size.x) / 2; y = (height - size.y) * 0.4 }
+            if flags.contains(.isBelow) { x = (width - size.x) / 2; y = height - size.y; edge = 0 }
+            if flags.contains(.isAtSide) { x = isMirrored ? 0 : width - size.x; y = (height - size.y) / 2; edge = 0 }
+            if flags.contains(.isVeil) { x = 0; y = 0; edge = 0 }
+            let place = SIMD2(max(min(x, width - edge - size.x), edge), max(min(y, height - edge - size.y), edge))
+            if flags.isDisjoint(with: [.isCentered, .isBelow, .isAtSide, .isVeil]), size.x > 0, size.y > 0 {
+                // It grows out of the middle of what was pressed.
+                let middle = SIMD2(anchor.x + anchor.width / 2, anchor.y + anchor.height / 2), p = pointwiseMin(pointwiseMax((middle - place) / size, .zero), SIMD2(1, 1))
+                if tree.spaces[o]?.place.pivot != p { tree.animate(o) { $0.pivot = p } }
+            }
             if tree.boxes[o].origin != place { tree.boxes.setOrigin(o, place); tree.needsPaint = true; tree.needsSpaces = true }
         }
     }

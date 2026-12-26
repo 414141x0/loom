@@ -38,12 +38,12 @@ public struct Outline: Sendable {
         places = [Int32](repeating: -1, count: tree.nodes.count)
         elements.reserveCapacity(capacity)
         add(tree.root, parent: -1, depth: 0, at: .zero, tree)
-        for n in tree.overlays { add(n, parent: 0, depth: 1, at: .zero, tree) }
+        for n in tree.overlays where !tree.nodes[n].flags.contains(.isLeaving) { add(n, parent: 0, depth: 1, at: .zero, tree) }
         elements[0].end = elements.count
     }
 
     private mutating func add(_ n: Int32, parent: Int, depth: Int, at: SIMD2<Double>, _ tree: borrowing Tree) {
-        let corner = at + SIMD2<Double>(tree.boxes[n].origin), role = tree.nodes[n].role, own = elements.count
+        let corner = at + SIMD2<Double>(tree.boxes[n].origin + tree.offset(of: n)), role = tree.nodes[n].role, own = elements.count
         if role != .none {
             places[Int(n)] = Int32(truncatingIfNeeded: own)
             let size = tree.boxes[n].size, isNamed = !tree.nodes[n].label.isEmpty || role == .row || role == .window
@@ -60,7 +60,7 @@ public struct Outline: Sendable {
         let inside = corner - tree.scroll(of: n)
         var c = tree.boxes[n].first
         while c >= 0 {
-            if !tree.nodes[c].flags.contains(.isOverlay), !tree.isAside(c) {
+            if tree.nodes[c].flags.isDisjoint(with: [.isOverlay, .isLeaving]), !tree.isAside(c) {
                 add(c, parent: role == .none ? parent : own, depth: role == .none ? depth : depth &+ 1, at: inside, tree)
             }
             c = tree.boxes[c].next

@@ -44,7 +44,7 @@ struct Atlas: ~Copyable {
         return isPartial
     }
 
-    mutating func symbol(_ s: Symbol, _ color: Color, in frame: Rect2D) -> Sprite? { glyphs.sprite(s, in: frame, color: color.components) }
+    mutating func picture(_ s: Picture, _ color: Color, in frame: Rect2D) -> Sprite? { glyphs.sprite(s, in: frame, color: color.components) }
 
     /// A photo at least as large as wanted, unless it isn't that large itself. The GPU does the rest.
     mutating func photo(_ photo: Photo, for wanted: SIMD2<Float>) -> ImageAtlas.Place? {
@@ -101,9 +101,14 @@ extension DisplayList {
         guard size.x > 0, size.y > 0 else { return }
         let from = SIMD2<Float>(p), box = SIMD2<Float>(size)
         switch a.kind {
-        case .symbol(let s, let color):
+        case .symbol(let m):
+            let ink = m.ink ?? tree.theme(at: n).text, isNew = tree.nodes[n].flags.contains(.isNew) && !tree.isQuiet
+            let i = sign(m, for: n, mirrored: tree.boxes[n].isMirrored, isNew: isNew)
+            add(Instance(.symbol, quarters(p, p &+ size), ink, space: space, other: UInt32(i)))
+        case .mesh(let m): add(Instance(.mesh, quarters(p, p &+ size), .white, space: space, other: UInt32(glazier.mesh(m)), radius: view.quarters(tree.nodes[n].look.radius)))
+        case .picture(let s, let color):
             let ink = color ?? tree.theme(at: n).text, frame = Rect2D(minX: from.x, minY: from.y, maxX: from.x + box.x, maxY: from.y + box.y)
-            if let v = atlas.symbol(s, ink, in: frame) { add(Instance(v, ink, space: space)) }
+            if let v = atlas.picture(s, ink, in: frame) { add(Instance(v, ink, space: space)) }
         case .photo(let photo):
             let whole = SIMD2(Float(photo.width), Float(photo.height)), k = box / whole
             guard all(whole .> 0) else { return }
@@ -135,27 +140,28 @@ extension DisplayList {
 
     // MARK: - For renderers
 
-    /// Something new on a page of the atlas.
-    public struct AtlasChange: Equatable, Sendable {
-        /// Pages with colours have four bytes a pixel. The others have one, which says how much of the pixel is covered.
-        public var isColor: Bool, page: Int
-        public var x: Int, y: Int, width: Int, height: Int
-    }
-    /// How wide and high pages are.
-    public var atlasSize: Int { atlas.glyphs.options.pageSize }
-    /// What is new on the pages since this was called last.
-    public mutating func takeAtlasChanges() -> [AtlasChange] {
-        var all: [AtlasChange] = []
-        atlas.glyphs.takeChanges { all.append(AtlasChange(isColor: $0, page: $1, x: $2.x, y: $2.y, width: $2.width, height: $2.height)) }
+    /// Copies what is new in the pictures since the last time.
+    mutating func takePatches(into all: inout [Delivery.Patch]) {
+        var new: [(isColor: Bool, page: Int, area: PixelRect)] = []
+        atlas.glyphs.takeChanges { new.append(($0, $1, $2)) }
         for i in 0..<atlas.pictures.pageCount {
-            guard let r = atlas.pictures.takeChanges(ofPage: i) else { continue }
-            all.append(AtlasChange(isColor: true, page: Atlas.glyphPages &+ i, x: r.x, y: r.y, width: r.width, height: r.height))
+            if let r = atlas.pictures.takeChanges(ofPage: i) { new.append((true, Atlas.glyphPages &+ i, r)) }
         }
-        return all
-    }
-    public func withAtlasPage(_ page: Int, isColor: Bool, _ body: (Span<UInt8>) -> Void) {
-        if !isColor { atlas.glyphs.masks.withPage(page, body) }
-        else if page < Atlas.glyphPages { atlas.glyphs.colors.withPage(page, body) }
-        else { atlas.pictures.withPage(page &- Atlas.glyphPages, body) }
+        let size = atlas.glyphs.options.pageSize
+        for (isColor, page, r) in new {
+            let bytes = isColor ? 4 : 1
+            func cut(_ from: Span<UInt8>) {
+                let pixels = [UInt8](capacity: r.width &* r.height &* bytes) { to in
+                    for y in r.y..<r.y &+ r.height {
+                        let start = (y &* size &+ r.x) &* bytes
+                        for i in start..<start &+ r.width &* bytes { to.append(from[i]) }
+                    }
+                }
+                all.append(Delivery.Patch(page: page, isColor: isColor, x: r.x, y: r.y, width: r.width, height: r.height, pixels: pixels))
+            }
+            if !isColor { atlas.glyphs.masks.withPage(page, cut) }
+            else if page < Atlas.glyphPages { atlas.glyphs.colors.withPage(page, cut) }
+            else { atlas.pictures.withPage(page &- Atlas.glyphPages, cut) }
+        }
     }
 }

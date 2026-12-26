@@ -11,8 +11,8 @@ final class Gallery {
     let page = Cell(Page.tasks)
     let tasks = Cell((1...6).map { Task(id: $0, title: ["Read the papers", "Draw a box", "Shape a text", "Move a card", "Ask an agent", "Go outside"][$0 - 1], isDone: $0 < 3) }, undoable: true)
     let title = Cell(""), notes = Cell("Several lines\nof text."), sound = Cell(true), size = Cell<Float>(0.4), more = Cell(false)
-    /// How many hours later than now the sky is, how far drops are apart, and where the lens is.
-    let shift = Cell<Float>(0), apart = Cell<Float>(4), lens = Cell(SIMD2<Float>(150, 40))
+    /// How far drops are apart, and where the lens is.
+    let apart = Cell<Float>(4), lens = Cell(SIMD2<Float>(150, 40))
     var next = 7
     let open: Rule<Int>
 
@@ -97,8 +97,6 @@ final class Gallery {
         ui.scroll("Glass", .padding(24).gap(16)) { ui in
             ui.text("Glass", .title)
             ui.group("Settings", Style.padding(16).gap(10).glass().radius(20).width(.fill).maximum(width: 460).align(.stretch)) { ui in
-                ui.text("Hours from now", TextLook.caption.secondary)
-                ui.slider("Hours from now", shift, in: -12...12)
                 ui.text("How far apart", TextLook.caption.secondary)
                 ui.slider("How far apart", apart, in: -30...40)
             }

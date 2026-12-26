@@ -11,6 +11,7 @@ let safe: [SwiftSetting] = [
 let main = safe + [.defaultIsolation(MainActor.self)]
 
 func font(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-font") } }
+let symbols: [Target.Dependency] = [.product(name: "VectorSymbols", package: "swift-symbols")]
 func gpu(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-gpu") } }
 
 let core: [Target.Dependency] = ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "Loom"]
@@ -24,7 +25,8 @@ let package = Package(
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
         .package(url: "https://github.com/414141x0/swift-font.git", from: "0.1.0"),
-        .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.2.0"),
+        .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.2.1"),
+        .package(url: "https://github.com/414141x0/swift-symbols.git", from: "0.2.0"),
     ],
     targets: [
         // Embedded Swift, which knows no platform. Each stands on those before it.
@@ -35,11 +37,12 @@ let package = Package(
         .target(
             name: "Loom",
             dependencies: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight"]
-                + font("FontCore", "FontShaper", "FontLayout", "FontGraphics", "FontDrawing"),
+                + font("FontCore", "FontShaper", "FontLayout", "FontGraphics", "FontDrawing")
+                + symbols,
             swiftSettings: safe),
         .target(name: "LoomGPU", dependencies: ["Loom"] + gpu("GPU"), swiftSettings: safe),
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),
-        .target(name: "LoomViews", dependencies: core, swiftSettings: main),
+        .target(name: "LoomViews", dependencies: core + symbols, swiftSettings: main),
 
         // The system, without Foundation. The header says how large everything is, so that Swift needs no pointers.
         .systemLibrary(name: "CLoomSystem"),
@@ -54,6 +57,6 @@ let package = Package(
         .executableTarget(name: "Gallery", dependencies: ["LoomApple", "Loom", "LoomFlow"], swiftSettings: main),
         .executableTarget(name: "Notes", dependencies: ["LoomApple", "Loom", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "LoomBench", dependencies: all, swiftSettings: safe),
-        .testTarget(name: "LoomTests", dependencies: all, swiftSettings: safe),
+        .testTarget(name: "LoomTests", dependencies: all + ["LoomApple"], swiftSettings: safe),
     ]
 )

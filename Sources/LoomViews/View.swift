@@ -78,11 +78,12 @@ extension Never: Primitive {
 public struct Box {
     /// What an element has at most one of.
     struct Layers: OptionSet {
-        let rawValue: UInt8
+        let rawValue: UInt16
         static let padding = Layers(rawValue: 1)
         /// Glass, a colour or a border.
         static let surface = Layers(rawValue: 2)
         static let opacity = Layers(rawValue: 4), motion = Layers(rawValue: 8), shift = Layers(rawValue: 16)
+        static let scale = Layers(rawValue: 32), turn = Layers(rawValue: 64), transition = Layers(rawValue: 128), match = Layers(rawValue: 256), reaction = Layers(rawValue: 512)
     }
     var style = Style.plain
     var layers: Layers = []

@@ -5,29 +5,26 @@ import LoomFoundation
 import LoomLayout
 import LoomLight
 
-/// Keeps the tables for glass: the light of the hour, the kinds of glass there are, and the pieces that run together.
+/// Keeps the tables for glass: the light, the kinds of glass there are, and the pieces that run together.
 struct Glazier: ~Copyable {
     /// The light everything is seen in.
-    var daylight = Daylight(sun: Sun(altitude: 38, azimuth: 150)) { didSet { if daylight != oldValue { isStale = true } } }
-    /// Whether the light is another one than in the table.
-    private(set) var isStale = true
+    var lighting = Lighting.light { didSet { if lighting != oldValue { isStale = true } } }
     /// Glass that may run together with other glass. The shader knows each piece by its slot.
     var panes = Attached<Void>()
-    /// For each picture of what is behind floating glass, how many instances are in it.
-    fileprivate(set) var frosts: [Int] = []
+    /// Whether something in the tables is other than when this was cleared.
+    var isStale = true
 
     private struct Kind: Hashable { var glass: Glass, isLight: Bool }
     private var numbers: [Kind: UInt16] = [:]
-    private var light: [SIMD4<Float>] = [], materials: [SIMD4<Float>] = [], paneWords: [SIMD4<Float>] = []
-    private var isNew = true
-    /// Which ink kinds of glass have by day, and the kind that was asked for last. Every button asks, and finding it out takes a microsecond.
+    private(set) var materials: [SIMD4<Float>] = []
+    /// Which ink kinds of glass have in daylight, and the kind that was asked for last. Every button asks, and finding it out takes a microsecond.
     private var inks: [Glass: Bool] = [:], last: (glass: Glass, isLight: Bool)?
 
     init() {}
 
-    /// Whether what is written on a kind of glass is written in light ink. By night, everything is.
+    /// Whether what is written on a kind of glass is written in light ink. In the dark, everything is.
     mutating func hasLightInk(_ g: Glass) -> Bool {
-        if !daylight.isDay { return true }
+        if lighting.isDark { return true }
         if let last, last.glass == g { return last.isLight }
         let v = inks[g] ?? g.hasLightInkByDay
         inks[g] = v; last = (g, v)
@@ -40,127 +37,60 @@ struct Glazier: ~Copyable {
         if let n = numbers[k] { return n }
         let n = UInt16(truncatingIfNeeded: numbers.count), p = g.pigment
         numbers[k] = n
-        materials += [p.absorption.bands.lowHalf, p.absorption.bands.highHalf, SIMD4(p.scattering, isLight ? 1 : 0, 0, 0)]
-        isNew = true
+        // By day, frost is what light falls on. In the dark, a white sheet would be the brightest thing there is.
+        let scattering = isLight && g.color == .white ? p.scattering * 0.2 : p.scattering
+        materials += [p.absorption.bands.lowHalf, p.absorption.bands.highHalf, SIMD4(scattering, isLight ? 1 : 0, 0, 0)]
+        isStale = true
         return n
     }
     /// Colours that change all the time would fill the table. Those that are still used come back.
-    var isFull: Bool { numbers.count > 20_000 }
-    mutating func forgetKinds() { numbers = [:]; materials = []; inks = [:] }
+    var isFull: Bool { numbers.count > 20_000 || meshes.count > 8_000 }
+    mutating func forgetKinds() { numbers = [:]; materials = []; inks = [:]; starts = [:]; meshes = [] }
 
-    fileprivate mutating func layLight() {
-        guard isStale else { return }
-        isStale = false; isNew = true
-        let d = daylight
-        light = [
-            SIMD4(d.direction.x, d.direction.y, d.isDay ? 1 : 0, 0), SIMD4(d.glow, 0),
-            SIMD4(d.spot.x, d.spot.y, Daylight.leastByDay, Daylight.mostByNight), d.ambient.bands.lowHalf, d.ambient.bands.highHalf,
-        ] + d.sky.map { SIMD4($0, 0) }
+    /// Gradients of many colours, one after the other, and where each begins.
+    private(set) var meshes: [SIMD4<Float>] = []
+    private var starts: [ColorMesh: Int] = [:]
+    mutating func mesh(_ m: ColorMesh) -> Int {
+        if let i = starts[m] { return i }
+        let i = meshes.count
+        starts[m] = i; isStale = true
+        meshes.append(SIMD4(Float(m.columns), Float(m.rows), m.lamp.x, m.lamp.y)); meshes.append(SIMD4(m.lampColor, 0))
+        meshes += m.colors.map { SIMD4($0, 0) }
+        return i
     }
-    fileprivate mutating func setPanes(_ w: [SIMD4<Float>]) { if w != paneWords { paneWords = w; isNew = true } }
 
-    var words: (all: [SIMD4<Float>], materials: Int, panes: Int) {
-        (light + materials + paneWords, light.count, light.count + materials.count)
+    /// The light as the shader reads it.
+    var words: [SIMD4<Float>] {
+        let l = lighting
+        return [
+            SIMD4(l.direction.x, l.direction.y, l.isDark ? 0 : 1, 0), SIMD4(l.glow, 0),
+            SIMD4(Lighting.leastInLight, Lighting.mostInDark, 0, 0), l.ambient.bands.lowHalf, l.ambient.bands.highHalf, SIMD4(l.canvas, 0),
+        ]
     }
-    /// Whether something in the tables is new since this was asked.
-    mutating func takeIsNew() -> Bool { defer { isNew = false }; return isNew }
 }
 
 extension DisplayList {
-    /// Brings the tables up to date, after everything has its place.
-    mutating func layGlass(_ tree: inout Tree, isOther: Bool) {
-        glazier.layLight()
-        if !glazier.panes.isEmpty { placePanes(tree) }
-        if isOther || !tree.floats.isEmpty { placeFrosts(tree) }
+    /// Tells the composition which glass there is, after everything has its place.
+    mutating func layGlass(_ tree: inout Tree) {
         if glazier.isFull { glazier.forgetKinds(); tree.repaintAll() }
-    }
-
-    // MARK: - Glass that runs together
-
-    private struct Pane { var frame: SIMD4<Float>, radius: Float, material: Float, reach: Float, cluster: Int32, near: [Int] = [] }
-
-    /// Works out where glass is that may run together, and what is near it.
-    private mutating func placePanes(_ tree: borrowing Tree) {
-        var all = [Pane?](repeating: nil, count: glazier.panes.allSlots.count)
-        var clusters: [Int32: (members: [Int], hull: SIMD4<Float>)] = [:]
-        for slot in glazier.panes.allSlots {
-            let n = glazier.panes.element(at: slot)
-            guard n >= 0, tree.isShown(n), let g = tree.nodes[n].look.glass else { continue }
-            let p = tree.cluster(of: n), (a, scale) = corner(of: n, tree), size = SIMD2<Float>(traces[n].size) * scale, b = a + size
-            let pane = Pane(
-                frame: SIMD4(a.x, a.y, b.x, b.y), radius: min(tree.nodes[n].look.radius * view.scale * scale, size.min() / 2),
-                material: Float(glazier.material(g)), reach: tree.nodes[p].look.reach * view.scale * scale, cluster: p)
-            all[Int(slot)] = pane
-            let hull = clusters[p]?.hull ?? pane.frame
-            clusters[p, default: ([], hull)].members.append(Int(slot))
-            clusters[p]?.hull = SIMD4(lowHalf: pointwiseMin(hull.lowHalf, a), highHalf: pointwiseMax(hull.highHalf, b))
-        }
-        for c in clusters.values {
-            for a in c.members {
-                guard let p = all[a] else { continue }
-                var near: [(gap: Float, slot: Int)] = []
-                for b in c.members where b != a {
-                    guard let q = all[b] else { continue }
-                    let gap = max((p.frame.lowHalf - q.frame.highHalf).max(), (q.frame.lowHalf - p.frame.highHalf).max())
-                    if gap < p.reach * 2.5 { near.append((gap, b)) }
-                }
-                if near.count > 8 { near.sort { $0.gap < $1.gap } }
-                all[a]?.near = near.prefix(8).map { $0.slot }
+        if !glazier.panes.isEmpty || !composition.panes.isEmpty {
+            composition.panes = glazier.panes.allSlots.map { slot in
+                let n = glazier.panes.element(at: slot)
+                guard n >= 0, tree.isShown(n), let g = tree.nodes[n].look.glass else { return Composition.Pane() }
+                let p = position(of: n, tree), around = tree.cluster(of: n)
+                return Composition.Pane(
+                    space: Int32(p.space), at: SIMD2<Float>(p.at), size: SIMD2<Float>(traces[n].size), radius: radius(of: n, tree) * view.scale,
+                    material: Float(glazier.material(g)), reach: tree.nodes[around].look.reach * view.scale, cluster: around)
             }
         }
-        var words: [SIMD4<Float>] = []
-        words.reserveCapacity(all.count * 5)
-        for p in all {
-            guard let p else { words += repeatElement(.zero, count: 5); continue }
-            var near = SIMD8<Float>(repeating: -1)
-            for (i, b) in p.near.enumerated() { near[i] = Float(b) }
-            let hull = clusters[p.cluster]?.hull ?? p.frame
-            words += [p.frame, SIMD4(p.radius, p.reach, p.material, Float(p.near.count)), hull, near.lowHalf, near.highHalf]
+        composition.floats = []
+        for n in tree.floats where tree.isShown(n) && traces[n].total > 0 {
+            let slot = Int(tree.spaces.slot(of: n)), p = position(of: n, tree)
+            guard slot >= 0 else { continue }
+            composition.floats.append(Composition.Floating(
+                start: firstInstance(of: n, tree), space: p.space, at: SIMD2<Float>(p.at), size: SIMD2<Float>(traces[n].size)))
         }
-        glazier.setPanes(words)
-    }
-
-    // MARK: - Glass that floats
-
-    /// Decides which floating glass needs a picture of what is behind it, and what is in these pictures.
-    ///
-    /// Only where something ends behind it, be it a letter or another glass, is there something to frost. Glass shares a picture with the
-    /// one before if nothing behind it has come since.
-    private mutating func placeFrosts(_ tree: borrowing Tree) {
-        glazier.frosts.removeAll(keepingCapacity: true)
-        for k in records.indices { records[k].frost = 0 }
-        var all: [(start: Int, node: Int32)] = []
-        for n in tree.floats where tree.isShown(n) && traces[n].total > 0 { all.append((firstInstance(of: n, tree), n)) }
-        all.sort { $0.start < $1.start }
-        for (start, n) in all {
-            let slot = Int(tree.spaces.slot(of: n))
-            guard slot >= 0, start <= instances.count else { continue }
-            // What is close by shows in it too, so that nothing jumps when it comes nearer.
-            let p = corner(of: n, tree), margin = 24 * view.scale, a = p.at - margin, b = p.at + SIMD2<Float>(traces[n].size) * p.scale + margin
-            let area = SIMD4(a.x, a.y, b.x, b.y), behind = whatEnds(in: area, 1..<start)
-            if behind == .nothing { continue }
-            let isMore = whatEnds(in: area, (glazier.frosts.last ?? start)..<start) != .nothing
-            if glazier.frosts.isEmpty || (isMore && glazier.frosts.count < 3) { glazier.frosts.append(start) }
-            // More than three don't happen by design. Then texts vanish behind it, and everything else is seen as it is.
-            else if isMore, behind != .writing { continue }
-            records[SpaceRecord.number(ofSlot: slot)].frost = Float(glazier.frosts.count)
-        }
-    }
-
-    private enum Ending { case nothing, edge, writing }
-    /// Whether an instance ends in an area of the screen, and whether that is a text or a picture.
-    private func whatEnds(in area: SIMD4<Float>, _ range: Range<Int>) -> Ending {
-        var found = Ending.nothing
-        for r in instances[range] {
-            let i = Instance(record: r), s = records[i.space], offset = SIMD4(s.offset.x, s.offset.y, s.offset.x, s.offset.y)
-            let q = SIMD4<Float>(i.frame) * s.scale / 4 + offset
-            if any(q.lowHalf .>= area.highHalf) || any(q.highHalf .<= area.lowHalf) { continue }
-            switch i.kind {
-            case .mask, .distance, .picture: return .writing
-            // What is behind all of it is no more busy than the sky.
-            default: if any(q.lowHalf .> area.lowHalf) || any(q.highHalf .< area.highHalf) { found = .edge }
-            }
-        }
-        return found
+        composition.floats.sort { $0.start < $1.start }
+        if glazier.isStale { composition.light = glazier.words; composition.materials = glazier.materials; composition.meshes = glazier.meshes }
     }
 }

@@ -19,7 +19,7 @@ extension Boxes {
             if axis == 1, s.arrangement == .flow || s.arrangement == .grid {
                 natural = lines(i, places: false); least = natural; baseline = firstLine(b)
             } else {
-                var n: Float = 0, c = b.first
+                var n: Float = 0, c = b.first, widest = SIMD2<Float>(0, 0)
                 while c >= 0 {
                     let child = boxes[c]
                     if !child.style.isDetached, s.arrangement == .first {
@@ -29,7 +29,10 @@ extension Boxes {
                         n += 1
                     } else if !child.style.isDetached, !(child.style.isExtra && s.arrangement == .stack) {
                         // Parts of what isn't known yet count as what the child would like.
-                        if along { least += child.least[axis]; natural += child.natural[axis] }
+                        if along {
+                            least += child.least[axis]; natural += child.natural[axis]
+                            widest = SIMD2(max(widest.x, child.least[axis]), max(widest.y, child.natural[axis]))
+                        }
                         else if axis == 0, s.arrangement == .flow { least = max(least, child.least.x); natural += child.natural.x }
                         else { least = max(least, child.least[axis]); natural = max(natural, child.natural[axis]) }
                         if baseline < 0 { baseline = child.baseline }
@@ -37,6 +40,7 @@ extension Boxes {
                     }
                     c = child.next
                 }
+                if along, s.isEven { least = widest.x * n; natural = widest.y * n }
                 if n > 1, along || (axis == 0 && s.arrangement == .flow) {
                     natural += (n - 1) * s.gap
                     if along { least += (n - 1) * s.gap }

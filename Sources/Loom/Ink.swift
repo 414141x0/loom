@@ -26,12 +26,32 @@ extension DisplayList {
         return false
     }
 
+    /// What everything lies on. It has no holes, so that the picture before it doesn't have to be cleared.
+    mutating func paintCanvas(_ tree: borrowing Tree) { add(Instance(.box, quarters(.zero, view.pixels(SIMD2(view.width, view.height))), tree.theme.canvas, space: 0)) }
+
+    /// How round an element's corners are, in points. They are never rounder than a circle.
+    func radius(of n: Int32, _ tree: borrowing Tree) -> Float {
+        let size = tree.boxes[n].size, most = max(size.min() / 2, 0), own = tree.nodes[n].look.radius
+        if own >= 0 { return min(own, most) }
+        // Corners around the same point: the outer radius less the way between both.
+        var at = tree.boxes[n].origin, p = tree.boxes[n].parent
+        while p >= 0 {
+            let outer = tree.nodes[p].look.radius
+            if outer != 0 {
+                let far = tree.boxes[p].size - at - size, gap = max(min(at.min(), far.min()), 0)
+                return min(max(radius(of: p, tree) - gap, 2), most)
+            }
+            at += tree.boxes[p].origin; p = tree.boxes[p].parent
+        }
+        return min(8, most)
+    }
+
     /// Adds the shadow, the glass and the colours that are behind the content.
     private mutating func paintBox(_ n: Int32, at p: SIMD2<Int32>, _ size: SIMD2<Int32>, space: Int, _ tree: borrowing Tree) {
         let look = tree.nodes[n].look, state = tree.nodes[n].state
         var p = p, size = size
         if look.isCircle { let d = min(size.x, size.y); p = p &+ (size &- SIMD2(d, d)) / 2; size = SIMD2(d, d) }
-        let frame = quarters(p, p &+ size), radius = min(view.quarters(look.radius), UInt16(min(Int(min(size.x, size.y)) &* 2, 60_000)))
+        let frame = quarters(p, p &+ size), radius = look.isCircle ? UInt16(min(Int(min(size.x, size.y)) &* 2, 60_000)) : view.quarters(self.radius(of: n, tree))
 
         if let s = look.shadow {
             let down = SIMD2(0, Int32((s.y * view.scale).rounded()))

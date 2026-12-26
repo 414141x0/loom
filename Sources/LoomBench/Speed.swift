@@ -87,18 +87,16 @@ extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String
         }
     }
     report("first frame", [milliseconds { list.update(width: 1000, height: 900, scale: 2, time: 0) }], "\(list.display.instances.count) instances")
-    var gpu = try MetalDevice(), renderer = try Renderer(&gpu, target: .bgra8), sent = 0, encode: [Double] = [], onGPU: [Double] = []
-    let target = try gpu.makeTexture(width: 2000, height: 1800, format: .bgra8)
+    var easel = try Easel(2000, 1800), sent = 0, encode: [Double] = [], onGPU: [Double] = []
     func scroll(_ name: String, _ dy: Float) throws {
         var t: [Double] = []
         sent = 0; encode = []; onGPU = []
         for _ in 0..<200 {
             time += 1.0 / 120
             t.append(milliseconds { list.scroll(x: 500, y: 400, dx: 0, dy: -dy); list.update(width: 1000, height: 900, scale: 2, time: time) })
-            var frame = Renderer<MetalDevice>.Frame()
-            try encode.append(milliseconds { frame = try renderer.draw(&list.display, width: 2000, height: 1800, with: &gpu) })
-            try gpu.wait(for: gpu.submit(frame.before + [GPUPass(target: target, clearColor: .zero, draws: frame.draws)]))
-            sent += renderer.sent; onGPU.append(gpu.lastDuration * 1000)
+            var passes: [GPUPass] = []
+            try encode.append(milliseconds { passes = try easel.prepare(&list, at: time) })
+            onGPU.append(try easel.finish(passes)); sent += easel.renderer.sent
         }
         report(name, t, "\(list.work.made) made, \(sent / 200 / 1024) KB to the GPU a frame")
         report("    for the GPU", encode); report("    on the GPU", onGPU)
@@ -127,16 +125,14 @@ extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String
         var page = UI(fonts: systemFonts, everything(s))
         page.edit { $0[s.open] = isOpen }
         page.update(width: 1000, height: 900, scale: 2, time: 0); page.update(width: 1000, height: 900, scale: 2, time: 9)
-        var other = try Renderer(&gpu, target: .bgra8), onGPU: [Double] = [], onCPU: [Double] = []
+        var other = try Easel(2000, 1800), onGPU: [Double] = [], onCPU: [Double] = []
         for i in 0..<200 {
-            onCPU.append(milliseconds { page.setDaylight(Daylight(sun: Sun(altitude: 30 + Double(i) / 100, azimuth: 120))) })
-            page.update(width: 1000, height: 900, scale: 2, time: 10 + Double(i) / 120)
-            let frame = try other.draw(&page.display, width: 2000, height: 1800, with: &gpu)
-            try gpu.wait(for: gpu.submit(frame.before + [GPUPass(target: target, clearColor: .zero, draws: frame.draws)]))
-            onGPU.append(gpu.lastDuration * 1000)
+            let d = Daylight(sun: Sun(altitude: 30 + Double(i) / 100, azimuth: 120)), now = 10 + Double(i) / 120
+            onCPU.append(milliseconds { page.setLighting(Lighting(d)); page.update(width: 1000, height: 900, scale: 2, time: now) })
+            onGPU.append(try other.finish(other.prepare(&page, at: now)))
         }
-        report(isOpen ? "on the GPU, with frosted glass over it" : "on the GPU", onGPU, "\(page.display.instances.count) instances, \(page.display.frosts.count) pictures of what is behind")
-        if !isOpen { report("another minute: sun, sky and light", onCPU) }
+        report(isOpen ? "on the GPU, with frosted glass over it" : "on the GPU", onGPU, "\(page.display.instances.count) instances, \(page.display.moment.frosts.count) pictures of what is behind")
+        if !isOpen { report("another light", onCPU) }
     }
 
     print("\nAgents")
@@ -205,22 +201,19 @@ struct CountRow: View, Hashable {
     case "list": UI(fonts: systemFonts) { ui in
         ui.list("Rows", count: 1_000_000, rowHeight: 26) { ui, i in ui.row(.padding(8, 4).gap(8)) { ui in ui.text("Row \(i)", .body, .width(.points(140))); ui.text("some text about number \(i * 7919 % 100_003)") } }
     }
-    case "sky": UI(fonts: systemFonts) { _ in }
+    case "sky": UI(fonts: systemFonts) { ui in ui.sky(ui.daylight, .fills()) }
     default: UI(fonts: systemFonts, everything(s))
     }
     ui.edit { $0[s.open] = what == "frost" }
-    var gpu = try MetalDevice(), renderer = try Renderer(&gpu, target: .bgra8), onCPU: [Double] = [], onGPU: [Double] = []
-    let target = try gpu.makeTexture(width: 2000, height: 1800, format: .bgra8), clock = ContinuousClock(), start = clock.now
+    var easel = try Easel(2000, 1800), onCPU: [Double] = [], onGPU: [Double] = []
+    let clock = ContinuousClock(), start = clock.now
     for i in 0..<Int(rate * 5) {
         try? clock.sleepUntil(start + .seconds(Double(i) / rate))
         onCPU.append(try milliseconds {
             if what == "list" { ui.scroll(x: 500, y: 400, dx: 0, dy: -20) }
             ui.update(width: 1000, height: 900, scale: 2, time: Double(i) / rate)
-            let frame = try renderer.draw(&ui.display, width: 2000, height: 1800, with: &gpu)
-            let done = try gpu.submit(frame.before + [GPUPass(target: target, clearColor: .zero, draws: frame.draws)])
-            try gpu.wait(for: done)
+            onGPU.append(try easel.finish(easel.prepare(&ui, at: Double(i) / rate)))
         })
-        onGPU.append(gpu.lastDuration * 1000)
     }
     report("\(what), the whole frame", onCPU); report("    of that on the GPU", onGPU)
 }

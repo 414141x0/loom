@@ -1,6 +1,6 @@
 // LoomBench: draws pages into files, and measures.
 //
-//   LoomBench picture <file.png> [height of the sun] [rtl] [open] [narrow] [basics]
+//   LoomBench picture <file.png> [page] [dark] [sun=<height>] [rtl] [narrow] [press=<label>]… [at=<seconds after that>]
 //   LoomBench speed
 //   LoomBench again <one|front|views|state|build|all>       one case, over and over, for a profiler
 //   LoomBench paced <list|sky|glass|frost> [frames a second]  as on a screen, for Tools/gpuwatch.c
@@ -20,30 +20,50 @@ import LoomViews
 
 let words = CommandLine.arguments
 
-func save(_ pixels: [UInt8], _ w: Int, _ h: Int, _ path: String) throws {
-    let png = PNG.encode(Bitmap(width: w, height: h, pixels: pixels))
-    try Data(png).write(to: URL(fileURLWithPath: path))
+/// Something to draw on.
+struct Easel: ~Copyable {
+    var gpu: MetalDevice, renderer: Renderer<MetalDevice>, delivery = Delivery()
+    let target: GPUTexture, width: Int, height: Int
+    init(_ width: Int, _ height: Int) throws {
+        var g = try MetalDevice()
+        let r = try Renderer(&g, target: .rgba8), t = try g.makeTexture(width: width, height: height, format: .rgba8)
+        gpu = g; renderer = r; target = t; self.width = width; self.height = height
+    }
+    /// What a painter does for a frame. Returns what is left for the GPU.
+    mutating func prepare(_ ui: inout UI, at time: Double) throws -> [GPUPass] {
+        ui.display.hand(over: &delivery)
+        try renderer.take(&delivery, with: &gpu)
+        let f = try renderer.draw(at: time, width: width, height: height, with: &gpu)
+        return f.before + [GPUPass(target: target, clearColor: .zero, draws: f.draws)]
+    }
+    /// Lets the GPU do it. Returns how long that took, in milliseconds.
+    mutating func finish(_ passes: [GPUPass]) throws -> Double { try gpu.wait(for: gpu.submit(passes)); return gpu.lastDuration * 1000 }
 }
 
 switch words.dropFirst().first {
 case "picture":
-    let s = Settings()
-    var ui = words.contains("basics") ? UI(fonts: systemFonts) { ui in ui.show { Basics() } } : UI(fonts: systemFonts, everything(s))
-    let sun = words.dropFirst(3).compactMap { Double($0) }
-    if let a = sun.first { ui.setDaylight(Daylight(sun: Sun(altitude: a, azimuth: sun.count > 1 ? sun[1] : a < 25 ? 250 : 170))) }
-    let wide = words.contains("narrow") ? 390 : 900
+    func option(_ name: String) -> [String] { words.filter { $0.hasPrefix(name + "=") }.map { String($0.dropFirst(name.count + 1)) } }
+    let page = words.dropFirst(3).first { gallery[$0] != nil } ?? "everything"
+    var ui = UI(fonts: systemFonts, gallery[page]!)
+    if words.contains("dark") { ui.setLighting(.dark) }
+    if let a = option("sun").compactMap({ Double($0) }).first {
+        let d = Daylight(sun: Sun(altitude: a, azimuth: a < 25 ? 250 : 170))
+        ui.setDaylight(d); ui.setLighting(Lighting(d))
+    }
     if words.contains("rtl") { ui.setLocale(Locale("ar")) }
-    if words.contains("open") { ui.edit { $0[s.open] = true } }
-    var gpu = try MetalDevice()
-    var renderer = try Renderer(&gpu, target: .rgba8)
-    ui.update(width: Float(wide), height: 700, scale: 2, time: 0)
-    for t in 1...3 { ui.update(width: Float(wide), height: 700, scale: 2, time: Double(t)) }
-    let target = try gpu.makeTexture(width: wide * 2, height: 1400, format: .rgba8)
-    let frame = try renderer.draw(&ui.display, width: wide * 2, height: 1400, with: &gpu)
-    try gpu.wait(for: gpu.submit(frame.before + [GPUPass(target: target, clearColor: .zero, draws: frame.draws)]))
-    let pixels = try gpu.pixels(of: target)
-    print(ui.work, "instances", ui.display.instances.count, "GPU ms", gpu.lastDuration * 1000)
-    try save(pixels, wide * 2, 1400, words[2])
+    let wide = words.contains("narrow") ? 390 : 900, high = words.contains("narrow") ? 844 : 700
+    var easel = try Easel(wide * 2, high * 2), time = 0.0
+    func frame(_ t: Double) { time = t; ui.update(width: Float(wide), height: Float(high), scale: 2, time: t) }
+    for t in 0...3 { frame(Double(t)) }
+    for label in option("press") {
+        guard let e = ui.outline().elements.first(where: { $0.label == label }) else { print("There is no \(label)"); continue }
+        _ = ui.apply(Command(e.id, .press, by: .person)); frame(time + 1.0 / 120); frame(time + 1)
+        if label == option("press").last, let after = option("at").compactMap({ Double($0) }).first { time += after - 1 }
+    }
+    if words.contains("outline") { for e in ui.outline().elements { print(String(repeating: "  ", count: Int(e.depth)), e.role, e.label, e.frame) } }
+    print(ui.work, "instances", ui.display.instances.count, "GPU ms", try easel.finish(easel.prepare(&ui, at: time)))
+    let png = PNG.encode(Bitmap(width: easel.width, height: easel.height, pixels: try easel.gpu.pixels(of: easel.target)))
+    try Data(png).write(to: URL(fileURLWithPath: words[2]))
 case "speed": try speed()
 case "again": again(words.dropFirst(2).first ?? "one")
 case "paced": try paced(words.dropFirst(2).first ?? "glass", Double(words.dropFirst(3).first ?? "") ?? 120)

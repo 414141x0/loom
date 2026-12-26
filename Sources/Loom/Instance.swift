@@ -3,7 +3,7 @@
 
 /// Something to be painted. 32 bytes, as the shader reads them.
 public struct Instance: Equatable, BitwiseCopyable, Sendable {
-    public enum Kind: UInt8, BitwiseCopyable, Sendable { case box = 0, gradient, shadow, mask, distance, picture, glass, sky }
+    public enum Kind: UInt8, BitwiseCopyable, Sendable { case box = 0, gradient, shadow, mask, distance, picture, glass, mesh, symbol }
 
     /// 0…3 the frame, 4…5 the colour, 6…7 the other colour, 8…11 the source, 12 the space, 13 kind and detail, 14 the radius, 15 the blur.
     ///
@@ -13,8 +13,8 @@ public struct Instance: Equatable, BitwiseCopyable, Sendable {
 
     /// - Parameters:
     ///   - frame: Left, top, right and bottom in quarters of a pixel, in its space.
-    ///   - other: The border of a box, the lower colour of a gradient, the kind of glass and its place among those that run together, or how
-    ///     many pixels the distances of a glyph go (the bits of a `Float`).
+    ///   - other: The border of a box, the lower colour of a gradient, the kind of glass and its place among those that run together, where
+    ///     a mesh begins in its table, the number of a symbol, or how many pixels the distances of a glyph go (the bits of a `Float`).
     ///   - source: Where in the atlas, and how large there.
     ///   - detail: The width of a border in quarters of a pixel, the page of the atlas, or the `GlassFlags`.
     ///   - radius: Of the corners, in quarters of a pixel.
@@ -46,23 +46,4 @@ public struct Instance: Equatable, BitwiseCopyable, Sendable {
     public var color: Color { Color(bits: UInt32(record[4]) | UInt32(record[5]) &<< 16) }
     public var space: Int { Int(record[12]) }
     public var kind: Kind { Kind(rawValue: UInt8(truncatingIfNeeded: record[13])) ?? .box }
-}
-
-/// Where the instances of a space are on the screen.
-public struct SpaceRecord: Equatable, BitwiseCopyable, Sendable {
-    /// Added after scaling, in pixels.
-    public var offset = SIMD2<Float>(0, 0)
-    public var scale: Float = 1, opacity: Float = 1
-    /// Left, top, right and bottom in pixels of the screen. Nothing is painted outside.
-    public var clip = SIMD4<Float>(-1e6, -1e6, 1e6, 1e6)
-    /// The radius of the clip's corners.
-    public var radius: Float = 0
-    /// Which picture floating glass in it looks through, from 1. 0 looks at what is really behind.
-    public var frost: Float = 0
-
-    init() {}
-
-    /// 48 bytes, as the shader reads them.
-    public typealias Words = InlineArray<3, SIMD4<Float>>
-    public var words: Words { [SIMD4(offset.x, offset.y, scale, opacity), clip, SIMD4(radius, frost, 0, 0)] }
 }

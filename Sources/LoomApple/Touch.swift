@@ -33,10 +33,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let s = scene as? UIWindowScene, let app = Program.shared, let w = app.windows.first else { return }
-        let v: HostView
-        // Without a GPU there is nothing to show, and no point in going on without a word.
-        do { v = try HostView(w.body) } catch { fatalError("The GPU can't be used: \(error)") }
-        let n = UIWindow(windowScene: s), c = UIViewController(), k = (app.hub?.surfaces.keys.max() ?? 0) + 1
+        let v = HostView(w.body), n = UIWindow(windowScene: s), c = UIViewController(), k = (app.hub?.surfaces.keys.max() ?? 0) + 1
         c.view = v
         n.rootViewController = c
         n.makeKeyAndVisible()
@@ -49,16 +46,14 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 /// What is in a window.
 final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     let surface: Surface
-    private var link: CADisplayLink?
     private var known: [NodeID: AccessElement] = [:]
     /// The finger that uses the interface, and whether it scrolls by now.
     private var finger: UITouch?, last = CGPoint.zero, isScrolling = false
 
-    init(_ body: @escaping (inout UI) -> Void) throws {
-        surface = try Surface(body)
+    init(_ body: @escaping (inout UI) -> Void) {
+        surface = Surface(Program.appearance, body)
         super.init(frame: .zero)
-        layer.addSublayer(surface.layer)
-        surface.wake = { [weak self] in self?.link?.isPaused = false }
+        layer.addSublayer(surface.stage.layer)
         if let l = NSLocale.preferredLanguages.first { surface.ui.setLocale(Locale(l)) }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(scroll))
         pan.allowedScrollTypesMask = .all
@@ -70,27 +65,30 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         addGestureRecognizer(hold)
         addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hover)))
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (v: HostView, _) in v.setNeedsLayout() }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (v: HostView, _) in v.heed() }
+        NotificationCenter.default.addObserver(self, selector: #selector(heed), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
     }
     required init?(coder: NSCoder) { nil }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        link?.invalidate()
-        surface.isShown = false
-        guard let window else { return }
-        // The clock above is written in the ink of the hour.
-        surface.turned = { [weak window] in window?.overrideUserInterfaceStyle = $0 ? .light : .dark }
-        surface.isShown = true
-        link = CADisplayLink(target: self, selector: #selector(tick))
-        link?.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
-        link?.add(to: .main, forMode: .common)
+        guard let window else { return surface.show(with: nil) }
+        // The clock above is written in the ink of the interface.
+        surface.turned = { [weak window] in window?.overrideUserInterfaceStyle = $0.map { $0 ? .dark : .light } ?? .unspecified }
+        surface.show(with: CADisplayLink(target: surface.stage, selector: #selector(Stage.frame)))
+        heed()
+    }
+    /// Takes in what the person has told the system about colours, motion and contrast.
+    @objc private func heed() {
+        if window?.overrideUserInterfaceStyle == .unspecified { surface.isSystemDark = traitCollection.userInterfaceStyle == .dark }
+        let isStrong = traitCollection.accessibilityContrast == .high
+        surface.with { $0.setNeeds(lessMotion: UIAccessibility.isReduceMotionEnabled, moreContrast: isStrong) }
     }
     override func layoutSubviews() {
         super.layoutSubviews()
         let r = bounds
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        surface.layer.frame = r
-        // What is 13 points here is as large as the person wants texts to be.
+        surface.stage.layer.frame = r
         // Everything is as large as the user wants texts to be.
         let zoom = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traitCollection).pointSize / 13
         surface.resize(width: r.width, height: r.height, scale: traitCollection.displayScale, zoom: zoom)
@@ -99,12 +97,8 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         surface.ui.setInsets(Edges(start: surface.inside(i.left), top: surface.inside(i.top), end: surface.inside(i.right), bottom: surface.inside(i.bottom)))
         surface.wake()
     }
-    @objc private func tick(_ l: CADisplayLink) {
-        surface.draw(at: l.targetTimestamp)
-        if !surface.needsFrame { l.isPaused = true }
-    }
     private func inside(_ p: CGPoint) -> (x: Float, y: Float) {
-        (surface.inside(p.x - surface.layer.frame.minX), surface.inside(p.y - surface.layer.frame.minY))
+        (surface.inside(p.x), surface.inside(p.y))
     }
 
     // MARK: - Fingers and pointers
@@ -138,9 +132,13 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { !(g is UIPanGestureRecognizer) || !surface.ui.isDragging }
     @objc private func scroll(_ g: UIPanGestureRecognizer) {
         let p = inside(g.location(in: self)), d = g.translation(in: self), dx = surface.inside(d.x), dy = surface.inside(d.y)
-        surface.with { $0.scroll(x: p.x, y: p.y, dx: dx, dy: dy) }
         g.setTranslation(.zero, in: self)
-        if g.state == .ended { let v = surface.inside(g.velocity(in: self).y); surface.with { $0.fling(x: p.x, y: p.y, dy: v) } }
+        let v = g.velocity(in: self), isDone = [.ended, .cancelled, .failed].contains(g.state), fast = SIMD2(surface.inside(v.x), surface.inside(v.y))
+        surface.with { ui in
+            if g.state == .began { ui.scroll(x: p.x, y: p.y, dx: 0, dy: 0, .began) }
+            ui.scroll(x: p.x, y: p.y, dx: dx, dy: dy, .moved)
+            if isDone { ui.scroll(x: p.x, y: p.y, dx: fast.x, dy: fast.y, .ended) }
+        }
     }
     @objc private func hold(_ g: UILongPressGestureRecognizer) {
         if g.state == .began, !surface.ui.isDragging { pass(.menu, g.location(in: self)) }

@@ -10,7 +10,8 @@ import Testing
 
 @Suite(.serialized) struct PixelTests {
     struct Screen: ~Copyable {
-        var gpu: MetalDevice, renderer: Renderer<MetalDevice>, target: GPUTexture
+        var gpu: MetalDevice, renderer: Renderer<MetalDevice>, delivery = Delivery()
+        let target: GPUTexture
         let width: Int, height: Int
         init(_ w: Int, _ h: Int) throws {
             var g = try MetalDevice()
@@ -18,7 +19,9 @@ import Testing
             gpu = g; renderer = r; target = t; width = w; height = h
         }
         mutating func draw(_ ui: inout UI) throws -> [UInt8] {
-            let frame = try renderer.draw(&ui.display, width: width, height: height, with: &gpu)
+            ui.display.hand(over: &delivery)
+            try renderer.take(&delivery, with: &gpu)
+            let frame = try renderer.draw(at: ui.time, width: width, height: height, with: &gpu)
             try gpu.wait(for: gpu.submit(frame.before + [GPUPass(target: target, clearColor: SIMD4(1, 0, 1, 1), draws: frame.draws)]))
             return try gpu.pixels(of: target)
         }
@@ -35,10 +38,10 @@ import Testing
         ui.update(width: 200, height: 200, scale: 1, time: 0)
         let p = try screen.draw(&ui)
         #expect(screen.at(p, 0, 0) == SIMD4(255, 0, 0, 255) && screen.at(p, 99, 49) == SIMD4(255, 0, 0, 255))
-        // Next to them is the sky, and it is not that of the box.
-        let middle = screen.at(p, 20, 70), corner = screen.at(p, 1, 51), sky = screen.at(p, 100, 10)
-        #expect(sky.x > 80 && sky.x < 250 && sky.z > 200)
-        #expect(middle.z > 230 && middle.x < corner.x - 40 && corner.x > 80)
+        // Next to them is the canvas, which shows through the second one and around its corners.
+        let middle = screen.at(p, 20, 70), corner = screen.at(p, 1, 51), canvas = screen.at(p, 100, 10)
+        #expect(canvas.x > 230 && canvas.x < 255 && corner == canvas)
+        #expect(middle.z > 230 && middle.x < canvas.x - 90)
     }
 
     @Test func `what is outside of a clip isn't painted`() throws {
@@ -86,7 +89,7 @@ import Testing
     private func shown(_ p: SIMD4<UInt8>) -> SIMD3<Float> { SIMD3(linear(fromSRGB: Float(p.x) / 255), linear(fromSRGB: Float(p.y) / 255), linear(fromSRGB: Float(p.z) / 255)) }
 
     /// The promise that liquid glass doesn't keep: whatever the hour, the colour of the glass and what is behind it, the ink on it can be read.
-    @Test(arguments: [-30.0, -12, -6, -2, 0.9, 1.1, 4, 8, 20, 45, 70]) func `texts can be read on any glass at any hour`(_ altitude: Double) throws {
+    @Test(arguments: [-90, -30.0, -12, -6, -2, 0.9, 1.1, 4, 8, 20, 45, 70, 90]) func `texts can be read on any glass at any hour`(_ altitude: Double) throws {
         var screen = try Screen(640, 480), d = Dice(UInt64(altitude + 100))
         for round in 0..<4 {
             let colors = (0..<12).map { _ in Color(.random(in: 0...1, using: &d), .random(in: 0...1, using: &d), .random(in: 0...1, using: &d)) }
@@ -107,7 +110,7 @@ import Testing
                     }
                 }
             }
-            ui.setDaylight(Daylight(sun: Sun(altitude: altitude, azimuth: 200)))
+            ui.setLighting(altitude > 80 ? .light : altitude < -80 ? .dark : Lighting(Daylight(sun: Sun(altitude: altitude, azimuth: 200))))
             ui.update(width: 320, height: 240, scale: 2, time: 0); ui.update(width: 320, height: 240, scale: 2, time: 9)
             let p = try screen.draw(&ui)
             #expect(inks.count >= 12)
@@ -145,7 +148,7 @@ import Testing
         }
         var over = page(true), alone = page(false)
         for t in [0.0, 5] { over.update(width: 200, height: 100, scale: 2, time: t); alone.update(width: 200, height: 100, scale: 2, time: t) }
-        check(over.display.frosts.count == 1); check(alone.display.frosts.isEmpty)
+        check(over.display.moment.frosts.count == 1); check(alone.display.moment.frosts.isEmpty)
         let p = try screen.draw(&over)
         #expect(rough(p, 120..<280) < 12 && rough(p, 0..<90) > 60)
     }
@@ -165,7 +168,7 @@ import Testing
         ui.update(width: 200, height: 100, scale: 2, time: 1)
         let p = try screen.draw(&ui), far = shown(screen.at(p, 200, 100)), blue = shown(screen.at(p, 60, 100)), yellow = shown(screen.at(p, 320, 100))
         #expect(near.y > near.x * 1.5 && near.y > near.z, "\(near)")
-        #expect(far.z > far.y && far.y > 0.3, "the sky is between them: \(far)")
+        #expect(far.x > 0.8 && far.y > 0.8, "the canvas is between them: \(far)")
         #expect(blue.z > 3 * blue.x && yellow.x > 3 * yellow.z)
     }
 
@@ -180,9 +183,9 @@ import Testing
             let got = shown(screen.at(try screen.draw(&ui), 100, 100))
             func parts(_ c: Color) -> SIMD3<Float> { SIMD3(linear(fromSRGB: Float(c.bits & 255) / 255), linear(fromSRGB: Float(c.bits >> 8 & 255) / 255), linear(fromSRGB: Float(c.bits >> 16 & 255) / 255)) }
             let p = Pigment(masstone: parts(g.color)), sheet = Sheet(Pigment(absorption: p.absorption * g.depth, scattering: g.frost))
-            let want = pointwiseMax(sheet.seen(over: Spectrum(linear: parts(back)), in: ui.daylight.ambient).linear, .zero)
+            let want = pointwiseMax(sheet.seen(over: Spectrum(linear: parts(back)), in: ui.lighting.ambient).linear, .zero)
             // Below this, it was made readable.
-            if luminance(want) > Daylight.leastByDay + 0.01, want.max() < 1 { #expect(apart(got, want) < 0.6, "\(got) \(want)") }
+            if luminance(want) > Lighting.leastInLight + 0.01, want.max() < 1 { #expect(apart(got, want) < 0.6, "\(got) \(want)") }
         }
     }
 

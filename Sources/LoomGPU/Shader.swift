@@ -18,7 +18,7 @@ enum Shader {
     #include <metal_stdlib>
     using namespace metal;
 
-    enum { box, gradient, shadow, mask, distances, picture, glass, sky };
+    enum { box, gradient, shadow, mask, distances, picture, glass, blend, symbol };
 
     struct Instance {
         short4 frame;          // left, top, right, bottom, in quarters of a pixel
@@ -28,15 +28,15 @@ enum Shader {
         uchar kind, detail;
         ushort radius, blur;
     };
-    struct Space { float2 offset; float scale, opacity; float4 clip; float radius, frost; float unused[2]; };
+    struct Space { float2 offset; float scale, opacity; float4 clip; float radius, frost; float2 turn; };
 
     struct Arguments {
         const device Instance* instances;
         const device Space* spaces;
-        const device float4* light;      // the hour, kinds of glass, and glass that runs together
+        const device float4* light;      // the light, and tables that begin at `materials`, `panes` and so on
         float2 size;
         float grain;                     // pixels of the screen in one that is drawn
-        uint materials, panes, unused;
+        uint materials, panes, meshes, signs, lines;
     #ifndef BOUND
         texture2d<half> masks[8];
         texture2d<half> colors[12];
@@ -70,12 +70,16 @@ enum Shader {
             grow = i.detail & 8 ? 0.5 / s.scale : blur * 2.6 + 1;
             if (other4 >> 16) { grow = max(grow, a.light[a.panes + ((other4 >> 16) - 1) * 5 + 1].y / s.scale + 1); }
         }
-        float2 p = s.offset + (f.xy + unit * size + (unit * 2 - 1) * grow) * s.scale;
-        p = clamp(p, s.clip.xy, max(s.clip.zw, s.clip.xy));
+        if (i.kind == symbol) { grow = size.x * 0.2; }
+        bool isTurned = s.turn.y != 0;
+        float2 q = (f.xy + unit * size + (unit * 2 - 1) * grow) * s.scale;
+        float2 p = s.offset + (isTurned ? float2(q.x * s.turn.x - q.y * s.turn.y, q.x * s.turn.y + q.y * s.turn.x) : q);
+        // What is turned is cut off pixel by pixel.
+        if (!isTurned) { p = clamp(p, s.clip.xy, max(s.clip.zw, s.clip.xy)); q = p - s.offset; }
 
         Corner c;
         c.position = float4(p.x / a.size.x * 2 - 1, 1 - p.y / a.size.y * 2, 0, 1);
-        float2 inside = (p - s.offset) / s.scale - f.xy;
+        float2 inside = q / s.scale - f.xy;
         c.extent = size / 2;
         c.at = i.kind >= mask && i.kind <= picture ? float2(i.source.xy) + inside * float2(i.source.zw) / max(size, 0.01) : inside - c.extent;
         half4 color = half4(i.color) / 255, other = half4(i.other) / 255;
@@ -83,7 +87,7 @@ enum Shader {
         c.color = half4(color.rgb * color.a, color.a) * opacity;
         c.other = half4(other.rgb * other.a, other.a) * opacity;
         float range = i.kind == distances ? as_type<float>(i.other) * s.scale : 0;
-        c.shape = float4(min(float(i.radius) / 4, min(c.extent.x, c.extent.y)), i.kind == shadow || i.kind == glass ? blur : i.kind == distances ? range : float(i.detail) / 4, s.scale, s.radius);
+        c.shape = float4(min(float(i.radius) / 4, min(c.extent.x, c.extent.y)), i.kind == shadow || i.kind == glass ? blur : i.kind == distances ? range : float(i.detail) / 4, s.scale, isTurned ? max(s.radius, 0.01) : s.radius);
         c.which = ushort2(i.kind, i.kind >= mask ? i.detail : 0);
         c.pane = uint2(other4 & 0xFFFF, other4 >> 16);
         c.space = i.space;
@@ -143,32 +147,73 @@ enum Shader {
     // Hides the steps between 8-bit colours.
     static float noise(float2 p) { return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))) - 0.5; }
 
-    enum { columns = 5, rows = 14 };
-    // The sky at a place, 0 to 1. Between its few colours goes a curve without corners.
-    static float3 heaven(float2 u, const device float4* l) {
+    // Colours on a grid, at a place from 0 to 1. Between them goes a curve without corners.
+    static float3 blended(float2 u, const device float4* m) {
+        int columns = m[0].x, rows = m[0].y;
         float2 p = saturate(u) * float2(columns - 1, rows - 1), i = floor(p), f = p - i, g = 1 - f;
         float2 w[4] = { g * g * g / 6, (3 * f * f * f - 6 * f * f + 4) / 6, (3 * g * g * g - 6 * g * g + 4) / 6, f * f * f / 6 };
         float3 sum = 0;
         for (int y = 0; y < 4; y++) {
             float3 row = 0;
             int r = clamp(int(i.y) + y - 1, 0, rows - 1) * columns;
-            for (int x = 0; x < 4; x++) { row += w[x].x * l[5 + r + clamp(int(i.x) + x - 1, 0, columns - 1)].rgb; }
+            for (int x = 0; x < 4; x++) { row += w[x].x * m[2 + r + clamp(int(i.x) + x - 1, 0, columns - 1)].rgb; }
             sum += w[y].y * row;
         }
         return sum;
     }
-    // Makes sure that the ink of the hour, or of a glass, can be read.
-    static float3 readable(float3 c, bool isLight, const device float4* l) {
-        float y = bright(c), least = l[2].z, most = l[2].w;
-        if (isLight) { return y > most ? c * (most / y) : c; }
-        return y < least ? c + (1 - c) * ((least - y) / (1 - y)) : c;
+
+    // MARK: - Symbols
+
+    // How far a point is from the drawn part of a stroke, and whether the stroke goes around it.
+    static float along(float2 p, const device float4* line, int count, float2 drawn, thread bool& isInside) {
+        float d = 1e9;
+        for (int i = 0; i < count; i++) {
+            float4 g = line[i * 2], h = line[i * 2 + 1];
+            float2 t = saturate((drawn - h.y) / max(h.z - h.y, 1e-6));
+            if (t.y <= t.x) { continue; }
+            if (h.x == 0) {
+                float2 a = mix(g.xy, g.zw, t.x), b = mix(g.xy, g.zw, t.y), e = b - a, q = p - a;
+                d = min(d, length(q - e * saturate(dot(q, e) / max(dot(e, e), 1e-6))));
+                if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (p.y - a.y) / (b.y - a.y) * e.x) { isInside = !isInside; }
+            } else {
+                float start = g.z + g.w * t.x, sweep = g.w * (t.y - t.x), r = h.x;
+                if (sweep < 0) { start += sweep; sweep = -sweep; }
+                float2 q = p - g.xy;
+                #define WITHIN(a) (fmod(fmod((a) - start, 6.2831853) + 6.2831853, 6.2831853) <= sweep)
+                float2 a = r * float2(cos(start), sin(start)), b = r * float2(cos(start + sweep), sin(start + sweep));
+                d = min(d, sweep >= 6.283 || WITHIN(atan2(q.y, q.x)) ? abs(length(q) - r) : min(length(q - a), length(q - b)));
+                if (abs(q.y) < r) {
+                    float x = sqrt(r * r - q.y * q.y);
+                    if (q.x < x && WITHIN(atan2(q.y, x))) { isInside = !isInside; }
+                    if (q.x < -x && WITHIN(atan2(q.y, -x))) { isInside = !isInside; }
+                }
+            }
+        }
+        return d;
+    }
+    // How much ink there is at a place in the square of a symbol, which is 24 units wide. `pixel` is how many of them a pixel has.
+    static float drawn(float2 p, float pixel, const device float4* sign, const device float4* lines) {
+        float weight = sign[0].x, soft = pixel + sign[0].z, ink = 0;
+        float2 q = (p - 12) / sign[1].x, turn = sign[1].yz;
+        q = float2(q.x * turn.x + q.y * turn.y, q.y * turn.x - q.x * turn.y) * float2(sign[0].w, 1) + 12;
+        for (int i = 0; i < int(sign[0].y); i++) {
+            const device float4* l = sign + 2 + i * 3;
+            if (l[0].w <= 0) { continue; }
+            bool isInside = false;
+            float2 at = (q - 12) / l[1].z + 12;
+            float d = along(at, lines + int(l[0].x), int(l[0].y), l[1].xy, isInside) * l[1].z;
+            if (l[0].z == 2) { ink *= 1 - saturate(0.5 - (d - weight * 1.5) / soft); continue; }
+            float cover = saturate(0.5 - (l[0].z == 1 ? (isInside ? -d : d) : d - weight / 2) / soft) * l[0].w;
+            ink = max(ink, cover) + min(ink, cover) * (1 - max(ink, cover)) * (l[0].w < 1 ? 0.5 : 0);
+        }
+        return ink * sign[1].w;
     }
 
-    // The sky with the sun in it, as it is painted.
-    static float3 air(float2 at, float2 size, const device float4* l) {
-        float2 u = at / size;
-        float far = length((u - l[2].xy) * size / max(size.x, size.y));
-        return readable(heaven(u, l) + l[1].rgb * (0.5 * exp(-far * 14) + 0.16 * exp(-far * 4)), l[0].z == 0, l);
+    // Makes sure that light or dark ink can be read.
+    static float3 readable(float3 c, bool isLight, const device float4* l) {
+        float y = bright(c), least = l[2].x, most = l[2].y;
+        if (isLight) { return y > most ? c * (most / y) : c; }
+        return y < least ? c + (1 - c) * ((least - y) / (1 - y)) : c;
     }
 
     struct Edge { float d; float2 n; };
@@ -216,7 +261,7 @@ enum Shader {
     }
 
     #ifdef BOUND
-    // Simulators can't read what is painted already. There, glass at rest takes the light of the sky, whatever is behind it.
+    // Simulators can't read what is painted already. There, glass at rest takes the light of the canvas, whatever is behind it.
     #define UNDER
     #define TEXTURES , array<texture2d<half>, 8> masks [[texture(0)]], array<texture2d<half>, 12> colors [[texture(8)]], array<texture2d<half>, 3> frosts [[texture(20)]]
     #else
@@ -235,7 +280,7 @@ enum Shader {
         float2 at = c.position.xy * a.grain;
     #ifdef BOUND
         half4 under = 0;
-        if (c.which.x == glass) { under = half4(half3(closed(air(at, a.size, a.light))), 1); }
+        if (c.which.x == glass) { under = half4(half3(closed(a.light[5].rgb)), 1); }
     #endif
         switch (c.which.x) {
         case mask: {
@@ -248,8 +293,20 @@ enum Shader {
         case picture: out = colors[c.which.y].sample(smooth, c.at) * c.color.a; break;
         case distances: out = c.color * half(saturate((float(masks[c.which.y].sample(smooth, c.at).r) * 255 - 128) / 127 * c.shape.y / a.grain + 0.5)); break;
         case shadow: out = c.color * half(blurred(c.at, c.extent, c.shape.x, c.shape.y)); break;
-        case sky: {
-            out = half4(half3(closed(air(at, a.size, a.light)) + noise(at) / 255), 1);
+        case blend: {
+            const device float4* m = a.light + a.meshes + c.pane.x + (c.pane.y << 16);
+            float2 size = c.extent * 2, u = c.at / size + 0.5;
+            float far = length((u - m[0].zw) * size / max(size.x, size.y));
+            float3 light = blended(u, m) + m[1].rgb * (0.5 * exp(-far * 14) + 0.16 * exp(-far * 4));
+            // A lamp never makes what is written there hard to read.
+            if (any(m[1].rgb > 0)) { light = readable(light, a.light[0].z == 0, a.light); }
+            float cover = c.shape.x > 0 ? saturate(0.5 - rounded(c.at, c.extent, c.shape.x) * c.shape.z / a.grain) : 1;
+            out = half4(half3(closed(light) + noise(at) / 255), 1) * half(cover) * c.color.a;
+            break;
+        }
+        case symbol: {
+            float unit = c.extent.x / 12;
+            out = c.color * half(drawn(c.at / unit + 12, a.grain / (unit * c.shape.z), a.light + a.signs + (c.pane.x + (c.pane.y << 16)) * 26, a.light + a.lines));
             break;
         }
         case glass: {
@@ -292,10 +349,6 @@ enum Shader {
                     // The more there is going on behind it, the milkier it gets.
                     float busy = sqrt(max(f.a - bright(from) * bright(from), 0.0));
                     s += busy * 5 + 0.15;
-                } else if (bend > 0 && !isHollow) {
-                    // Behind it is mostly sky, and what that is elsewhere is known.
-                    float2 u = at / a.size;
-                    from = max(from + heaven(u - b.edge.n * bend * 0.12, light0) - heaven(u, light0), 0);
                 }
                 sheet(b.k0, s, pass0, back0); sheet(b.k1, s, pass1, back1);
                 Light l = light(from);

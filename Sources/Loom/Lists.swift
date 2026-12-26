@@ -208,7 +208,7 @@ extension Tree {
             i &+= 1; c = boxes[c].next
         }
         // What is in sight stays where it is when rows before it turn out to be higher.
-        if above != 0 { spaces[n]?.scroll.y += above; needsSpaces = true }
+        if above != 0 { spaces[n]?.place.scroll.y += above; needsSpaces = true }
         var s = boxes[content].style
         s.height = .points(Float(l.heights.total - l.base))
         boxes.setStyle(content, s, mirrored: boxes[content].isMirrored)

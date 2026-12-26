@@ -5,6 +5,7 @@ import FontLayout
 import FontSystem
 import Loom
 import LoomFlow
+import LoomViews
 
 func systemFonts(_ t: Typeface) -> FontCascade {
     let names = switch t.family { case .system: ["SF Pro", "Helvetica Neue"]; case .monospaced: ["SF Mono", "Menlo"]; case .serif: ["New York", "Times New Roman"] }
@@ -16,6 +17,12 @@ func systemFonts(_ t: Typeface) -> FontCascade {
 struct Settings {
     let name = Cell("Ada Lovelace"), loud = Cell(true), size = Cell<Float>(0.4), count = Cell(0, undoable: true), open = Cell(false)
 }
+
+/// Pages to look at, by their names.
+@MainActor let gallery: [String: (inout UI) -> Void] = [
+    "everything": everything(Settings()),
+    "basics": { ui in ui.show { Basics() } },
+]
 
 /// A bit of everything.
 @MainActor func everything(_ s: Settings) -> (inout UI) -> Void {

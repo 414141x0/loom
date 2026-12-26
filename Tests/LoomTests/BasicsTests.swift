@@ -31,7 +31,7 @@ private struct Count: View {
         // A press where a hidden button is does nothing.
         ui.press("Two")
         check(ui.labels.contains("c is 1"))
-        ui.press("‹ Back")
+        ui.press("Back")
         check(ui.labels.contains("b is 1") && !ui.labels.contains("c is 1"))
         // A page that was left is gone.
         ui.press("Deeper")
@@ -86,13 +86,13 @@ private struct Count: View {
         }
         var ui = interface(Host())
         check(!ui.labels.contains("Up"))
-        ui.press("Edit ▾"); ui.press("Up")
+        ui.press("Edit"); ui.press("Up")
         check(ui.labels.contains("n 1 0→1") && !ui.labels.contains("Up"))
         let f = ui.only("thing", .text).frame
         ui.pointer(.menu, x: f.x + 2, y: f.y + 2); ui.settle(600)
         ui.press("Reset")
         check(ui.labels.contains("n 0 1→0") && !ui.labels.contains("Reset"))
-        ui.press("▸ More")
+        ui.press("More")
         check(ui.labels.contains("Size") && ui.labels.contains("9"))
     }
 
@@ -146,12 +146,12 @@ private struct Count: View {
     }
 
     @Test func `what moves also fades`() {
-        struct Fade: View { @State var on = true; var body: some View { VStack { Text("x").opacity(on ? 1 : 0).moves(); Button("Go") { on.toggle() } } } }
+        struct Fade: View { @State var on = true; var body: some View { VStack { Text("x").opacity(on ? 1 : 0).animation(); Button("Go") { on.toggle() } } } }
         var ui = interface(Fade())
         ui.press("Go")
         _ = ui.update(width: 600, height: 500, scale: 2, time: ui.time + 0.05)
-        guard let s = ui.tree.spaces.allSlots.compactMap({ ui.tree.spaces[slot: $0] }).first(where: { $0.opacity == 0 }) else { return #expect(Bool(false)) }
-        #expect(s.fade != nil)
+        guard let s = ui.tree.spaces.allSlots.compactMap({ ui.tree.spaces[slot: $0] }).first(where: { $0.place.pose.opacity == 0 }) else { return #expect(Bool(false)) }
+        #expect(!s.place.fade.isNone)
         ui.settle(600)
         _ = ui.update(width: 600, height: 500, scale: 2, time: ui.time + 5)
         check(!ui.isMoving)

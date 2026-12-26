@@ -158,7 +158,7 @@ struct Row: View, Hashable {
             var ui = interface(Home(), width: width)
             ui.press("Deeper")
             #expect(ui.labels.contains("deep") && !ui.labels.contains("root"))
-            ui.press("‹ Back")
+            ui.press("Back")
             #expect(ui.labels.contains("root") && !ui.labels.contains("deep"))
             ui.press("Two"); ui.press("L")
             #expect(ui.labels.contains("size L"))
@@ -190,8 +190,8 @@ struct Row: View, Hashable {
     @Test func `glass in a group runs together through views around it`() {
         struct Drop: View { let c: UInt32; var body: some View { Color.clear.frame(width: 40, height: 40).glass(Color(c), radius: 20) } }
         let ui = interface(GlassGroup(spacing: 12) { HStack(spacing: 4) { Drop(c: 0xFF0000); Drop(c: 0x0000FF) } })
-        let w = ui.display.lightWords
-        #expect(ui.display.glazier.panes.count == 2 && w.all[w.panes + 1].w == 1)
+        let w = ui.display.composition.table(ui.display.moment)
+        #expect(ui.display.glazier.panes.count == 2 && w.all[Int(w.starts[1]) + 1].w == 1)
     }
 
     @Test func `the rest of the views`() async throws {

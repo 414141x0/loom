@@ -4,6 +4,7 @@
 public import LoomFlow
 import Loom
 import LoomFoundation
+public import LoomLight
 
 /// A value that belongs to a view, and lives as long as the view is there.
 ///
@@ -93,7 +94,8 @@ extension Shared: nonisolated Hashable {
     ///   - get: Reads the value.
     ///   - set: Is given the new value.
     public init(get: @escaping () -> Value, set: @escaping (Value) -> Void) { self.init(Source(number: Scope.nextNumber()), get: get, set: set) }
-    init(_ cell: Cell<Value>) { self.init(Source(cell), get: { cell.read() }, set: { Scope.write(cell, $0) }) }
+    /// To a value that is kept in a cell.
+    public init(_ cell: Cell<Value>) { self.init(Source(cell), get: { cell.read() }, set: { Scope.write(cell, $0) }) }
     public static func constant(_ v: Value) -> Binding { Binding(get: { v }, set: { _ in }) }
 
     public var wrappedValue: Value { get { get() } nonmutating set { set(newValue) } }
@@ -101,12 +103,16 @@ extension Shared: nonisolated Hashable {
 
     /// A part of the value.
     /// - Parameter id: Tells it from other parts.
-    public func part<Part>(id: some Hashable, get part: @escaping (Value) -> Part, set change: @escaping (inout Value, Part) -> Void) -> Binding<Part> {
-        Binding<Part>(source.part(Identity(id)), get: { part(get()) }, set: { var v = get(); change(&v, $0); set(v) })
+    public func part<Next>(id: some Hashable, get part: @escaping (Value) -> Next, set change: @escaping (inout Value, Next) -> Void) -> Binding<Next> {
+        Binding<Next>(source.part(Identity(id)), get: { part(get()) }, set: { var v = get(); change(&v, $0); set(v) })
     }
+    /// A part of the value, which is changed where it is.
+    ///
+    ///     TextField("City", text: $user[.city])
+    public subscript<Next>(_ p: Part<Value, Next>) -> Binding<Next> { part(id: p.id, get: p.get, set: p.set) }
     #if !hasFeature(Embedded)
-    /// The same for a property, as in `$user.name`. Embedded Swift has no key paths.
-    public subscript<Part>(dynamicMember path: WritableKeyPath<Value, Part>) -> Binding<Part> {
+    /// The same for a property, as in `$user.name`. Embedded Swift 6.4 has no key paths.
+    public subscript<Next>(dynamicMember path: WritableKeyPath<Value, Next>) -> Binding<Next> {
         part(id: path, get: { $0[keyPath: path] }, set: { $0[keyPath: path] = $1 })
     }
     #endif
@@ -126,11 +132,17 @@ nonisolated struct Source: Hashable, Sendable {
     init(number: UInt64) { self.init(nil, Identity(rawValue: number)) }
 }
 
+public enum ColorScheme: Sendable { case light, dark }
+
 /// What a view can know about where it is.
 public struct EnvironmentValues {
     var isNarrowNow = false
-    /// Whether the sun is up. Ink is dark then.
-    public internal(set) var isDay = true
+    /// Whether dark or light ink is read.
+    public internal(set) var colorScheme = ColorScheme.light
+    let now: Daylight
+    /// The sky over this place, now. Who reads it is made again when the sun has moved.
+    public var daylight: Daylight { Scope.note(Sky()); return now }
+    private struct Sky: Readable { func read(in ui: inout UI) { _ = ui.daylight } }
     /// Whether there is room for only one thing at a time.
     public var isNarrow: Bool { Scope.note(Narrowness()); return isNarrowNow }
     private struct Narrowness: Readable { func read(in ui: inout UI) { _ = ui.isNarrow } }

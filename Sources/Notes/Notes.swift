@@ -37,7 +37,7 @@ struct NoteRow: View {
         }
         .padding(14)
         .glass(note.color)
-        .moves()
+        .animation()
         .alert("Delete “\(note.title)”?", isPresented: $asks) {
             Button("Keep") { asks = false }
             Button("Delete", role: .destructive) { asks = false; delete() }.buttonStyle(.prominent)

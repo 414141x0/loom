@@ -6,7 +6,10 @@ public import Loom
 
 /// Draws an interface.
 ///
-///     let frame = try renderer.draw(&ui.display, width: 1600, height: 1200, with: &gpu)
+///     try renderer.take(&delivery, with: &gpu)                                          // when there is something new
+///     let frame = try renderer.draw(at: now, width: 1600, height: 1200, with: &gpu)     // anywhere, as often as there is a frame
+///
+/// Once it has taken an interface, it needs nobody to go on: everything that moves is a function of time, and it can paint any moment.
 ///
 /// The GPU keeps a copy of the instances for each frame it may be behind. Each is brought up to date with what has changed since it was used last.
 public struct Renderer<Device: GPUDevice>: ~Copyable {
@@ -17,6 +20,7 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
     private var frosts: [(painted: GPUTexture, half: GPUTexture, whole: GPUTexture)] = [], frostSize = SIMD2(0, 0)
     private var lights: GPUFrameBuffer
     private var copies: [Copy]
+    private var composition = Composition()
     private var turn = 0
     private var spaces: GPUFrameBuffer
     private var masks: [GPUTexture?] = [], colors: [GPUTexture?] = []
@@ -54,26 +58,32 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         public var before: [GPUPass] = []
         /// Everything else, in one pass that need not be cleared: the first instance covers it.
         public var draws: [GPUDraw] = []
+        /// Whether the next one will be another one, even if nobody changes anything.
+        public var isMoving = false
         public init() {}
     }
 
-    /// What to draw on something `width` by `height` pixels large.
-    public mutating func draw(_ display: inout DisplayList, width: Int, height: Int, with device: inout Device) throws(GPUError) -> Frame {
+    /// Whether there would be something else to see at another time.
+    public func isMoving(at time: Double) -> Bool { composition.isMoving(at: time) }
+
+    /// Takes over what is new in an interface.
+    public mutating func take(_ delivery: inout Delivery, with device: inout Device) throws(GPUError) {
+        for p in delivery.takePatches() { try send(p, pageSize: delivery.pageSize, with: &device) }
+        guard let c = delivery.take(into: &composition) else { return }
+        for i in copies.indices { copies[i].stale = copies[i].stale.map { min($0.lowerBound, c.lowerBound)..<max($0.upperBound, c.upperBound) } ?? c }
+    }
+
+    /// What to draw at a time on something `width` by `height` pixels large.
+    public mutating func draw(at time: Double, width: Int, height: Int, with device: inout Device) throws(GPUError) -> Frame {
         sent = 0
-        try sendAtlas(&display, with: &device)
         for i in retired.indices { retired[i].frames &-= 1 }
         while let i = retired.firstIndex(where: { $0.frames < 0 }) { device.release(retired.remove(at: i).buffer) }
 
         for i in old.indices { old[i].frames &-= 1 }
         while let i = old.firstIndex(where: { $0.frames < 0 }) { device.release(old.remove(at: i).texture) }
 
-        let stride = MemoryLayout<Instance.Record>.stride, count = display.instances.count
+        let stride = MemoryLayout<Instance.Record>.stride, count = composition.instances.count
         if count == 0 { return Frame() }
-        if let c = display.takeChangedInstances() {
-            for i in copies.indices {
-                copies[i].stale = copies[i].stale.map { min($0.lowerBound, c.lowerBound)..<max($0.upperBound, c.upperBound) } ?? c
-            }
-        }
         turn = (turn &+ 1) % copies.count
         var copy = copies[turn]
         if (copy.buffer?.byteCount ?? 0) < count &* stride {
@@ -83,29 +93,29 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         }
         guard let buffer = copy.buffer else { throw .outOfMemory }
         if let s = copy.stale?.clamped(to: 0..<count), !s.isEmpty {
-            let all = display.instances
-            try device.write(all.span.bytes.extracting(s.lowerBound &* stride..<s.upperBound &* stride), to: buffer, at: s.lowerBound &* stride)
+            try device.write(composition.instances.span.bytes.extracting(s.lowerBound &* stride..<s.upperBound &* stride), to: buffer, at: s.lowerBound &* stride)
             sent &+= s.count &* stride
         }
         copy.stale = nil
         copies[turn] = copy
 
-        let records = display.spaceWords
+        let moment = composition.moment(at: time), records = moment.spaceWords
         let table = try spaces.next(records.span.bytes, with: &device)
         sent &+= records.count &* MemoryLayout<SpaceRecord.Words>.stride
 
-        let light = display.lightWords, lit = try lights.next(light.all.span.bytes, with: &device)
+        let light = composition.table(moment), lit = try lights.next(light.all.span.bytes, with: &device)
         sent &+= light.all.count &* MemoryLayout<SIMD4<Float>>.stride
 
         // What is behind floating glass, a quarter as wide and high. That is a sixteenth of the pixels, and nobody sees it sharp.
         var frame = Frame()
-        let ends = display.frosts, grain = 4
+        frame.isMoving = moment.isMoving
+        let ends = moment.frosts, grain = 4
         if !ends.isEmpty { try makeFrosts(ends.count, SIMD2((width &+ grain &- 1) / grain, (height &+ grain &- 1) / grain), with: &device) }
         func arguments(grain: Int, frosts count: Int) throws(GPUError) -> (GPUArguments, [GPUTexture]) {
             var a = GPUArguments()
             a.append(buffer.address); a.append(table.address); a.append(lit.address)
             a.append(SIMD2(Float(width), Float(height))); a.append(Float(grain))
-            a.append(UInt32(light.materials)); a.append(UInt32(light.panes)); a.append(UInt32(0))
+            for start in light.starts { a.append(start) }
             let seen: [GPUTexture?] = frosts[..<count].map { $0.whole }
             // Places without a texture are never read.
             for (list, places) in [(masks, Shader.pages), (colors, Shader.colorPages), (seen, 3)] {
@@ -127,7 +137,7 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
             let pixel = SIMD2<Float>(1, 1) / SIMD2<Float>(frostSize)
             for (from, to, step) in [(t.painted, t.half, SIMD2(pixel.x, 0)), (t.half, t.whole, SIMD2(0, pixel.y))] {
                 var b = GPUArguments()
-                b.append(step); b.append(8 * display.view.scale / Float(grain))
+                b.append(step); b.append(8 * composition.scale / Float(grain))
                 b.append(UInt32(step.y == 0 ? 1 : 0)); b.append(try device.address(of: from))
                 frame.before.append(GPUPass(target: to, clearColor: .zero, draws: [GPUDraw(blur, instanceCount: 1, arguments: b, textures: [from])]))
             }
@@ -148,24 +158,12 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         }
     }
 
-    private mutating func sendAtlas(_ display: inout DisplayList, with device: inout Device) throws(GPUError) {
-        let size = display.atlasSize
-        for c in display.takeAtlasChanges() {
-            let bytes = c.isColor ? 4 : 1
-            while (c.isColor ? colors.count : masks.count) <= c.page { if c.isColor { colors.append(nil) } else { masks.append(nil) } }
-            let known = c.isColor ? colors[c.page] : masks[c.page]
-            let texture = if let known { known } else { try device.makeTexture(width: size, height: size, format: c.isColor ? .rgba8 : .r8) }
-            if c.isColor { colors[c.page] = texture } else { masks[c.page] = texture }
-            var pixels: [UInt8] = []
-            pixels.reserveCapacity(c.width &* c.height &* bytes)
-            display.withAtlasPage(c.page, isColor: c.isColor) { page in
-                for y in c.y..<c.y &+ c.height {
-                    let start = (y &* size &+ c.x) &* bytes
-                    for i in start..<start &+ c.width &* bytes { pixels.append(page[i]) }
-                }
-            }
-            try device.write(pixels.span, bytesPerRow: c.width &* bytes, to: texture, x: c.x, y: c.y, width: c.width, height: c.height)
-            sent &+= pixels.count
-        }
+    private mutating func send(_ p: Delivery.Patch, pageSize size: Int, with device: inout Device) throws(GPUError) {
+        while (p.isColor ? colors.count : masks.count) <= p.page { if p.isColor { colors.append(nil) } else { masks.append(nil) } }
+        let known = p.isColor ? colors[p.page] : masks[p.page]
+        let texture = if let known { known } else { try device.makeTexture(width: size, height: size, format: p.isColor ? .rgba8 : .r8) }
+        if p.isColor { colors[p.page] = texture } else { masks[p.page] = texture }
+        try device.write(p.pixels.span, bytesPerRow: p.width &* (p.isColor ? 4 : 1), to: texture, x: p.x, y: p.y, width: p.width, height: p.height)
+        sent &+= p.pixels.count
     }
 }

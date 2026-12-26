@@ -8,11 +8,6 @@ private let photo = Photo(.init(width: 320, height: 200, pixels: (0..<320 * 200)
     let x = i % 320, y = i / 320, isRing = ((x - 160) * (x - 160) + (y - 100) * (y - 100)) / 900 % 2 == 0
     return [UInt8(x * 255 / 320), isRing ? 190 : 90, UInt8(y * 255 / 200), 255] as [UInt8]
 }))
-@MainActor private let heart: Symbol = {
-    guard let s = Symbol(svg: Array(#"<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21C5 15 2 12 2 8a5 5 0 0 1 10-2 5 5 0 0 1 10 2c0 4-3 7-10 13z"/></svg>"#.utf8)) else { fatalError("no symbol") }
-    return s
-}()
-
 struct Basics: View {
     @State private var name = ""
     @State private var size = 0.6
@@ -25,8 +20,8 @@ struct Basics: View {
                     Image(photo, label: "Rings").scaledToFit().frame(width: 110, height: 90)
                     Image(photo, label: "Rings").scaledToFill().cornerRadius(16).frame(width: 90, height: 90)
                     Image(photo, label: "Rings").scaledToFill().cornerRadius(45).frame(width: 90, height: 90).overlay(alignment: .topTrailing) { Circle().fill(Color(0xE8408A)).frame(width: 22, height: 22) }
-                    Label("A heart", symbol: heart)
-                    Image(heart, label: "Heart").scaledToFit().frame(width: 60, height: 60).foregroundStyle(Color(0xD1343A))
+                    Label("A heart", symbol: .heart)
+                    Image(.heartFilled, label: "Heart").symbolStyle(.symbol(54).color(Color(0xD1343A)))
                 }
             }
             Section("Shapes") {

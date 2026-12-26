@@ -60,9 +60,7 @@ struct Atmosphere {
     }
 }
 
-/// Light at a place and a time: the sky that an interface is laid over, and what falls on it.
-///
-/// There is no light and no dark mode. There is the hour.
+/// Light at a place and a time: what the sky looks like, and what falls on things under it. ``Lighting/init(_:)`` is an interface in it.
 public struct Daylight: Equatable, Sendable {
     public static let columns = 5, rows = 14
     public let sun: Sun
@@ -78,9 +76,6 @@ public struct Daylight: Equatable, Sendable {
     public let spot: SIMD2<Float>
     /// Where light comes from on the screen, as a direction to it.
     public let direction: SIMD2<Float>
-
-    /// How bright what is behind texts may be: at least by day, at most by night. In between, neither ink could be read well.
-    public static let leastByDay: Float = 0.4, mostByNight: Float = 0.104
 
     /// At an hour of a place. Its sky is over the south on the northern half of the Earth: the sun rises at the left and sets at the right.
     /// - Parameter time: In seconds since the start of 1970, UTC.
@@ -138,7 +133,7 @@ public struct Daylight: Equatable, Sendable {
     static func fit(_ c: SIMD3<Float>, isDay: Bool, vivid: Float) -> SIMD3<Float> {
         var y = max(luminance(c), 1e-5), c = c
         // A soft knee, so that the sky keeps its shape near the limit.
-        let to = isDay ? max(leastByDay, y) : y < mostByNight / 2 ? y : mostByNight - mostByNight * mostByNight / 4 / y
+        let to = isDay ? max(Lighting.leastInLight, y) : y < Lighting.mostInDark / 2 ? y : Lighting.mostInDark - Lighting.mostInDark * Lighting.mostInDark / 4 / y
         c *= to / y
         y = to
         if isDay, y > 0.82 { c *= 0.82 / y; y = 0.82 }

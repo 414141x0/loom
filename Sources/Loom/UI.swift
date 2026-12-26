@@ -38,7 +38,8 @@ public struct UI: ~Copyable {
     var setter: TextSetter
     /// Texts in other languages.
     public var catalog = Catalog()
-    let currentLocale = Cell(Locale()), currentNarrow = Cell(false)
+    let currentLocale = Cell(Locale()), currentNarrow = Cell(false), help = Cell<Help?>(nil)
+    package let currentDaylight = Cell(Daylight(sun: Sun(altitude: 30, azimuth: 200)))
 
     /// Where the next element goes, and what it gets from those it is in.
     var cursor = Cursor(), surroundings = Surroundings()
@@ -64,7 +65,8 @@ public struct UI: ~Copyable {
     ///   - body: Everything there is.
     public init(fonts: @escaping (Typeface) -> FontCascade, _ body: @escaping (inout UI) -> Void) {
         setter = TextSetter(fonts: fonts)
-        tree.parts[tree.root] = Part(observer: flow.addObserver(for: tree.root), body: body, input: nil, surroundings: Surroundings())
+        let all: (inout UI) -> Void = { body(&$0); $0.extras() }
+        tree.parts[tree.root] = Part(observer: flow.addObserver(for: tree.root), body: all, input: nil, surroundings: Surroundings())
         run(tree.root)
     }
     // It has to be here. Without it, each module that has an interface takes it apart by itself, and the linker looks in vain for types that
@@ -115,6 +117,9 @@ public struct UI: ~Copyable {
         return false
     }
 
+    /// Says what time it is, before somebody does something: what moves because of that begins now.
+    public mutating func advance(to time: Double) { display.view.time = max(display.view.time, time) }
+
     // MARK: - What is around everything
 
     /// The colours at the place where the next element goes.
@@ -124,12 +129,24 @@ public struct UI: ~Copyable {
     public var isNarrow: Bool { mutating get { flow[currentNarrow] } }
 
     /// The light everything is seen in.
-    public var daylight: Daylight { display.glazier.daylight }
-    /// Lets the hour change. Glass and sky follow without any element being made again. Only the ink changes with day and night.
-    public mutating func setDaylight(_ d: Daylight) {
-        let wasDay = daylight.isDay
-        display.glazier.daylight = d
-        if d.isDay != wasDay { setTheme { $0.isLight = !d.isDay } }
+    public var lighting: Lighting { display.glazier.lighting }
+    /// Lets the light change. Glass follows without any element being made again. Only the ink changes with day and night.
+    public mutating func setLighting(_ l: Lighting) {
+        let old = lighting
+        if old == l { return }
+        display.glazier.lighting = l
+        if l.isDark != old.isDark || l.canvas != old.canvas { setTheme { $0.isLight = l.isDark; $0.canvas = Color(linear: l.canvas) } }
+    }
+    /// The sky over this place, now. It is kept up to date by who has the window.
+    public var daylight: Daylight { mutating get { flow[currentDaylight] } }
+    public mutating func setDaylight(_ d: Daylight) { let c = currentDaylight; if c.value != d { edit { $0[c] = d } } }
+    /// What the person needs, as they have told the system.
+    /// - Parameters:
+    ///   - lessMotion: Things fade instead of moving.
+    ///   - moreContrast: Lines and faint texts are stronger, and glass hides more of what is behind it.
+    public mutating func setNeeds(lessMotion: Bool, moreContrast: Bool) {
+        display.isCalm = lessMotion
+        if theme.isStrong != moreContrast { setTheme { $0.isStrong = moreContrast } }
     }
     /// The colours of what is most important and of what can't be taken back.
     public mutating func setAccent(_ accent: Color, danger: Color? = nil) {
@@ -143,7 +160,7 @@ public struct UI: ~Copyable {
         tree.repaintAll()
     }
 
-    /// Room at the edges that belongs to somebody else, such as a camera or the buttons of a window. The sky goes on behind them.
+    /// Room at the edges that belongs to somebody else, such as a camera or the buttons of a window. What is painted goes on behind them.
     public mutating func setInsets(_ e: Edges) {
         var s = tree.boxes[tree.root].style
         if s.padding == e { return }
@@ -180,8 +197,13 @@ public struct UI: ~Copyable {
     mutating func element(_ role: Role, _ line: UInt32, _ column: UInt32) -> Int32 {
         let key = cursor.prefix.adding(line: line, column: column), next = cursor.next
         work.elements &+= 1
+        if let n = recall(key) {
+            if n != next { tree.boxes.detach(n); tree.boxes.insert(n, into: cursor.parent, before: next) }
+            tree.markPath(cursor.parent)
+            return n
+        }
         if next >= 0 {
-            if tree.nodes[next].key == key { cursor.next = tree.boxes[next].next; return next }
+            if tree.nodes[next].key == key { cursor.next = tree.present(tree.boxes[next].next); return next }
             if let n = find(key) {
                 tree.boxes.detach(n)
                 tree.boxes.insert(n, into: cursor.parent, before: next)
@@ -201,10 +223,10 @@ public struct UI: ~Copyable {
         }
         // Mostly it is close by.
         var i = cursor.next, n = 0
-        while i >= 0, n < 8 { if tree.nodes[i].key == key { return i }; i = tree.boxes[i].next; n &+= 1 }
+        while i >= 0, n < 8 { if tree.nodes[i].key == key { return i }; i = tree.present(tree.boxes[i].next); n &+= 1 }
         if i < 0 { return nil }
         var all: [Identity: Int32] = [:]
-        while i >= 0 { if all[tree.nodes[i].key] == nil { all[tree.nodes[i].key] = i }; i = tree.boxes[i].next }
+        while i >= 0 { if all[tree.nodes[i].key] == nil { all[tree.nodes[i].key] = i }; i = tree.present(tree.boxes[i].next) }
         let found = all.removeValue(forKey: key)
         cursor.remaining = all
         return found
@@ -216,9 +238,9 @@ public struct UI: ~Copyable {
         surroundings.isOver = tree.nodes[n].look.glass == nil && isOverOthers(n)
         // Texts on glass are written in the ink that can be read on it.
         if let g = tree.nodes[n].look.glass { surroundings.theme.isLight = display.glazier.hasLightInk(g) }
-        cursor = Cursor(parent: n, next: tree.boxes[n].first)
+        cursor = Cursor(parent: n, next: tree.present(tree.boxes[n].first))
         body(&self)
-        while cursor.next >= 0 { let gone = cursor.next; cursor.next = tree.boxes[gone].next; remove(gone) }
+        while cursor.next >= 0 { let gone = cursor.next; cursor.next = tree.present(tree.boxes[gone].next); remove(gone) }
         cursor = outer
         surroundings.theme = theme; surroundings.isOver = isOver
         adopt(n)
@@ -248,7 +270,8 @@ public struct UI: ~Copyable {
         }
     }
 
-    mutating func remove(_ n: Int32) {
+    mutating func remove(_ n: Int32) { if tree.leaves(n) { leave(n) } else { discard(n) } }
+    mutating func discard(_ n: Int32) {
         tree.markPath(tree.boxes[n].parent); tree.touch(tree.boxes[n].parent)
         tree.boxes.detach(n)
         var pending = [n]
@@ -274,15 +297,37 @@ public struct UI: ~Copyable {
         tree.nodes[n].flags.set(.hugs, style.hugs); tree.nodes[n].flags.set(.isWrapper, style.isWrapper)
         tree.nodes[n].flags.set(.hasLightInk, surroundings.theme.isLight)
         tree.nodes[n].motion = style.motion
+        setManner(n, style.manner)
         setLook(n, style.look)
         // Glass that is laid over others floats, unless hardly anything can be seen through it.
-        let floats = (style.look.glass?.frost ?? 9) < 1.5 && box.scrolls == [] && (tree.nodes[n].role == .popover || isOverOthers(n))
+        let floats = (style.look.glass?.frost ?? 9) < 1.5 && box.scrolls == [] && (tree.nodes[n].role == .popover || box.isDetached || isOverOthers(n))
         if floats != tree.nodes[n].flags.contains(.floats) {
             tree.nodes[n].flags.set(.floats, floats)
             if floats { tree.floats.append(n) } else { tree.floats.removeAll { $0 == n } }
             tree.repaintAll(in: n)
         }
         setSpace(n, style, floats: floats)
+    }
+
+    private mutating func setManner(_ n: Int32, _ m: Manner) {
+        guard !m.isEmpty else { if tree.manners.has(n) { tree.manners[n] = nil }; return }
+        let old = tree.manners[n], isNew = tree.nodes[n].flags.contains(.isNew)
+        if old == m { return }
+        tree.manners[n] = m
+        if old == nil, isNew, m.transition != nil, !tree.isQuiet { tree.arrived.append(n) }
+        if let old, old.cue != m.cue, !isNew { react(n, m.reaction) }
+    }
+    /// Lets an element do something short.
+    private mutating func react(_ n: Int32, _ r: Reaction) {
+        let time = display.view.time, isCalm = display.isCalm
+        tree.animate(n) { p in
+            if isCalm { p.fade = Motion(.easeInOut(duration: 0.3), from: -0.5, at: time); return }
+            switch r {
+            case .bounce: p.grow = p.grow.kicked(.spring(duration: 0.4, bounce: 0.45), speed: 1.6, at: time)
+            case .pulse: p.grow = p.grow.kicked(.spring(duration: 0.3, bounce: 0.2), speed: -1, at: time)
+            case .shake: p.x = p.x.kicked(.spring(duration: 0.16, bounce: 0.88), speed: 340, at: time)
+            }
+        }
     }
 
     private mutating func setLook(_ n: Int32, _ look: Look) {
@@ -297,7 +342,8 @@ public struct UI: ~Copyable {
     /// Gives an element a space of its own if it moves, scrolls, is cut off or can be seen through as a whole.
     private mutating func setSpace(_ n: Int32, _ style: Style, floats: Bool) {
         let scrolls = style.box.scrolls != [], clips = style.look.clips || scrolls
-        let isWhole = !scrolls && (style.motion != nil || style.opacity != 1 || floats)
+        let pose = Pose(x: style.offset.x, y: style.offset.y, scale: style.scale, turn: style.turn, opacity: style.opacity), m = style.manner
+        let isWhole = !scrolls && (style.motion != nil || pose != Pose() || floats || m.transition != nil || m.cue != nil)
         guard clips || isWhole else {
             if tree.spaces.has(n) { tree.spaces[n] = nil; tree.repaintAll(in: n) }
             return
@@ -306,13 +352,13 @@ public struct UI: ~Copyable {
             if tree.spaces.has(n) { tree.spaces[n]?.isWhole = isWhole } else { tree.spaces[n] = Space(isWhole: isWhole) }
             tree.repaintAll(in: n)
         }
-        guard let s = tree.spaces[n], s.opacity != style.opacity || s.clips != clips else { return }
-        if let spring = style.motion, s.opacity != style.opacity, !tree.nodes[n].flags.contains(.isNew) {
-            tree.spaces[n]?.fade = Motion.onward(s.fade, spring, by: Double(s.opacity - style.opacity), at: display.view.time)
+        guard let s = tree.spaces[n]?.place, (isWhole && s.pose != pose) || s.clips != clips || s.scrolls != scrolls || s.pivot != style.pivot else { return }
+        let isNew = tree.nodes[n].flags.contains(.isNew), a = isNew ? nil : style.motion ?? m.transition?.entering
+        let time = display.view.time, isCalm = display.isCalm
+        tree.animate(n) { p in
+            if isWhole { p.take(pose, a, isCalm: isCalm, at: time) }
+            p.clips = clips; p.scrolls = scrolls; p.pivot = style.pivot
         }
-        tree.spaces[n]?.opacity = style.opacity
-        tree.spaces[n]?.clips = clips
-        tree.needsSpaces = true
     }
 
     /// Whether an element is in front of others: next to it, or next to what it is in.

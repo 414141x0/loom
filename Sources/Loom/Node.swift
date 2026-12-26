@@ -57,6 +57,12 @@ struct Actions {
     var press: Action?
     var set: ((String, inout Edit) -> Void)?
     var drag: ((Drag, inout Edit) -> Void)?
+    /// Is told when a pointer comes and goes, and when it is pressed and let go.
+    var hover: ((Bool, inout Edit) -> Void)?, touch: ((Bool, inout Edit) -> Void)?
+    /// Seconds that it has to be held until it does what it does. Those who don't use a pointer confirm it instead.
+    var hold: Double?
+    /// What it is for, for those who wait there.
+    var help: String?
     var named: [(name: String, body: Action)] = []
     /// Keys that press it from anywhere.
     var key: KeyChord?
@@ -79,7 +85,7 @@ extension Actions {
 /// An element of the tree.
 struct Node {
     struct Flags: OptionSet, BitwiseCopyable {
-        let rawValue: UInt16
+        let rawValue: UInt32
 
         // What has to be done.
         /// It looks different than when it was painted.
@@ -110,6 +116,16 @@ struct Node {
         static let hasLightInk = Flags(rawValue: 1 << 12)
         /// Glass that lies over something else than what it is in.
         static let floats = Flags(rawValue: 1 << 13)
+        /// Removed, and only there until it is out of sight.
+        static let isLeaving = Flags(rawValue: 1 << 14)
+        /// Next to what it belongs to and not below, as a submenu.
+        static let isBeside = Flags(rawValue: 1 << 15)
+        /// At an edge of the window: the lower one, or the side where reading ends.
+        static let isBelow = Flags(rawValue: 1 << 16), isAtSide = Flags(rawValue: 1 << 17)
+        /// Lets everything through to what is under it.
+        static let isGhost = Flags(rawValue: 1 << 18)
+        /// As large as the window, to put everything behind it out of focus.
+        static let isVeil = Flags(rawValue: 1 << 19)
     }
 
     /// Where it was called from.
@@ -120,7 +136,7 @@ struct Node {
     var state: NodeState = []
     var look = Look()
     var label = "", value = ""
-    var motion: Spring?
+    var motion: Animation?
 
     // News, counted in epochs.
     /// When it was made, when it changed last, and when something in it did.
@@ -135,7 +151,7 @@ extension OptionSet where Self == Element {
 
 /// What elements get from those they are in.
 struct Surroundings: Equatable {
-    var theme = Theme(isLight: false, accent: Color(0x2F6FED), danger: Color(0xD1343A))
+    var theme = Theme(isLight: false)
     var isMirrored = false
     var isEnabled = true
     /// Whether what is made now lies over something else, and isn't on glass that does.

@@ -5,6 +5,15 @@ import FontLayout
 public import LoomFlow
 import LoomFoundation
 package import LoomLayout
+import LoomLight
+
+/// Where something is that is shown over everything else.
+public enum OverlayPlace: Sendable {
+    /// Below what it belongs to, or above that where there is no room, and next to it, as a submenu.
+    case below, beside
+    /// In the middle of the window, or at one of its edges.
+    case center, bottom, trailing
+}
 
 extension UI {
     // MARK: - Arranging
@@ -128,21 +137,46 @@ extension UI {
         if self[isOpen] { popover(name, style, line: line, column: column, close: { $0[isOpen] = false }, body) }
     }
     /// The same, there as long as it is called.
-    /// - Parameter isCentered: Whether it is in the middle of the window instead.
+    ///
+    /// It grows out of the element it belongs to, unless its style has another transition.
     public mutating func popover(
-        _ name: String, _ style: Style = Style(), isCentered: Bool = false, line: UInt32 = #line, column: UInt32 = #column,
+        _ name: String, _ style: Style = Style(), at place: OverlayPlace = .below, line: UInt32 = #line, column: UInt32 = #column,
         close: @escaping Action, _ body: (inout UI) -> Void
     ) {
+        // What asks for an answer puts everything else out of focus.
+        if place != .below, place != .beside { veil(line, column) }
         let n = element(.popover, line, column)
         var s = style
         if s.look == Look() { s = s.padding(6).radius(16).glass(.floating) }
         s.box.isDetached = true
+        if s.manner.transition == nil {
+            s = s.transition(place == .bottom ? .move(.bottom).animation(.spring(duration: 0.4)) : place == .trailing ? .move(.trailing).animation(.spring(duration: 0.4))
+                : .scale(place == .center ? 1.06 : 0.86).combined(with: .opacity).animation(.spring(duration: 0.28, bounce: 0.12)))
+        }
+        // Where it grows from depends on where there is room for it.
+        if let known = tree.spaces[n]?.place.pivot { s.pivot = known }
         apply(s, to: n)
         describe(n, label: name)
         tree.actions[n] = Actions(named: [(Actions.close, close)])
-        tree.nodes[n].flags.set(.isCentered, isCentered)
-        if !tree.nodes[n].flags.contains(.isOverlay) { tree.nodes[n].flags.insert(.isOverlay); tree.overlays.append(n); tree.needsPaint = true }
+        tree.nodes[n].flags.set(.isCentered, place == .center); tree.nodes[n].flags.set(.isBeside, place == .beside)
+        tree.nodes[n].flags.set(.isBelow, place == .bottom); tree.nodes[n].flags.set(.isAtSide, place == .trailing)
+        lift(n)
         fill(n, body)
+    }
+    private mutating func veil(_ line: UInt32, _ column: UInt32) {
+        with(Identity(rawValue: 0x7E11)) { ui in
+            let n = ui.element(.none, line, column), isDark = ui.lighting.isDark
+            var s = Style.fill(Color(0, 0, 0, isDark ? 0.4 : 0.16)).glass(Glass(frost: 0.02, height: 0)).transition(.opacity.animation(.spring(duration: 0.3)))
+            s.box.isDetached = true
+            ui.apply(s, to: n)
+            ui.tree.nodes[n].flags.insert(.isVeil)
+            ui.lift(n)
+            ui.fill(n) { _ in }
+        }
+    }
+    /// Shows an element over everything else.
+    mutating func lift(_ n: Int32) {
+        if !tree.nodes[n].flags.contains(.isOverlay) { tree.nodes[n].flags.insert(.isOverlay); tree.overlays.append(n); tree.needsPaint = true }
     }
 
     // MARK: - Texts
@@ -155,7 +189,7 @@ extension UI {
         describe(n, label: string)
     }
     /// A text that is only a picture of what the element around it says.
-    mutating func caption(_ string: String, _ look: TextLook, line: UInt32 = #line, column: UInt32 = #column) {
+    package mutating func caption(_ string: String, _ look: TextLook, line: UInt32 = #line, column: UInt32 = #column) {
         // What a control is called is never cut off to make room for something else.
         setText(element(.none, line, column), string, look, .plain, isWhole: true)
     }
@@ -182,6 +216,31 @@ extension UI {
         default: a
         }
     }
+
+    /// A text whose letters come and go one by one when it changes, as the wheels of a counter do.
+    ///
+    /// They are told apart by how far they are from the end, so that in a number, the ones stay the ones.
+    public mutating func rolling(_ string: String, _ look: TextLook = .body, _ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column) {
+        let last = kept(line: line, column: column) { Before(string) }
+        let isUp = (string.count, string) >= (last.string.count, last.string), way = look.size * 0.7
+        last.string = string
+        func roll(_ y: Float) -> Transition { .offset(y: y).combined(with: .opacity).animation(.spring(duration: 0.4, bounce: 0.1)) }
+        let count = string.count
+        container(style.arranged(.row, align: .center), .text, string, line: line, column: column) { ui in
+            for (i, c) in string.enumerated() {
+                ui.with(id: count - i) { ui in
+                    ui.container(Style.plain.arranged(.stack, justify: .center, align: .center)) { ui in
+                        // Those that go do so the same way as those that come.
+                        ui.tree.redirect(ui.cursor.parent, to: roll(isUp ? -way : way))
+                        ui.with(id: c) { ui in
+                            ui.setText(ui.element(.none, #line, #column), String(c), look.tabular.lines(1), Style.transition(.asymmetric(roll(isUp ? way : -way), roll(isUp ? -way : way))), isWhole: true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    private final class Before { var string: String; init(_ s: String) { string = s } }
 
     // MARK: - For views
 

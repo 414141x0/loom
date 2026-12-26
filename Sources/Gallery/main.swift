@@ -7,6 +7,6 @@ import LoomFlow
 let model = Gallery()
 
 Program.run("Gallery", agents: .allowed) { app in
-    app.window("Gallery", width: 980, height: 720, shift: model.shift) { ui in model.body(&ui) }
+    app.window("Gallery", width: 980, height: 720) { ui in model.body(&ui) }
     if CommandLine.arguments.contains("two") { app.window("Second", width: 700, height: 500) { ui in model.body(&ui) } }
 }

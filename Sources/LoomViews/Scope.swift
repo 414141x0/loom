@@ -13,7 +13,7 @@ enum Scope {
     static var around = Around()
     /// What a body has read so far, or `nil` if none is being read.
     private static var reads: [any Readable]?
-    static var values = EnvironmentValues()
+    static var values = EnvironmentValues(now: Daylight(sun: Sun(altitude: 30, azimuth: 200)))
     private static var lastNumber: UInt64 = 0
     /// A number that is given only once.
     static func nextNumber() -> UInt64 { lastNumber += 1; return lastNumber }
@@ -33,7 +33,7 @@ enum Scope {
     static func reading<R>(_ ui: inout UI, _ body: () -> R) -> R {
         let outer = reads
         reads = []
-        values = EnvironmentValues(isNarrowNow: ui.isNarrowNow, isDay: ui.daylight.isDay)
+        values = EnvironmentValues(isNarrowNow: ui.isNarrowNow, colorScheme: ui.lighting.isDark ? .dark : .light, now: ui.currentDaylight.value)
         let result = body()
         for r in reads ?? [] { r.read(in: &ui) }
         reads = outer
@@ -71,7 +71,8 @@ enum Scope {
 /// What views get from those around them.
 struct Around {
     struct Look: Hashable {
-        var text = TextLook.body, color: Color?, button = UI.ButtonKind.plain
+        var text = TextLook.body, color: Color?, symbol = SymbolLook.symbol(16), button = UI.ButtonKind.plain
+        var showsTitles = true
         /// Room at the end of what scrolls, for what floats over it.
         var room: Float = 0
     }
@@ -79,7 +80,8 @@ struct Around {
     var key: KeyChord?
     /// Shows another page.
     var push: ((Page) -> Void)?
-    /// Closes the menu that a button is in.
+    /// Whether it is in a menu, and what closes that.
+    var isInMenu = false
     var done: (() -> Void)?
     /// Where the state of the view is whose body this is.
     var store: Store?

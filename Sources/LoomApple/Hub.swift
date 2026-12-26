@@ -100,7 +100,7 @@ nonisolated final class Hub: Sendable {
             }
         }
         // What was done is there before anybody hears of it, also when the window can't be seen and has no frames.
-        for w in used { if let s = surfaces[w]?.surface { s.update(at: s.ui.time); s.isPending = true; s.wake() } }
+        for w in used { if let s = surfaces[w]?.surface { s.update(at: s.ui.time); s.wake() } }
         for (c, a) in answers { reply(to: c, a) }
         // The others get an outline each could have had alone, and their answers are made on as many cores as the server has threads.
         for (window, jobs) in Dictionary(grouping: looks, by: { $0.window }) {

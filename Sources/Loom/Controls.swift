@@ -4,6 +4,7 @@
 public import LoomFlow
 import LoomFoundation
 import LoomLayout
+public import VectorSymbols
 
 extension UI {
     /// An element that can be used. All controls are made of this.
@@ -36,21 +37,35 @@ extension UI {
 
     public enum ButtonKind: Sendable { case plain, prominent, borderless }
 
+    /// - Parameters:
+    ///   - symbol: Stands before the title.
+    ///   - showsTitle: Whether the title can be seen, too. It is always said.
     public mutating func button(
-        _ title: String, _ kind: ButtonKind = .plain, isGrave: Bool = false, key: KeyChord? = nil, line: UInt32 = #line, column: UInt32 = #column,
-        action: @escaping Action
+        _ title: String, symbol: Symbol? = nil, _ kind: ButtonKind = .plain, isGrave: Bool = false, fills: Bool = false, showsTitle: Bool = true,
+        key: KeyChord? = nil, line: UInt32 = #line, column: UInt32 = #column, action: @escaping Action
     ) {
         let isOn = surroundings.isEnabled
-        pressable(title, look(of: kind, isGrave: isGrave), isGrave: isGrave, key: key, line: line, column: column, { ui in
-            var look = TextLook(13, Typeface(weight: 500)).lines(1)
-            look.color = isOn ? nil : ui.theme.text.opacity(0.4)
+        var s = look(of: kind, isGrave: isGrave)
+        // In a menu, titles are below each other.
+        if fills { s = s.width(.fill).padding(9, 5).radius(.concentric).justify(.start).gap(8) }
+        let isAlone = symbol != nil && (!showsTitle || title.isEmpty), title = title.isEmpty ? symbol?.name ?? "" : title
+        if isAlone { s = s.padding(7, 7) }
+        pressable(title, s, isGrave: isGrave, key: key, line: line, column: column, { ui in
+            var look = TextLook(13, Typeface(weight: fills ? 400 : 500)).lines(1)
+            look.color = isOn ? kind == .borderless && isGrave ? ui.theme.danger : nil : ui.theme.text.opacity(0.4)
             // What can't be taken back is said twice: by its colour, and by being bold.
             if isGrave, kind != .prominent { look.face.weight = 700 }
-            ui.caption(title, look)
+            if let symbol { ui.symbol(symbol, .beside(look)) }
+            if isAlone { ui.help(title) } else { ui.caption(title, look) }
         }, action: action)
     }
+    /// A small number or word on something, that wants to be seen.
+    public mutating func badge(_ text: String, line: UInt32 = #line, column: UInt32 = #column) {
+        let s = Style.padding(5, 1).minimum(width: 17).radius(9).fill(theme.danger).arranged(.row, justify: .center).reaction(.bounce, on: text)
+        container(s, line: line, column: column) { $0.caption(text, TextLook(10.5, Typeface(weight: 700)).color(.white).tabular) }
+    }
     package func look(of kind: ButtonKind, isGrave: Bool) -> Style {
-        let s = Style.padding(12, 5).radius(12).arranged(.row, justify: .center, align: .center)
+        let s = Style.padding(12, 5).gap(6).radius(12).arranged(.row, justify: .center, align: .center)
         return switch kind {
         case .plain: s.glass(Glass(frost: 0.4, height: 3))
         case .prominent: s.glass(.tinted(isGrave ? theme.danger : theme.accent))
@@ -72,7 +87,7 @@ extension UI {
         let accent = theme.accent, actions = Actions(press: flip, set: { set($0 == "on" || $0 == "true" || $0 == "1", &$1) })
         control(.toggle, .gap(8).arranged(.row, align: .center), title, value: isOn ? "on" : "off", state: isOn ? .on : [], actions, line, column) { ui in
             let track = Style.size(36, 20).radius(10).padding(2).glass(isOn ? .tinted(accent).height(-2) : .hollow)
-            ui.container(track.align(isOn ? .end : .start)) { $0.container(Style.size(18, 16).radius(8).glass(.knob).moves(.quick)) { _ in } }
+            ui.container(track.align(isOn ? .end : .start)) { $0.container(.knob(18, 16)) { _ in } }
             ui.caption(title, .body)
         }
     }
@@ -101,7 +116,7 @@ extension UI {
             ui.track(k)
             ui.container(Style.width(.fill).arranged(.row, align: .center)) { ui in
                 ui.container(.width(.fill(k))) { _ in }
-                ui.container(Style.size(16, 16).radius(8).glass(.knob)) { _ in }
+                ui.container(.knob(16, 16).moves(.none)) { _ in }
                 ui.container(.width(.fill(1 - k))) { _ in }
             }
         }
@@ -135,6 +150,19 @@ extension UI {
         tree.actions[n]?[name] = body
         if isNew { tree.touch(n) }
     }
+    /// Tells when a pointer comes over the element that is being made, and when it goes.
+    public mutating func onHover(_ body: @escaping (Bool, inout Edit) -> Void) { with { $0.hover = body } }
+    /// Tells when the element that is being made is pressed, and when it is let go.
+    public mutating func onTouch(_ body: @escaping (Bool, inout Edit) -> Void) { with { $0.touch = body } }
+    /// Says what the element that is being made is for, to those who wait over it. The first one makes them wait, those next to it don't.
+    public mutating func help(_ text: String) { with { $0.help = text } }
+    private mutating func with(_ change: (inout Actions) -> Void) {
+        let n = cursor.parent
+        var a = tree.actions[n] ?? Actions()
+        change(&a)
+        tree.actions[n] = a
+    }
+
     /// Lets the element that is being made follow a finger or a pressed pointer.
     public mutating func onDrag(_ body: @escaping (Drag, inout Edit) -> Void) {
         if !tree.actions.has(cursor.parent) { tree.actions[cursor.parent] = Actions() }

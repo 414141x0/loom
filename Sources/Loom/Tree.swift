@@ -18,6 +18,9 @@ struct Tree: ~Copyable {
     // What some elements have.
     var parts = Attached<Part>(), actions = Attached<Actions>(), spaces = Attached<Space>()
     var texts = Attached<TextBlock>(), arts = Attached<Art>(), fields = Attached<Field>(), lists = Attached<List>()
+    var manners = Attached<Manner>()
+    /// What an overlay is next to, if that isn't what it was made in.
+    var anchors = Attached<NodeID>()
     /// Values that programs keep for as long as an element is there.
     var kept = Attached<[Kept]>()
     /// Those who want to know how large an element is.
@@ -27,6 +30,8 @@ struct Tree: ~Copyable {
     var overlays: [Int32] = []
     /// Glass over something else than what it is in, in the order in which it came.
     var floats: [Int32] = []
+    /// Those that have come and have a way to do so, and those that go.
+    var arrived: [Int32] = [], leaving: [Int32] = []
     /// Elements that are kept from now on, or shown again.
     var turned: [Int32] = []
 
@@ -75,7 +80,8 @@ struct Tree: ~Copyable {
     mutating func release(_ n: Int32) {
         if spaces.has(n) || nodes[n].look.glass != nil { needsSpaces = true }
         parts[n] = nil; actions[n] = nil; spaces[n] = nil; texts[n] = nil; arts[n] = nil; fields[n] = nil; lists[n] = nil
-        kept[n] = nil; readers[n] = nil
+        kept[n] = nil; readers[n] = nil; manners[n] = nil; anchors[n] = nil
+        if nodes[n].flags.contains(.isLeaving) { leaving.removeAll { $0 == n } }
         if nodes[n].flags.contains(.floats) { floats.removeAll { $0 == n } }
         if nodes[n].flags.contains(.isOverlay) { overlays.removeAll { $0 == n }; needsPaint = true }
         nodes[n].key = .root
@@ -147,8 +153,9 @@ struct Tree: ~Copyable {
     var theme: Theme { parts[root]?.surroundings.theme ?? Surroundings().theme }
     /// The colours around an element.
     func theme(at n: Int32) -> Theme {
-        let t = theme
-        return Theme(isLight: nodes[n].flags.contains(.hasLightInk), accent: t.accent, danger: t.danger)
+        var t = theme
+        t.isLight = nodes[n].flags.contains(.hasLightInk)
+        return t
     }
 
     // MARK: - Places
@@ -158,22 +165,28 @@ struct Tree: ~Copyable {
         // The parts can be large, and only their sum small.
         var p = SIMD2<Double>(0, 0), i = n
         while i >= 0 {
-            p += SIMD2<Double>(boxes[i].origin)
+            p += SIMD2<Double>(boxes[i].origin + offset(of: i))
             if nodes[i].flags.contains(.isOverlay) { break }
             i = boxes[i].parent
             if i >= 0 { p -= scroll(of: i) }
         }
         return UI.Frame(x: Float(p.x), y: Float(p.y), width: max(boxes[n].size.x, 0), height: max(boxes[n].size.y, 0))
     }
+    /// How far from its place an element is seen once it rests.
+    @inline(__always) func offset(of n: Int32) -> SIMD2<Float> {
+        let s = spaces.slot(of: n)
+        guard s >= 0, let p = spaces[slot: s]?.place, !p.scrolls else { return .zero }
+        return SIMD2(p.pose.x, p.pose.y)
+    }
     /// How far what is in an element is scrolled.
     @inline(__always) func scroll(of n: Int32) -> SIMD2<Double> {
         let s = spaces.slot(of: n)
-        return s < 0 ? .zero : spaces[slot: s]?.scroll ?? .zero
+        return s < 0 ? .zero : spaces[slot: s]?.place.scroll ?? .zero
     }
 
     /// The innermost element at a place, of those on top. `isWanted` says which are wanted even though they don't show.
     func deepest(at p: SIMD2<Float>, _ isWanted: (BoxStyle) -> Bool = { _ in false }) -> Int32 {
-        for o in overlays.reversed() where frame(of: o).contains(p.x, p.y) { return descend(o, SIMD2(p - boxes[o].origin), isWanted) ?? o }
+        for o in overlays.reversed() where nodes[o].flags.isDisjoint(with: [.isLeaving, .isGhost]) && frame(of: o).contains(p.x, p.y) { return descend(o, SIMD2(p - boxes[o].origin), isWanted) ?? o }
         return descend(root, SIMD2(p), isWanted) ?? -1
     }
     /// - Parameter p: The place, from the corner of the element.
@@ -181,13 +194,13 @@ struct Tree: ~Copyable {
         let isInside = p.x >= 0 && p.y >= 0 && p.x < Double(boxes[n].size.x) && p.y < Double(boxes[n].size.y)
         var q = p
         if let s = spaces[n] {
-            if s.clips, !isInside { return nil }
-            q += s.scroll
+            if s.place.clips, !isInside { return nil }
+            q += s.place.scroll
         }
         var c = boxes[n].last
         while c >= 0 {
-            if !boxes.isAway(c, q), !boxes[c].style.isDetached, !boxes[c].isSkipped,
-               let found = descend(c, q - SIMD2(boxes[c].origin), isWanted) { return found }
+            if spaces.has(c) || !boxes.isAway(c, q), !boxes[c].style.isDetached, !boxes[c].isSkipped,
+               let found = descend(c, q - SIMD2(boxes[c].origin + offset(of: c)), isWanted) { return found }
             c = boxes[c].previous
         }
         guard isInside else { return nil }

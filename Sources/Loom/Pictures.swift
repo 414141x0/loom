@@ -1,9 +1,12 @@
 // Loom/Pictures.swift
 // Photos, symbols and drawings.
 
+import FontDrawing
 public import FontGraphics
 import LoomFoundation
 import LoomLayout
+public import LoomLight
+public import VectorSymbols
 
 public typealias Path = FontGraphics.Path
 public typealias Point = Point2D
@@ -17,7 +20,8 @@ extension Path {
     }
 }
 /// A drawing that is sharp at any size, from an SVG. What it draws in `currentColor` has the colour of the texts around it.
-public typealias Symbol = Picture
+public typealias Picture = FontGraphics.Picture
+public typealias Symbol = VectorSymbols.Symbol
 
 /// A picture made of pixels.
 public final class Photo: Sendable {
@@ -64,14 +68,65 @@ public struct Drawing: Equatable {
     }
 }
 
+/// Colours on a grid, with smooth ways between them.
+public struct ColorMesh: Hashable, Sendable {
+    let columns: Int, rows: Int
+    /// Row by row from the top left, in linear sRGB.
+    let colors: [SIMD3<Float>]
+    /// A lamp that shines in it: where, as a part of the size, and in which colour.
+    let lamp: SIMD2<Float>, lampColor: SIMD3<Float>
+
+    /// - Parameter colors: Row by row, from the top left.
+    public init(columns: Int, _ colors: [Color]) {
+        precondition(columns > 0 && !colors.isEmpty && colors.count.isMultiple(of: columns), "A mesh needs whole rows")
+        self.columns = columns; rows = colors.count / columns; self.colors = colors.map { $0.linear }; lamp = .zero; lampColor = .zero
+    }
+    public init(_ d: Daylight) { columns = Daylight.columns; rows = Daylight.rows; colors = d.sky; lamp = d.spot; lampColor = d.glow }
+}
+
+/// How a symbol is drawn. Written as a chain, like ``TextLook``.
+public struct SymbolLook: Hashable, Sendable {
+    var symbol = Symbol.circle
+    /// How wide and high it is, in points, and how thick, as fonts count that.
+    package var size: Float
+    var weight: Float = 500
+    /// The colour of texts around it, if it is `nil`.
+    package var ink: Color?
+    var effect = SymbolEffect.none, level: Float = 1
+    var draws = false, delay = 0.0
+    var cue: UInt64 = 0, reaction = SymbolReaction.bounce
+
+    public static func symbol(_ size: Float) -> SymbolLook { SymbolLook(size: size) }
+    /// One that fits to a text.
+    public static func beside(_ t: TextLook) -> SymbolLook { SymbolLook(size: (t.size * 1.3).rounded(), weight: Float(t.face.weight) + 50, ink: t.color) }
+    private func with(_ change: (inout SymbolLook) -> Void) -> SymbolLook { var l = self; change(&l); return l }
+    public func color(_ c: Color?) -> SymbolLook { with { $0.ink = c } }
+    /// 400 is regular, 700 is bold.
+    public func weight(_ w: Float) -> SymbolLook { with { $0.weight = w } }
+    public var bold: SymbolLook { weight(700) }
+    /// What it does as long as it is there.
+    public func effect(_ e: SymbolEffect) -> SymbolLook { with { $0.effect = e } }
+    /// How much of it is lit, layer by layer, from 0 to 1: how loud, how near.
+    public func level(_ v: Float) -> SymbolLook { with { $0.level = min(max(v, 0), 1) } }
+    /// Lets it be drawn with a pen when it comes, and when it becomes another one.
+    public func drawn(after delay: Double = 0) -> SymbolLook { with { $0.draws = true; $0.delay = delay } }
+    /// Does something short whenever a value is another one than before.
+    public func reaction(_ r: SymbolReaction, on value: some Hashable) -> SymbolLook { with { $0.reaction = r; $0.cue = Identity(value).rawValue } }
+
+    /// How thick its strokes are, in units of its square.
+    var thickness: Float { ((0.35 + weight / 330) * 16).rounded() / 16 }
+}
+
 /// What an element shows instead of a text.
 struct Art: Equatable {
     enum Kind: Equatable {
-        case photo(Photo), symbol(Symbol, Color?), drawing(Drawing)
+        case photo(Photo), picture(Picture, Color?), drawing(Drawing), symbol(SymbolLook), mesh(ColorMesh)
         static func == (a: Kind, b: Kind) -> Bool {
             switch (a, b) {
             case (.photo(let a), .photo(let b)): a === b
-            case (.symbol(let a, let c), .symbol(let b, let d)): a === b && c == d
+            case (.picture(let a, let c), .picture(let b, let d)): a === b && c == d
+            case (.symbol(let a), .symbol(let b)): a == b
+            case (.mesh(let a), .mesh(let b)): a == b
             case (.drawing(let a), .drawing(let b)): a == b
             default: false
             }
@@ -88,10 +143,32 @@ extension UI {
     ) {
         art(Art(kind: .photo(photo), fit: fit), label, style, SIMD2(Float(photo.width), Float(photo.height)), line, column)
     }
-    public mutating func symbol(
-        _ symbol: Symbol, _ color: Color? = nil, label: String = "", _ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column
+    /// A drawing that is sharp at any size.
+    public mutating func picture(
+        _ picture: Picture, _ color: Color? = nil, label: String = "", _ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column
     ) {
-        art(Art(kind: .symbol(symbol, color), fit: .fit), label, style, SIMD2(symbol.width, symbol.height), line, column)
+        art(Art(kind: .picture(picture, color), fit: .fit), label, style, SIMD2(picture.width, picture.height), line, column)
+    }
+    /// A symbol. When it becomes another one, one goes out of focus and the other comes into it.
+    ///
+    ///     ui.symbol(ui[isDone] ? .check : .circle, .symbol(16).bold)
+    /// - Parameter label: What it says, for those who can't see it. Next to a text that says it, it needs none.
+    public mutating func symbol(
+        _ symbol: Symbol, _ look: SymbolLook = .symbol(16), label: String = "", _ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column
+    ) {
+        var look = look
+        look.symbol = symbol
+        var s = style
+        if s.box.width == .fit { s.box.width = .points(look.size) }
+        art(Art(kind: .symbol(look), fit: .fit), label, s, SIMD2(look.size, look.size), line, column)
+    }
+    /// Many colours that run into each other.
+    public mutating func mesh(_ m: ColorMesh, _ style: Style = .fills(), line: UInt32 = #line, column: UInt32 = #column) {
+        art(Art(kind: .mesh(m), fit: .stretch), "", style, .zero, line, column)
+    }
+    /// The sky at a place and a time, with the sun in it.
+    public mutating func sky(_ d: Daylight, _ style: Style = .fills(), line: UInt32 = #line, column: UInt32 = #column) {
+        mesh(ColorMesh(d), style, line: line, column: column)
     }
     /// Something you draw. It is drawn again when it has another size, and when something it has read changes.
     public mutating func drawing(

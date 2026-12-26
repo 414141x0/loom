@@ -5,10 +5,10 @@ import Testing
 
 /// What an interface looks like, whatever it went through: the instances with their places on the screen.
 func picture(_ ui: borrowing UI) -> [Instance.Record] {
-    let words = ui.display.lightWords
+    let moment = ui.display.moment, table = ui.display.composition.table(moment), all = table.all, starts = table.starts.map { Int($0) }
     return ui.display.instances.compactMap { r in
         var r = r
-        let s = ui.display.records[Int(r[12])]
+        let s = moment.records[Int(r[12])]
         let kind = Instance(record: r).kind
         // Where in the atlas a glyph is depends on what was shown before. So does which spaces there are, and whether the bar of a list shows.
         if s.opacity == 0 { return nil }
@@ -17,13 +17,13 @@ func picture(_ ui: borrowing UI) -> [Instance.Record] {
         // Kinds of glass are numbered as they come. What matters is what the numbers stand for.
         if kind == .glass {
             var h = Hasher()
-            let m = words.materials + Int(r[6]) * 3, pane = Int(r[7])
-            h.combine(Array(words.all[m..<m + 3])); h.combine(s.frost > 0)
+            let m = starts[0] + Int(r[6]) * 3, pane = Int(r[7])
+            h.combine(Array(all[m..<m + 3])); h.combine(s.frost > 0)
             if pane > 0 {
-                let p = words.panes + (pane - 1) * 5, own = words.all[p + 1]
-                h.combine(words.all[p]); h.combine(own.x); h.combine(own.y); h.combine(own.w); h.combine(words.all[p + 2])
+                let p = starts[1] + (pane - 1) * 5, own = all[p + 1]
+                h.combine(all[p]); h.combine(own.x); h.combine(own.y); h.combine(own.w); h.combine(all[p + 2])
                 var near = Set<SIMD4<Float>>()
-                for i in 0..<Int(own.w) { near.insert(words.all[words.panes + Int(words.all[p + 3 + i / 4][i % 4]) * 5]) }
+                for i in 0..<Int(own.w) { near.insert(all[starts[1] + Int(all[p + 3 + i / 4][i % 4]) * 5]) }
                 h.combine(near)
             }
             let k = UInt32(truncatingIfNeeded: h.finalize())
@@ -67,9 +67,13 @@ extension UI {
     @Test func `nothing to do costs nothing`() {
         var ui = UI(fonts: fonts) { ui in ui.text("still") }
         ui.settle()
-        _ = ui.display.takeChangedInstances()
+        var d = Delivery()
+        ui.display.hand(over: &d)
         let changed = ui.update(width: 600, height: 400, scale: 2, time: 1)
         check(!changed && !ui.needsUpdate)
+        _ = d.takePatches(); var c = Composition(); _ = d.take(into: &c)
+        ui.display.hand(over: &d)
+        #expect(d.isEmpty)
         check(ui.work == UI.Work())
     }
 

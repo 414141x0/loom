@@ -74,6 +74,8 @@ public struct BoxStyle: Equatable, BitwiseCopyable, Sendable {
     public var padding = Edges()
     /// Between children.
     public var gap: Float = 0
+    /// Whether all children along the arrangement count as large as the largest, as the parts of one control do.
+    public var isEven = false
     /// Between lines, in a flow or a grid.
     public var lineGap: Float = 0
     /// The least width of a grid's columns.

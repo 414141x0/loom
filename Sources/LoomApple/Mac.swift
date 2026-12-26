@@ -7,6 +7,7 @@ import FontLayout
 import Loom
 import LoomFlow
 import LoomLayout
+import LoomLight
 import QuartzCore
 
 extension Program {
@@ -20,17 +21,15 @@ extension Program {
     }
 
     func open(_ w: Window) {
-        let v: HostView
-        do { v = try HostView(w.body) } catch { fatalError("The GPU can't be used: \(error)") }
+        let v = HostView(w.body)
         let n = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: w.width, height: w.height),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         n.title = w.title
         n.isReleasedWhenClosed = false
-        // The sky goes up to the edge. The title and its buttons are written on it.
+        // The interface goes up to the edge. The title and its buttons are written on it.
         n.titlebarAppearsTransparent = true
-        v.surface.shift = w.shift
-        v.surface.turned = { [weak n] in n?.appearance = NSAppearance(named: $0 ? .aqua : .darkAqua) }
+        v.surface.turned = { [weak n] in n?.appearance = $0.flatMap { NSAppearance(named: $0 ? .darkAqua : .aqua) } }
         n.contentView = v
         n.center()
         n.makeFirstResponder(v)
@@ -97,16 +96,17 @@ final class Menus: NSObject, NSMenuDelegate {
 /// What is in a window.
 final class HostView: NSView, @MainActor NSTextInputClient {
     let surface: Surface
-    private var link: CADisplayLink?
+    /// What the fingers did last on the trackpad.
+    private var strokes: [(time: Double, dx: Float, dy: Float)] = []
     private var zoom = 1.0 { didSet { fit() } }
     private var known: [NodeID: AccessElement] = [:], top: [AccessElement] = [], hasReader = false
 
-    init(_ body: @escaping (inout UI) -> Void) throws {
-        surface = try Surface(body)
+    init(_ body: @escaping (inout UI) -> Void) {
+        surface = Surface(Program.appearance, body)
         super.init(frame: .zero)
         wantsLayer = true
-        layer = surface.layer
-        surface.wake = { [weak self] in self?.link?.isPaused = false }
+        layer = surface.stage.layer
+        listen()
         if let l = NSLocale.preferredLanguages.first { surface.ui.setLocale(Locale(l)) }
     }
     required init?(coder: NSCoder) { nil }
@@ -119,28 +119,29 @@ final class HostView: NSView, @MainActor NSTextInputClient {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        link?.invalidate()
-        surface.isShown = home != nil
-        guard home != nil else { return }
-        link = displayLink(target: self, selector: #selector(tick))
-        link?.add(to: .main, forMode: .common)
         fit()
+        surface.show(with: home == nil ? nil : displayLink(target: surface.stage, selector: #selector(Stage.frame)))
     }
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); fit() }
     override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); fit() }
     private func fit() {
         surface.ui.setInsets(Edges(top: surface.inside(safeAreaInsets.top)))
         surface.resize(width: bounds.width, height: bounds.height, scale: Double(home?.backingScaleFactor ?? 2), zoom: zoom)
-        surface.wake()
-        // While a corner is dragged, the picture has to be there together with the window's new size.
-        if inLiveResize {
-            surface.layer.presentsWithTransaction = true; surface.draw(at: CACurrentMediaTime()); surface.layer.presentsWithTransaction = false
-        }
+        if inLiveResize { surface.refreshNow() }
     }
-    @objc private func tick(_ l: CADisplayLink) {
-        surface.draw(at: l.targetTimestamp)
-        // Without anything to do there are no frames, and the processor sleeps.
-        if !surface.needsFrame { l.isPaused = true }
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        // What the window was told to look like is no choice of the person.
+        if home?.appearance == nil { surface.isSystemDark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+    }
+    /// Takes in what the person has told the system about motion and contrast.
+    private func listen() {
+        heed()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(heed), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+    }
+    @objc private func heed() {
+        let w = NSWorkspace.shared
+        surface.with { $0.setNeeds(lessMotion: w.accessibilityDisplayShouldReduceMotion, moreContrast: w.accessibilityDisplayShouldIncreaseContrast) }
     }
 
     @objc func zoomIn(_ sender: Any?) { zoom = min(zoom * 1.1, 3) }
@@ -167,9 +168,24 @@ final class HostView: NSView, @MainActor NSTextInputClient {
     override func rightMouseDown(with e: NSEvent) { pass(.menu, e) }
     override func mouseExited(with e: NSEvent) { pass(.left, e) }
     override func scrollWheel(with e: NSEvent) {
+        // It goes on by itself, on the thread that paints. The system's own events for that would stop when this thread is busy.
+        if !e.momentumPhase.isEmpty { return }
         let k = e.hasPreciseScrollingDeltas ? 1.0 : 16.0, p = convert(e.locationInWindow, from: nil)
         let x = surface.inside(p.x), y = surface.inside(p.y), dx = surface.inside(e.scrollingDeltaX * k), dy = surface.inside(e.scrollingDeltaY * k)
-        surface.with { $0.scroll(x: x, y: y, dx: dx, dy: dy) }
+        switch e.phase {
+        case []: surface.with { $0.scroll(x: x, y: y, dx: dx, dy: dy) }
+        case .began, .mayBegin:
+            strokes = [(e.timestamp, dx, dy)]
+            surface.with { $0.scroll(x: x, y: y, dx: 0, dy: 0, .began); $0.scroll(x: x, y: y, dx: dx, dy: dy, .moved) }
+        case .ended, .cancelled:
+            // How fast it was: what it has done in the last tenth of a second.
+            let recent = strokes.filter { e.timestamp - $0.time < 0.1 }, t = Float(max(e.timestamp - (recent.first?.time ?? e.timestamp), 0.016))
+            let v = recent.dropFirst().reduce(SIMD2<Float>.zero) { $0 + SIMD2($1.dx, $1.dy) } / t
+            surface.with { $0.scroll(x: x, y: y, dx: v.x, dy: v.y, .ended) }
+        default:
+            strokes.append((e.timestamp, dx, dy)); if strokes.count > 32 { strokes.removeFirst(16) }
+            surface.with { $0.scroll(x: x, y: y, dx: dx, dy: dy, .moved) }
+        }
     }
 
     // MARK: - Keys
