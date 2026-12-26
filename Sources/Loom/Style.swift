@@ -250,7 +250,7 @@ extension Style {
 extension Style {
     /// Something to take hold of. It is made of ivory, not of glass: whatever is under it, it looks the same.
     static func knob(_ width: Float, _ height: Float) -> Style {
-        Style.size(width, height).radius(height / 2).fill(.white, Color(0xE9EAEE)).shadow(Shadow(Color(0, 0, 0, 0.32), blur: 3, y: 1)).moves(.snappy)
+        Style.size(width, height).radius(height / 2).fill(.white, Color(0xE9EAEE)).shadow(Shadow(Color(0, 0, 0, 0.32), blur: 3, y: 1)).moves(.quick)
     }
 }
 

@@ -250,7 +250,7 @@ extension UI {
         let width = max(Float(longest) * 6.6 + 46, Float(p.names[i].count) * 7 + 24), x = g.x(i), isBefore = x > g.width / 2
         with(id: "card") { ui in
             // It leaves the place that it is about free.
-            ui.column(Style.width(width).padding(11, 8).gap(3).radius(13).align(.stretch).glass(.floating).place(g.left(isBefore ? max(x - width - 26, 0) : x + 26, width), g.top).moves(.snappy).transition(.opacity)) { ui in
+            ui.column(Style.width(width).padding(11, 8).gap(3).radius(13).align(.stretch).glass(.floating).place(g.left(isBefore ? max(x - width - 26, 0) : x + 26, width), g.top).moves(.quick).transition(.opacity)) { ui in
                 ui.caption(p.names[i], TextLook.caption.secondary)
                 for (k, s) in p.series.enumerated() {
                     ui.with(id: k) { ui in

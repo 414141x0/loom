@@ -233,7 +233,7 @@ extension UI {
             guard let h = ui[ui.help], ui.tree.isAlive(h.at) else { return }
             ui.with(id: h.at) { ui in
                 let n = ui.element(.none, #line, #column)
-                var s = Style.padding(8, 4).radius(.control).glass(.floating).transition(.opacity.animation(.snappy).delay(h.isWarm ? 0 : 0.6))
+                var s = Style.padding(8, 4).radius(.control).glass(.floating).transition(.opacity.animation(.quick).delay(h.isWarm ? 0 : 0.6))
                 s.box.isDetached = true
                 ui.apply(s, to: n)
                 ui.tree.anchors[n] = h.at

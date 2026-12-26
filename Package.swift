@@ -11,6 +11,8 @@ let safe: [SwiftSetting] = [
 let main = safe + [.defaultIsolation(MainActor.self)]
 
 func font(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-font") } }
+/// Springs and curves as functions of time.
+let timing: [Target.Dependency] = [.product(name: "Timing", package: "swift-ca")]
 let symbols: [Target.Dependency] = [.product(name: "VectorSymbols", package: "swift-symbols")]
 func gpu(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-gpu") } }
 
@@ -24,6 +26,7 @@ let package = Package(
         .library(name: $0, targets: [$0])
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
+        .package(url: "https://github.com/414141x0/swift-ca.git", from: "0.1.0"),
         .package(url: "https://github.com/414141x0/swift-font.git", from: "0.2.1"),
         .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.2.1"),
         .package(url: "https://github.com/414141x0/swift-symbols.git", from: "0.2.0"),
@@ -38,7 +41,7 @@ let package = Package(
             name: "Loom",
             dependencies: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight"]
                 + font("FontCore", "FontShaper", "FontLayout", "FontGraphics", "FontDrawing")
-                + symbols,
+                + symbols + timing,
             swiftSettings: safe),
         .target(name: "LoomGPU", dependencies: ["Loom"] + gpu("GPU"), swiftSettings: safe),
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),

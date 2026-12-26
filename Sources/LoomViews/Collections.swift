@@ -118,7 +118,7 @@ private struct Lifted<Content: View>: Primitive {
         var s = box.holder.width(.fill).align(.stretch).offset(0, away).moves(isHeld ? .none : .smooth).raised(isHeld).radius(.card)
         if isHeld { s = s.shadow(Shadow(Color(0, 0, 0, 0.3), blur: 18, y: 8)) }
         ui.container(s) { ui in
-            ui.container(Style.width(.fill).align(.stretch).scale(isHeld ? 1.03 : 1).moves(.snappy)) { content.make(in: &$0) }
+            ui.container(Style.width(.fill).align(.stretch).scale(isHeld ? 1.03 : 1).moves(.quick)) { content.make(in: &$0) }
         }
     }
 }
@@ -167,7 +167,7 @@ public struct TokenField: View {
                     Button("Remove \(t)", symbol: .cross) { tokens.removeAll { $0 == t } }.titles(false).buttonStyle(.bare).symbolStyle(.symbol(11).bold)
                 }
                 .padding(.leading, 9).padding(.trailing, 5).padding(.vertical, 3)
-                .glass(radius: .control).animation(.snappy).transition(.scale(0.7).combined(with: .opacity))
+                .glass(radius: .control).animation(.quick).transition(.scale(0.7).combined(with: .opacity))
             }
             TextField(title, text: $text).plain()
                 .onSubmit {
@@ -243,7 +243,7 @@ public struct Table<Row: Identifiable>: View {
                 HStack(spacing: 4) {
                     if columns[i].isNumber { Spacer() }
                     Text(columns[i].title).font(TextLook.caption.bold).lineLimit(1)
-                    if order?.column == i { Image(.chevronUp).symbolStyle(.symbol(10).bold).rotationEffect(turns: order?.isDown == true ? 0.5 : 0).animation(.snappy) }
+                    if order?.column == i { Image(.chevronUp).symbolStyle(.symbol(10).bold).rotationEffect(turns: order?.isDown == true ? 0.5 : 0).animation(.quick) }
                     if !columns[i].isNumber { Spacer() }
                 }
                 .frame(maxWidth: .infinity)

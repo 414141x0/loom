@@ -271,7 +271,7 @@ public struct DisclosureGroup<Content: View>: View {
         VStack(alignment: .leading, spacing: 4) {
             Button(title, action: { isOpen.toggle() }) {
                 HStack(spacing: 6) {
-                    Image(.chevronForward).symbolStyle(.symbol(11).bold).rotationEffect(turns: isOpen ? 0.25 : 0).animation(.snappy)
+                    Image(.chevronForward).symbolStyle(.symbol(11).bold).rotationEffect(turns: isOpen ? 0.25 : 0).animation(.quick)
                     if let symbol { Label(title, symbol: symbol) } else { Text(title) }
                 }
             }

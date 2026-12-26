@@ -58,8 +58,8 @@ extension Tree {
         let to = scrollable(n, p)
         if to == s.scroll { return false }
         let way = s.scroll - to
-        spaces[n]?.place.glide = glides ? s.glide.onward(.smooth, by: Float(way.y), at: time) : .none
-        spaces[n]?.place.x = glides ? s.x.onward(.smooth, by: Float(way.x), at: time) : .none
+        spaces[n]?.place.glide = glides ? s.glide.onward(.smooth(duration: 0.35), by: Float(way.y), at: time) : .none
+        spaces[n]?.place.x = glides ? s.x.onward(.smooth(duration: 0.35), by: Float(way.x), at: time) : .none
         spaces[n]?.place.scroll = to
         spaces[n]?.place.scrolled = time
         needsSpaces = true

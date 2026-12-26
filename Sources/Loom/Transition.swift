@@ -22,7 +22,7 @@ public struct Transition: Equatable, BitwiseCopyable, Sendable {
                 opacity: fades ? 0 : here.opacity, zoom: zooms ? 1 : 0)
         }
     }
-    var enter = Away(), leave = Away(), entering = Animation.smooth, leaving = Animation.snappy, isAlways = false
+    var enter = Away(), leave = Away(), entering = Animation.smooth, leaving = Animation.quick, isAlways = false
     private init(_ a: Away) { enter = a; leave = a }
 
     /// There at once, and gone at once.

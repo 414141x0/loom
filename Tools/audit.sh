@@ -13,7 +13,7 @@ own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImp
 failed=0
 
 # What these stand on has its own audit. Here it only has to be there.
-packages=(SIMDKit GPU Raster CG FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols)
+packages=(SIMDKit GPU Raster CG FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
 for m in $packages; do
     sources=($root/.build/checkouts/*/Sources/$m(N))
     # It takes minutes and hardly ever changes.
