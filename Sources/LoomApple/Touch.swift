@@ -211,7 +211,7 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
     }
     fileprivate func onScreen(_ f: UI.Frame) -> CGRect {
-        UIAccessibility.convertToScreenCoordinates(surface.outside(f).offsetBy(dx: surface.layer.frame.minX, dy: surface.layer.frame.minY), in: self)
+        UIAccessibility.convertToScreenCoordinates(surface.outside(f).offsetBy(dx: surface.stage.layer.frame.minX, dy: surface.stage.layer.frame.minY), in: self)
     }
 }
 

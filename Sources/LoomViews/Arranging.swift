@@ -92,7 +92,7 @@ public struct Section<Content: View>: Primitive {
     public init(_ title: String = "", @ViewBuilder content: () -> Content) { self.title = title; self.content = content() }
     public func _make(_ box: Box, _ ui: inout UI) {
         ui.apart(box) { ui in
-            ui.container(Style.width(.fill).gap(6).align(.stretch), .group, title) { ui in
+            ui.container(Style.width(.fill).gap(6).align(.stretch), title.isEmpty ? .none : .group, title) { ui in
                 if !title.isEmpty { ui.text(title, TextLook.caption.secondary.bold, .padding(12, 0)) }
                 ui.container(Style.padding(14).gap(10).radius(18).glass().align(.stretch)) { content.make(in: &$0) }
             }
