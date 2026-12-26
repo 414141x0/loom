@@ -114,7 +114,7 @@ struct Row: View, Hashable {
 
     @Test func `there is one element for a text with glass and padding, and two where it takes them`() {
         let one = interface(Text("a").padding(8).glass()), two = interface(Text("a").glass().padding(8)), none = interface(Text("a"))
-        #expect(one.boxes.count == none.boxes.count && two.boxes.count == none.boxes.count + 1)
+        #expect(one.tree.boxes.count == none.tree.boxes.count && two.tree.boxes.count == none.tree.boxes.count + 1)
     }
 
     @Test func `room goes where it is wanted`() {
@@ -184,13 +184,13 @@ struct Row: View, Hashable {
 
     @Test func `lists make only what can be seen`() {
         var ui = interface(List(0..<1_000_000, id: \.self, name: "All") { i in HStack { Text("row \(i)"); Spacer(); Text("\(i % 7)") } })
-        #expect(ui.boxes.count < 250 && ui.labels.contains("row 3"))
+        #expect(ui.tree.boxes.count < 250 && ui.labels.contains("row 3"))
     }
 
     @Test func `glass in a group runs together through views around it`() {
         struct Drop: View { let c: UInt32; var body: some View { Color.clear.frame(width: 40, height: 40).glass(Color(c), radius: 20) } }
         let ui = interface(GlassGroup(spacing: 12) { HStack(spacing: 4) { Drop(c: 0xFF0000); Drop(c: 0x0000FF) } })
-        let w = ui.lightWords
-        #expect(ui.glazier.panes.all.compactMap { $0 }.count == 2 && w.all[w.panes + 1].w == 1)
+        let w = ui.display.lightWords
+        #expect(ui.display.glazier.panes.count == 2 && w.all[w.panes + 1].w == 1)
     }
 }

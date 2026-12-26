@@ -28,13 +28,13 @@ let package = Package(
         .target(name: "LoomFoundation", swiftSettings: safe),
         .target(name: "LoomFlow", dependencies: ["LoomFoundation"], swiftSettings: safe),
         .target(name: "LoomLayout", dependencies: ["LoomFoundation"], swiftSettings: safe),
-        .target(name: "LoomLight", swiftSettings: safe),
+        .target(name: "LoomLight", dependencies: ["LoomFoundation"], swiftSettings: safe),
         .target(name: "Loom", dependencies: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", font("FontCore"), font("FontShaper"), font("FontLayout"), font("FontGraphics"), font("FontDrawing")], swiftSettings: safe),
         .target(name: "LoomGPU", dependencies: ["Loom", .product(name: "GPU", package: "swift-gpu")], swiftSettings: safe),
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),
 
         // Views with a body, state and bindings. They need a main actor, which Embedded Swift doesn't have, and no platform either.
-        .target(name: "LoomViews", dependencies: ["Loom", "LoomFlow", "LoomLayout", "LoomLight"], swiftSettings: safe + [.defaultIsolation(MainActor.self)]),
+        .target(name: "LoomViews", dependencies: ["LoomFoundation", "Loom", "LoomFlow", "LoomLayout", "LoomLight"], swiftSettings: safe + [.defaultIsolation(MainActor.self)]),
 
         // The platform.
         .target(name: "LoomApple", dependencies: ["Loom", "LoomViews", "LoomFlow", "LoomLayout", "LoomLight", "LoomGPU", "LoomAgents", font("FontSystem"), font("FontLayout"), font("FontGraphics"), font("FontCore"), .product(name: "GPUMetal", package: "swift-gpu"), .product(name: "GPU", package: "swift-gpu")], swiftSettings: safe + [.defaultIsolation(MainActor.self)]),
@@ -42,6 +42,6 @@ let package = Package(
         .executableTarget(name: "Gallery", dependencies: ["LoomApple", "Loom", "LoomFlow"], swiftSettings: safe + [.defaultIsolation(MainActor.self)]),
         .executableTarget(name: "Notes", dependencies: ["LoomApple", "Loom", "LoomViews"], swiftSettings: safe + [.defaultIsolation(MainActor.self)]),
         .executableTarget(name: "LoomBench", dependencies: ["Loom", "LoomViews", "LoomFlow", "LoomLayout", "LoomLight", "LoomGPU", "LoomAgents", font("FontSystem"), font("FontLayout"), font("FontGraphics"), font("FontCore"), .product(name: "GPUMetal", package: "swift-gpu"), .product(name: "GPU", package: "swift-gpu")], swiftSettings: safe),
-        .testTarget(name: "LoomTests", dependencies: ["Loom", "LoomViews", "LoomFlow", "LoomLayout", "LoomLight", "LoomGPU", "LoomAgents", font("FontSystem"), font("FontLayout"), font("FontGraphics"), font("FontCore"), .product(name: "GPUMetal", package: "swift-gpu"), .product(name: "GPU", package: "swift-gpu")], swiftSettings: safe),
+        .testTarget(name: "LoomTests", dependencies: ["LoomFoundation", "Loom", "LoomViews", "LoomFlow", "LoomLayout", "LoomLight", "LoomGPU", "LoomAgents", font("FontSystem"), font("FontLayout"), font("FontGraphics"), font("FontCore"), .product(name: "GPUMetal", package: "swift-gpu"), .product(name: "GPU", package: "swift-gpu")], swiftSettings: safe),
     ]
 )

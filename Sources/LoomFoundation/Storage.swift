@@ -46,9 +46,12 @@ extension UniqueArray where Element: ~Copyable {
 ///     texts[node]?.color = .red        // changes it in place
 ///     texts[node] = nil                // takes it away
 ///
+/// The values are close together in slots, so that going through all of them doesn't touch the elements that have none.
 /// A kind of value that nobody uses costs nothing.
 @frozen public struct Attached<Value>: ~Copyable {
     @usableFromInline var slots = Slots<Value>()
+    /// The element of each slot, or -1.
+    @usableFromInline var elements = UniqueArray<Int32>()
     /// The slot of each element, or -1. As long as it has to be.
     @usableFromInline var places = UniqueArray<Int32>()
 
@@ -57,20 +60,6 @@ extension UniqueArray where Element: ~Copyable {
     /// How many elements have a value.
     @inlinable public var count: Int { slots.count }
     @inlinable public var isEmpty: Bool { slots.count == 0 }
-    /// All slots are less than this.
-    @inlinable public var limit: Int32 { slots.limit }
-
-    /// The number of an element's value among the values, or -1. It stays the same as long as the value is there.
-    @inlinable @inline(__always)
-    public func slot(of element: Int32) -> Int32 { Int(element) < places.count ? places[element] : -1 }
-
-    /// The value in a slot.
-    @inlinable public subscript(slot i: Int32) -> Value? {
-        _read { yield slots[i] }
-        _modify { yield &slots[i] }
-    }
-
-    @inlinable public func has(_ element: Int32) -> Bool { slot(of: element) >= 0 }
 
     @inlinable public subscript(_ element: Int32) -> Value? {
         get { let s = slot(of: element); return s < 0 ? nil : slots[s] }
@@ -78,7 +67,7 @@ extension UniqueArray where Element: ~Copyable {
             let s = slot(of: element)
             if s >= 0 {
                 yield &slots[s]
-                if slots[s] == nil { slots.remove(s); places[element] = -1 }
+                if slots[s] == nil { slots.remove(s); elements[s] = -1; places[element] = -1 }
             } else {
                 var new: Value?
                 yield &new
@@ -86,9 +75,26 @@ extension UniqueArray where Element: ~Copyable {
             }
         }
     }
+    @inlinable public func has(_ element: Int32) -> Bool { slot(of: element) >= 0 }
 
     @usableFromInline mutating func attach(_ value: Value, to element: Int32) {
         while places.count <= Int(element) { places.append(-1) }
-        places[element] = slots.insert(value)
+        let s = slots.insert(value)
+        if Int(s) == elements.count { elements.append(element) } else { elements[s] = element }
+        places[element] = s
+    }
+
+    // MARK: Slots
+
+    /// All slots, also those that are free.
+    @inlinable public var allSlots: Range<Int32> { 0..<slots.limit }
+    /// Where the value of an element is, or -1. It stays there as long as it is attached.
+    @inlinable @inline(__always)
+    public func slot(of element: Int32) -> Int32 { Int(element) < places.count ? places[element] : -1 }
+    /// Whose value is in a slot, or -1 if it is free.
+    @inlinable public func element(at slot: Int32) -> Int32 { elements[slot] }
+    @inlinable public subscript(slot s: Int32) -> Value? {
+        _read { yield slots[s] }
+        _modify { yield &slots[s] }
     }
 }

@@ -1,6 +1,8 @@
 // LoomLight/Pigment.swift
 // What gives glass its colour, and what light does in a sheet of it.
 
+import LoomFoundation
+
 /// What gives a material its colour: how much of the light it swallows and how much it throws back on the way through.
 ///
 /// Both add up when pigments are mixed. That is all there is to mixing paint (Kubelka and Munk, 1931), and why the result

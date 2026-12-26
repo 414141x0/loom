@@ -1,6 +1,7 @@
 // Loom/Style.swift
 // What an element looks like, and how much room it takes.
 
+import LoomFoundation
 import LoomLight
 public import LoomLayout
 
@@ -18,8 +19,10 @@ public struct Color: Equatable, Hashable, BitwiseCopyable, Sendable {
     public static let clear = Color(bits: 0), black = Color(0), white = Color(0xFFFFFF)
 
     public var opacity: Float { Float(bits &>> 24) / 255 }
-    /// In linear sRGB.
-    var linear: SIMD3<Float> { SIMD3(LoomLight.linear(fromSRGB: Float(bits & 255) / 255), LoomLight.linear(fromSRGB: Float(bits &>> 8 & 255) / 255), LoomLight.linear(fromSRGB: Float(bits &>> 16 & 255) / 255)) }
+    /// Red, green, blue and opacity, from 0 to 1.
+    var components: SIMD4<Float> { SIMD4<Float>(SIMD4(bits, bits &>> 8, bits &>> 16, bits &>> 24) & 0xFF) / 255 }
+    /// Red, green and blue in linear sRGB.
+    var linear: SIMD3<Float> { let c = components; return SIMD3(LoomFoundation.linear(fromSRGB: c.x), LoomFoundation.linear(fromSRGB: c.y), LoomFoundation.linear(fromSRGB: c.z)) }
     public var isClear: Bool { bits &>> 24 == 0 }
     public func opacity(_ v: Float) -> Color { Color(bits: bits & 0xFF_FFFF | UInt32(min(max(opacity * v, 0), 1) * 255 + 0.5) &<< 24) }
 }
@@ -61,8 +64,8 @@ public struct Glass: Equatable, Hashable, BitwiseCopyable, Sendable {
         let p = Pigment(masstone: color.linear)
         return Pigment(absorption: p.absorption * max(depth, 0), scattering: max(frost, 0))
     }
-    /// Whether what is written on it is written in light ink. By night, everything is. By day, what is on dark glass.
-    func hasLightInk(isDay: Bool) -> Bool { !isDay || Sheet(pigment).seen(over: Spectrum(repeating: 0.5), in: Spectrum(repeating: 0.93)).luminance < 0.19 }
+    /// Whether it is so dark that by day, what is written on it is written in light ink.
+    var hasLightInkByDay: Bool { Sheet(pigment).seen(over: Spectrum(repeating: 0.5), in: Spectrum(repeating: 0.93)).luminance < 0.19 }
 }
 
 /// What is drawn for an element itself.
@@ -94,7 +97,6 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     package var hugs = false
     /// Whether it is only there to hold something: glass in it is on the level of what is around it.
     package var isWrapper = false
-    /// Whether children are in a row or so was said here, not by the element.
     public init() {}
     public static let plain = Style()
 
@@ -190,7 +192,7 @@ extension Style {
 /// The colours of an interface. Those of texts and lines follow from the glass they are on and the hour.
 public struct Theme: Equatable, BitwiseCopyable, Sendable {
     /// Whether ink is light here.
-    public private(set) var isLight: Bool
+    public internal(set) var isLight: Bool
     public var accent = Color(0x2F6FED), danger = Color(0xD1343A)
     init(isLight: Bool, accent: Color, danger: Color) { self.isLight = isLight; self.accent = accent; self.danger = danger }
 

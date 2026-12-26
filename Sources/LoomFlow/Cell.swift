@@ -14,8 +14,13 @@ public final class Cell<Value> {
     private var first: Seat?, others: [Seat] = []
     /// Whether changes to it can be taken back.
     let isUndoable: Bool
+    /// Whether a new value may be taken for the old one, so that writing it changes nothing.
+    let isSame: ((Value, Value) -> Bool)?
 
-    public init(_ value: Value, undoable: Bool = false) { self.value = value; isUndoable = undoable }
+    /// - Parameter undoable: Whether changes to it can be taken back.
+    public init(_ value: Value, undoable: Bool = false) { self.value = value; isUndoable = undoable; isSame = nil }
+    /// Writing the same value again changes nothing.
+    public init(_ value: Value, undoable: Bool = false) where Value: Equatable { self.value = value; isUndoable = undoable; isSame = { $0 == $1 } }
 
     /// Before anybody has read it.
     package func set(_ v: Value) { value = v }
@@ -130,6 +135,7 @@ public struct Edit: ~Copyable {
     public var isUndoable: Bool { !past.isEmpty }
 
     private mutating func write<Value>(_ cell: Cell<Value>, _ new: Value) {
+        if let isSame = cell.isSame, isSame(cell.value, new) { return }
         if cell.isUndoable {
             let old = cell.value
             past.append { $0.write(cell, old) }
@@ -141,10 +147,6 @@ public struct Edit: ~Copyable {
     public subscript<Value>(_ cell: Cell<Value>) -> Value {
         get { cell.value }
         set { write(cell, newValue) }
-    }
-    public subscript<Value: Equatable>(_ cell: Cell<Value>) -> Value {
-        get { cell.value }
-        set { if newValue != cell.value { write(cell, newValue) } }
     }
 }
 

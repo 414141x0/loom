@@ -15,7 +15,7 @@ public struct Instance: Equatable, BitwiseCopyable, Sendable {
     ///   - frame: Left, top, right and bottom in quarters of a pixel, in its space.
     ///   - other: The border of a box, the lower colour of a gradient, the kind of glass and its place among those that run together, or how many pixels the distances of a glyph go (the bits of a `Float`).
     ///   - source: Where in the atlas, and how large there.
-    ///   - detail: The width of a border in quarters of a pixel, the page of the atlas, or for glass whether it floats (1), is under the pointer (2), pressed (4), or a hollow (8).
+    ///   - detail: The width of a border in quarters of a pixel, the page of the atlas, or the `GlassFlags`.
     ///   - radius: Of the corners, in quarters of a pixel.
     ///   - blur: How far a shadow is blurred or glass stands out, in quarters of a pixel.
     init(_ kind: Kind, _ frame: SIMD4<Int16>, _ color: Color, space: Int, other: UInt32 = 0, source: SIMD4<UInt16> = .zero, detail: UInt8 = 0, radius: UInt16 = 0, blur: UInt16 = 0) {
@@ -26,6 +26,17 @@ public struct Instance: Equatable, BitwiseCopyable, Sendable {
     }
 
     public init(record: Record) { self.record = record }
+    /// What moves an instance, in quarters of a pixel.
+    static func offset(_ d: SIMD2<Int32>) -> Record {
+        let x = UInt16(truncatingIfNeeded: d.x), y = UInt16(truncatingIfNeeded: d.y)
+        return Record(x, y, x, y, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    }
+
+    /// What the shader has to know of a piece of glass.
+    struct GlassFlags: OptionSet {
+        let rawValue: UInt8
+        static let floats = GlassFlags(rawValue: 1), isLit = GlassFlags(rawValue: 2), isDown = GlassFlags(rawValue: 4), isHollow = GlassFlags(rawValue: 8)
+    }
 
     public var frame: SIMD4<Int16> { SIMD4(truncatingIfNeeded: record.lowHalf.lowHalf) }
     public var color: Color { Color(bits: UInt32(record[4]) | UInt32(record[5]) &<< 16) }

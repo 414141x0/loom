@@ -1,0 +1,161 @@
+// Loom/Atlas.swift
+// Pictures of glyphs, symbols, photos and drawings, on pages that the GPU keeps.
+
+import FontCore
+import FontDrawing
+import FontGraphics
+import FontLayout
+import LoomFoundation
+import LoomLayout
+
+/// Keeps pictures of everything that isn't a box or glass.
+struct Atlas: ~Copyable {
+    /// Coloured glyphs have the first pages, photos and drawings those after them.
+    static let glyphPages = 8, pictureSize: Float = 2046
+
+    var glyphs: GlyphCache
+    var pictures = ImageAtlas(width: 2048, height: 2048, channels: 4, maximumPages: 4)
+    /// Photos in the sizes in which they were needed. Each step is smaller than the one before by the square root of 2.
+    private var photos: [PhotoSize: ImageAtlas.Handle] = [:]
+    private struct PhotoSize: Hashable { var photo: ObjectIdentifier, step: Int }
+    /// Whether something had no room any more.
+    var isFull = false
+
+    init() {
+        var o = GlyphCacheOptions()
+        o.distancesAbove = 64; o.pageSize = 2048; o.maximumPages = Self.glyphPages
+        glyphs = GlyphCache(o)
+    }
+    /// Lets go of what wasn't used since this was called last.
+    mutating func forgetUnused() { glyphs.nextFrame(); pictures.nextFrame() }
+
+    /// Adds the glyphs of a text to a list. Returns whether some of it was too far away.
+    mutating func write(
+        _ layout: TextLayout, at p: SIMD2<Int32>, _ color: Color, space: Int, scale: Float, into list: inout [Instance.Record]
+    ) -> Bool {
+        let ink = color.components, limit = Float(DisplayList.reach)
+        var isPartial = false
+        let isDone = glyphs.forEachSprite(of: layout, at: LayoutPoint(x: Double(p.x), y: Double(p.y)), scale: scale, color: { _ in ink }) { s in
+            let f = s.frame
+            if f.minX > limit || f.minY > limit || f.minX + f.width < -limit || f.minY + f.height < -limit { isPartial = true; return }
+            list.append(Instance(s, color, space: space).record)
+        }
+        if !isDone { isFull = true }
+        return isPartial
+    }
+
+    mutating func symbol(_ s: Symbol, _ color: Color, in frame: Rect2D) -> Sprite? { glyphs.sprite(s, in: frame, color: color.components) }
+
+    /// A photo at least as large as wanted, unless it isn't that large itself. The GPU does the rest.
+    mutating func photo(_ photo: Photo, for wanted: SIMD2<Float>) -> ImageAtlas.Place? {
+        let whole = SIMD2(Float(photo.width), Float(photo.height))
+        var step = 0, size = whole
+        while all(size / 1.414_213_5 .>= wanted) || any(size .> Self.pictureSize) { size /= 1.414_213_5; step += 1 }
+        let key = PhotoSize(photo: ObjectIdentifier(photo), step: step)
+        if let h = photos[key], let place = pictures.place(of: h) { return place }
+        let w = max(Int(size.x), 1), h = max(Int(size.y), 1)
+        let bitmap = step == 0 ? photo.bitmap
+            : photo.bitmap.resampled(width: w, height: h, from: Rect2D(minX: 0, minY: 0, maxX: whole.x, maxY: whole.y))
+        photos[key] = keep(bitmap)
+        return photos[key].flatMap { pictures.place(of: $0) }
+    }
+    mutating func keep(_ b: Bitmap) -> ImageAtlas.Handle? {
+        let h = pictures.insert(width: b.width, height: b.height, pixels: b.pixels)
+        if h == nil { isFull = true }
+        return h
+    }
+}
+
+extension Instance {
+    /// A glyph or a symbol.
+    init(_ s: Sprite, _ color: Color, space: Int) {
+        let q = SIMD4<Float>(s.frame.minX, s.frame.minY, s.frame.minX + s.frame.width, s.frame.minY + s.frame.height) * 4
+        let kind: Kind, range: Float
+        switch s.kind {
+        case .mask: kind = .mask; range = 0
+        case .distance(let r): kind = .distance; range = r
+        case .color: kind = .picture; range = 0
+        }
+        self.init(
+            kind, SIMD4<Int16>(clamping: SIMD4<Int32>(q.rounded(.toNearestOrAwayFromZero))), color, space: space, other: range.bitPattern,
+            source: SIMD4<UInt16>(truncatingIfNeeded: SIMD4(s.source.x, s.source.y, s.source.width, s.source.height)),
+            detail: UInt8(truncatingIfNeeded: s.page))
+    }
+    /// A part of a page with photos and drawings, or all of what is at a place there.
+    init(_ from: SIMD2<Float>, _ to: SIMD2<Float>, _ place: ImageAtlas.Place, part: SIMD2<Float> = SIMD2(1, 1), space: Int) {
+        let q = SIMD4(from.x, from.y, to.x, to.y) * 4, r = place.rect
+        let size = SIMD2(Float(r.width), Float(r.height)), corner = SIMD2(Float(r.x), Float(r.y)) + size * (1 - part) / 2, seen = size * part
+        self.init(
+            .picture, SIMD4<Int16>(clamping: SIMD4<Int32>(q.rounded(.toNearestOrAwayFromZero))), .white, space: space,
+            source: SIMD4<UInt16>(SIMD4(corner.x, corner.y, seen.x, seen.y).rounded(.toNearestOrAwayFromZero)),
+            detail: UInt8(Atlas.glyphPages &+ place.page))
+    }
+}
+
+extension DisplayList {
+    /// A drawing as it was painted.
+    struct Drawn { var drawing: Drawing, size: SIMD2<Int32>, handle: ImageAtlas.Handle }
+
+    /// Adds a picture, as large as its box lets it be.
+    mutating func paintArt(_ a: Art, of n: Int32, at p: SIMD2<Int32>, _ size: SIMD2<Int32>, space: Int, _ tree: borrowing Tree) {
+        guard size.x > 0, size.y > 0 else { return }
+        let from = SIMD2<Float>(p), box = SIMD2<Float>(size)
+        switch a.kind {
+        case .symbol(let s, let color):
+            let ink = color ?? tree.theme(at: n).text, frame = Rect2D(minX: from.x, minY: from.y, maxX: from.x + box.x, maxY: from.y + box.y)
+            if let v = atlas.symbol(s, ink, in: frame) { add(Instance(v, ink, space: space)) }
+        case .photo(let photo):
+            let whole = SIMD2(Float(photo.width), Float(photo.height)), k = box / whole
+            guard all(whole .> 0) else { return }
+            let wanted = a.fit == .stretch ? box : whole * (a.fit == .fit ? k.min() : k.max())
+            guard let place = atlas.photo(photo, for: wanted) else { return }
+            // What doesn't fit is cut off on both sides.
+            let shown = pointwiseMin(wanted, box), corner = from + (box - shown) / 2
+            add(Instance(corner, corner + shown, place, part: shown / wanted, space: space))
+        case .drawing(let drawing):
+            if let place = place(of: drawing, on: n, SIMD2<Int32>(pointwiseMin(box, SIMD2(repeating: Atlas.pictureSize)))) {
+                add(Instance(from, from + box, place, space: space))
+            }
+        }
+    }
+
+    /// Where a drawing is in the atlas. It is drawn if it isn't there in this size.
+    private mutating func place(of d: Drawing, on n: Int32, _ size: SIMD2<Int32>) -> ImageAtlas.Place? {
+        if let old = drawn[n] {
+            if old.size == size, old.drawing == d, let p = atlas.pictures.place(of: old.handle) { return p }
+            atlas.pictures.remove(old.handle)
+            drawn[n] = nil
+        }
+        var c = Canvas(PixelRect(x: 0, y: 0, width: Int(size.x), height: Int(size.y)), transform: .scale(sx: view.scale, sy: view.scale))
+        d.paint(on: &c, scale: view.scale)
+        guard let h = atlas.keep(c.bitmap()) else { return nil }
+        drawn[n] = Drawn(drawing: d, size: size, handle: h)
+        return atlas.pictures.place(of: h)
+    }
+
+    // MARK: - For renderers
+
+    /// Something new on a page of the atlas.
+    public struct AtlasChange: Equatable, Sendable {
+        /// Pages with colours have four bytes a pixel. The others have one, which says how much of the pixel is covered.
+        public var isColor: Bool, page: Int
+        public var x: Int, y: Int, width: Int, height: Int
+    }
+    /// How wide and high pages are.
+    public var atlasSize: Int { atlas.glyphs.options.pageSize }
+    /// What is new on the pages since this was called last.
+    public mutating func takeAtlasChanges() -> [AtlasChange] {
+        var all: [AtlasChange] = []
+        atlas.glyphs.takeChanges { all.append(AtlasChange(isColor: $0, page: $1, x: $2.x, y: $2.y, width: $2.width, height: $2.height)) }
+        for i in 0..<atlas.pictures.pageCount {
+            guard let r = atlas.pictures.takeChanges(ofPage: i) else { continue }
+            all.append(AtlasChange(isColor: true, page: Atlas.glyphPages &+ i, x: r.x, y: r.y, width: r.width, height: r.height))
+        }
+        return all
+    }
+    public func withAtlasPage(_ page: Int, isColor: Bool, _ body: (Span<UInt8>) -> Void) {
+        if !isColor { atlas.glyphs.masks.withPage(page, body) }
+        else if page < Atlas.glyphPages { atlas.glyphs.colors.withPage(page, body) }
+        else { atlas.pictures.withPage(page &- Atlas.glyphPages, body) }
+    }
+}

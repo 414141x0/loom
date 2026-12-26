@@ -1,4 +1,4 @@
-// LoomLight/Maths.swift
+// LoomFoundation/Maths.swift
 // The standard library has none of these in Embedded Swift.
 
 package func exponential(_ x: Double) -> Double {
@@ -34,10 +34,10 @@ package func angle(x: Double, y: Double) -> Double {
     for _ in 0..<2 { let (sg, cg) = sineAndCosine(g); g += s * cg - c * sg }
     return g
 }
-func arcSine(_ x: Double) -> Double { angle(x: max(1 - x * x, 0).squareRoot(), y: x) }
+package func arcSine(_ x: Double) -> Double { angle(x: max(1 - x * x, 0).squareRoot(), y: x) }
 
 /// `e` to the power of each, for numbers up to 80.
-func exponential(_ x: SIMD8<Float>) -> SIMD8<Float> {
+package func exponential(_ x: SIMD8<Float>) -> SIMD8<Float> {
     let x = pointwiseMax(pointwiseMin(x, SIMD8(repeating: 80)), SIMD8(repeating: -86))
     let k = (x * 1.442695041).rounded(.toNearestOrAwayFromZero), r = x - k * 0.693147181
     // Term by term: as one expression, this takes the compiler forever.
@@ -53,7 +53,7 @@ func exponential(_ x: SIMD8<Float>) -> SIMD8<Float> {
 package func smooth(_ a: Double, _ b: Double, _ x: Double) -> Double { let t = min(max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }
 
 /// Between values at places. Before the first and after the last, it is theirs.
-func along(_ stops: [(Double, Double)], _ x: Double) -> Double {
+package func along(_ stops: [(Double, Double)], _ x: Double) -> Double {
     for (a, b) in zip(stops, stops.dropFirst()) where x < b.0 { return x <= a.0 ? a.1 : a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0) }
     return stops.last?.1 ?? 0
 }
@@ -67,8 +67,8 @@ package func sRGB(fromLinear v: Float) -> Float {
     return Float(1.055 * power(Double(v), 1 / 2.4) - 0.055)
 }
 /// For positive numbers.
-func power(_ x: Double, _ y: Double) -> Double { exponential(y * logarithm(x)) }
-func logarithm(_ x: Double) -> Double {
+package func power(_ x: Double, _ y: Double) -> Double { exponential(y * logarithm(x)) }
+package func logarithm(_ x: Double) -> Double {
     if x <= 0 { return -700 }
     var m = x.significand, e = Double(x.exponent)
     if m > 1.4142135623730951 { m /= 2; e += 1 }

@@ -1,0 +1,102 @@
+// LoomViews/Scope.swift
+// What is going on while views are made and used.
+
+import Loom
+import LoomFlow
+import LoomFoundation
+
+#if hasFeature(Embedded)
+/// The actor that interfaces belong to. Embedded Swift 6.4 has none yet. This goes away when it does.
+@globalActor public actor MainActor { public static let shared = MainActor() }
+#endif
+
+/// What property wrappers have to know and can't be told: which view is asking, whether it is being made or used, and by which edit.
+///
+/// A body and an action run from beginning to end on the main actor, so that what is said here holds for all of it.
+enum Scope {
+    static var around = Around()
+    /// What a body has read so far, or `nil` if none is being read.
+    private static var reads: [any Readable]?
+    static var values = EnvironmentValues()
+    /// The edit of the action that runs now.
+    private static var change: Change?
+    private final class Change { var edit: Edit; init(_ e: consuming Edit) { edit = e } }
+
+    static func within<R>(_ a: Around, _ body: () -> R) -> R {
+        let outer = around
+        around = a
+        defer { around = outer }
+        return body()
+    }
+
+    /// Looks at values. What is being made depends on them from now on.
+    static func reading<R>(_ ui: inout UI, _ body: () -> R) -> R {
+        let outer = reads
+        reads = []
+        values = EnvironmentValues(isNarrowNow: ui.isNarrowNow, isDay: ui.daylight.isDay)
+        let result = body()
+        for r in reads ?? [] { r.read(in: &ui) }
+        reads = outer
+        return result
+    }
+    static func note(_ r: any Readable) { reads?.append(r) }
+
+    /// An action of the view that is being made now. All that it writes is one step, which can be undone at once.
+    static func action(_ body: @escaping () -> Void) -> Action {
+        let around = around
+        return { e in act(&e, around, body) }
+    }
+    static func action<Value>(_ body: @escaping (Value) -> Void) -> (Value, inout Edit) -> Void {
+        let around = around
+        return { v, e in act(&e, around) { body(v) } }
+    }
+    private static func act(_ e: inout Edit, _ around: Around, _ body: () -> Void) {
+        let c = Change(Edit(by: e.author)), outer = change
+        swap(&c.edit, &e)
+        change = c
+        within(around, body)
+        change = outer
+        swap(&c.edit, &e)
+    }
+
+    static func write<Value>(_ cell: Cell<Value>, _ v: Value) {
+        if let change { change.edit[cell] = v; return }
+        // Not in an action, such as when an answer has come from a server.
+        var e = Edit()
+        e[cell] = v
+        e.commit()
+    }
+}
+
+/// What views get from those around them.
+struct Around {
+    struct Look: Hashable {
+        var text = TextLook.body, color: Color?, button = UI.ButtonKind.plain
+        /// Room at the end of what scrolls, for what floats over it.
+        var room: Float = 0
+    }
+    var look = Look()
+    var key: KeyChord?
+    /// Shows another page.
+    var push: ((Page) -> Void)?
+    /// Closes the menu that a button is in.
+    var done: (() -> Void)?
+    /// Where the state of the view is whose body this is.
+    var store: Store?
+}
+
+/// The state of a view, for as long as it is there.
+final class Store {
+    private var cells: [(place: Identity, cell: AnyObject)] = []
+    /// The value that is declared at a place.
+    func cell<Value>(at place: Identity, _ make: () -> Cell<Value>) -> Cell<Value> {
+        for c in cells where c.place == place { if let cell = c.cell as? Cell<Value> { return cell } }
+        let new = make()
+        cells.append((place, new))
+        return new
+    }
+}
+
+/// Something a body can depend on.
+protocol Readable { func read(in ui: inout UI) }
+extension Cell: Readable { func read(in ui: inout UI) { _ = ui[self] } }

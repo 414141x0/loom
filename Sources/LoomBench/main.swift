@@ -39,10 +39,10 @@ case "picture":
     ui.update(width: Float(wide), height: 700, scale: 2, time: 0)
     for t in 1...3 { ui.update(width: Float(wide), height: 700, scale: 2, time: Double(t)) }
     let target = try gpu.makeTexture(width: wide * 2, height: 1400, format: .rgba8)
-    let frame = try renderer.draw(&ui, width: wide * 2, height: 1400, with: &gpu)
+    let frame = try renderer.draw(&ui.display, width: wide * 2, height: 1400, with: &gpu)
     try gpu.wait(for: gpu.submit(frame.before + [GPUPass(target: target, clearColor: .zero, draws: frame.draws)]))
     let pixels = try gpu.pixels(of: target)
-    print(ui.work, "instances", ui.instances.count, "GPU ms", gpu.lastDuration * 1000)
+    print(ui.work, "instances", ui.display.instances.count, "GPU ms", gpu.lastDuration * 1000)
     try save(pixels, wide * 2, 1400, words[2])
 case "speed": try speed()
 case "again": again(words.dropFirst(2).first ?? "one")

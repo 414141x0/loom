@@ -121,7 +121,7 @@ import QuartzCore
         pass.colorAttachments[0].storeAction = .store
         commands.addCompletedHandler { _ in slots.signal() }
         var device = gpu
-        if let frame = try? renderer.draw(&ui, width: drawable.texture.width, height: drawable.texture.height, with: &device) {
+        if let frame = try? renderer.draw(&ui.display, width: drawable.texture.width, height: drawable.texture.height, with: &device) {
             try? device.encode(frame.before, into: commands)
             if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
                 for d in frame.draws { try? device.encode(d, into: encoder) }

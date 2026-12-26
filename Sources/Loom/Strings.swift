@@ -3,6 +3,7 @@
 
 import FontShaper
 import LoomFlow
+import LoomFoundation
 import LoomLayout
 
 /// A language and what follows from it.
@@ -72,19 +73,24 @@ public struct Catalog: Sendable {
 }
 
 extension UI {
-    public var locale: Locale { mutating get { flow[locale0] } }
+    public var locale: Locale { mutating get { flow[currentLocale] } }
     /// Turns the interface to another language, and around if that one runs the other way.
     public mutating func setLocale(_ l: Locale) {
-        if l == locale0.value { return }
-        let cell = locale0
+        if l == currentLocale.value { return }
+        let cell = currentLocale
         edit { $0[cell] = l }
-        let tag = [UInt8](l.language.utf8)
-        setter.language = LanguageTag(tag.span)
+        setter.language = LanguageTag([UInt8](l.language.utf8).span)
         surroundings.isMirrored = l.isRightToLeft
-        for p in parts.all.indices { parts.all[p]?.surroundings.isMirrored = l.isRightToLeft; parts.all[p]?.input = nil }
-        boxes.setStyle(root, boxes[root].style, mirrored: l.isRightToLeft)
-        if let p = parts.all[0] { flow.stale(p.observer) }
+        for slot in tree.parts.allSlots {
+            tree.parts[slot: slot]?.surroundings.isMirrored = l.isRightToLeft
+            // It has to run, whatever it was made from.
+            tree.parts[slot: slot]?.input = nil
+        }
+        tree.boxes.setStyle(tree.root, tree.boxes[tree.root].style, mirrored: l.isRightToLeft)
+        if let p = tree.parts[tree.root] { flow.stale(p.observer) }
     }
     /// A text in the language of the interface.
-    public mutating func string(_ key: String, count: Int? = nil, _ values: String...) -> String { let l = locale; return catalog.text(key, l, count: count, values) }
+    public mutating func string(_ key: String, count: Int? = nil, _ values: String...) -> String {
+        catalog.text(key, locale, count: count, values)
+    }
 }

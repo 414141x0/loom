@@ -1,6 +1,8 @@
 // LoomLight/Sky.swift
 // What the air makes of the sun.
 
+import LoomFoundation
+
 /// Sunlight that is thrown about by air, haze and ozone, on the way to somebody on the ground.
 struct Atmosphere {
     // In kilometres, and per kilometre at sea level.

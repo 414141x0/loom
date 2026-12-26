@@ -5,10 +5,10 @@ import Testing
 
 /// What an interface looks like, whatever it went through: the instances with their places on the screen.
 func picture(_ ui: borrowing UI) -> [Instance.Record] {
-    let words = ui.lightWords
-    return ui.painter.instances.compactMap { r in
+    let words = ui.display.lightWords
+    return ui.display.instances.compactMap { r in
         var r = r
-        let s = ui.records[Int(r[12])]
+        let s = ui.display.records[Int(r[12])]
         let kind = Instance(record: r).kind
         // Where in the atlas a glyph is depends on what was shown before. So does which spaces there are, and whether the bar of a list shows.
         if s.opacity == 0 { return nil }
@@ -67,7 +67,7 @@ extension UI {
     @Test func `nothing to do costs nothing`() {
         var ui = UI(fonts: fonts) { ui in ui.text("still") }
         ui.settle()
-        _ = ui.takeChangedInstances()
+        _ = ui.display.takeChangedInstances()
         let changed = ui.update(width: 600, height: 400, scale: 2, time: 1)
         check(!changed && !ui.needsUpdate)
         check(ui.work == UI.Work())
@@ -161,7 +161,7 @@ extension UI {
             ui.list("Rows", count: count, rowHeight: 20) { ui, i in ui.text(i % 3 == 0 ? "row \(i)\nsecond line" : "row \(i)") }
         }
         ui.settle()
-        check(ui.boxes.count < 150)
+        check(ui.tree.boxes.count < 150)
         let list = ui.only("Rows", .list).id
         _ = ui.apply(Command(list, .show(row: 4_000_000), by: .person)); ui.settle()
         let r = ui.outline().find("row 4000000", role: .text)
@@ -280,8 +280,8 @@ extension UI {
             let o = ui.outline(), all = o.elements.filter { $0.role == .button }
             for _ in 0..<300 {
                 let x = Float(Int.random(in: -30...200, using: &d)) + 0.5, y = Float(Int.random(in: -20...250, using: &d)) + 0.5
-                let n = ui.target(SIMD2(x, y)), wanted = all.last { $0.frame.contains(x, y) }
-                check((n < 0 ? nil : ui.id(n)) == wanted?.id, "\(x) \(y)")
+                let n = ui.target(at: SIMD2(x, y)), wanted = all.last { $0.frame.contains(x, y) }
+                check((n < 0 ? nil : ui.tree.id(n)) == wanted?.id, "\(x) \(y)")
             }
             ui.edit { e in for _ in 0..<10 { e[sizes][Int.random(in: 0..<40, using: &d)].0 = Float(Int.random(in: 5...120, using: &d)) } }
         }

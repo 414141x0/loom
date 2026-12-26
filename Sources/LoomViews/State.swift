@@ -1,128 +1,57 @@
 // LoomViews/State.swift
-// Values that views read, and how a change finds those who have read them.
+// Values that views read and write.
 
-import Loom
 public import LoomFlow
-import Synchronization
+import Loom
+import LoomFoundation
 
-/// What is going on: whether a body is being read, what it has read so far, and which edit an action belongs to.
-enum Scope {
-    static var around = Around(), values = EnvironmentValues()
-    private static var isReading = false, reads: [any Readable] = []
-    private final class Change { var edit: Edit; init(_ e: consuming Edit) { edit = e } }
-    private static var change: Change?
-    /// Which of the properties of a kind of view are state.
-    private static var places: [ObjectIdentifier: [Int]] = [:]
-    /// State that is met while a view is hashed, and whether anybody wants to know.
-    private static var met: [any Kept] = []
-    nonisolated static let isMeeting = Atomic(false)
+/// A value that belongs to a view, and lives as long as the view is there.
+///
+///     struct Counter: View {
+///         @State private var count = 0
+///         var body: some View { Button("\(count)") { count += 1 } }
+///     }
+///
+/// Views are values that come and go, so their state is kept elsewhere. It is found again by where it is declared.
+@propertyWrapper public struct State<Value> {
+    /// Copies of a view share this, so that an action that runs later finds what the body has found.
+    private final class Link {
+        let place: Identity
+        var first: Cell<Value>?, found: Cell<Value>?
+        init(_ place: Identity, _ first: Cell<Value>) { self.place = place; self.first = first }
+        nonisolated deinit {}
+    }
+    private let link: Link
 
-    /// Looks at values. Who is being made depends on them from now on.
-    static func reading<R>(_ ui: inout UI, _ body: () -> R) -> R {
-        let outer = (isReading, reads)
-        isReading = true; reads = []
-        values = EnvironmentValues(isNarrow: ui.isNarrowNow, isDay: ui.daylight.isDay)
-        let r = body()
-        for c in reads { c.read(&ui) }
-        (isReading, reads) = outer
-        return r
-    }
-    static func note(_ c: any Readable) { if isReading { reads.append(c) } }
+    private init(_ first: Cell<Value>, _ line: UInt32, _ column: UInt32) { link = Link(Identity.root.adding(line: line, column: column), first) }
+    public init(wrappedValue: Value, line: UInt32 = #line, column: UInt32 = #column) { self.init(Cell(wrappedValue), line, column) }
+    /// Writing the same value again changes nothing.
+    public init(wrappedValue: Value, line: UInt32 = #line, column: UInt32 = #column) where Value: Equatable { self.init(Cell(wrappedValue), line, column) }
 
-    /// Lets what is written in an action be one step, which can be undone at once.
-    static func act(_ e: inout Edit, _ body: () -> Void) {
-        let c = Change(Edit(by: e.author)), outer = change
-        swap(&c.edit, &e)
-        change = c; body(); change = outer
-        swap(&c.edit, &e)
+    private var cell: Cell<Value> {
+        if let c = link.found { return c }
+        guard let first = link.first else { fatalError("A state has either a first value or a place") }
+        // Outside of a view and its actions, there is only the first value.
+        guard let store = Scope.around.store else { return first }
+        let c = store.cell(at: link.place) { first }
+        link.found = c; link.first = nil
+        return c
     }
-    static func write<Value>(_ cell: Cell<Value>, _ v: Value) {
-        func isSame<E: Equatable>(_ old: E) -> Bool { old == v as? E }
-        if let old = cell.value as? any Equatable, isSame(old) { return }
-        if let change { change.edit[cell] = v; return }
-        // Later, such as when an answer has come from a server.
-        var e = Edit()
-        e[cell] = v
-        e.commit()
-    }
-
-    static func within<R>(_ a: Around, _ body: () -> R) -> R {
-        let outer = around
-        around = a
-        defer { around = outer }
-        return body()
-    }
-
-    /// Gives the state of a view the values that were kept for it.
-    static func bind<V: View>(_ view: V, _ ui: inout UI) {
-        let kind = ObjectIdentifier(V.self)
-        if let known = places[kind], known.isEmpty { return }
-        let children = Mirror(reflecting: view).children
-        func at(_ i: Int) -> (any Kept)? { children[children.index(children.startIndex, offsetBy: i)].value as? any Kept }
-        let mine = places[kind] ?? (0..<children.count).filter { at($0) != nil }
-        places[kind] = mine
-        for (i, p) in mine.enumerated() { at(p)?.bind(&ui, UInt32(i + 1)) }
-    }
-    /// The same without looking for properties while the program runs. The compiler has written a function that goes to all of them: the one that hashes them.
-    static func bind<V: View & Hashable>(hashing view: V, _ ui: inout UI) {
-        isMeeting.store(true, ordering: .relaxed)
-        _ = view.hashValue
-        isMeeting.store(false, ordering: .relaxed)
-        let all = met
-        met.removeAll(keepingCapacity: true)
-        for (i, s) in all.enumerated() { s.bind(&ui, UInt32(i + 1)) }
-    }
-    fileprivate static func meet(_ s: any Kept) { met.append(s) }
-
-    private static var made: UInt64 = 0
-    /// A number that nothing else has.
-    static func newNumber() -> UInt64 { made += 1; return made }
+    public var wrappedValue: Value { get { cell.read() } nonmutating set { Scope.write(cell, newValue) } }
+    public var projectedValue: Binding<Value> { Binding(cell) }
 }
-
-/// What views get from those around them.
-struct Around {
-    struct Look: Hashable { var text = TextLook.body, color: Color?, button = UI.ButtonKind.plain, room: Float = 0 }
-    var look = Look()
-    var key: KeyChord?
-    /// Shows another page.
-    var push: ((Page) -> Void)?
-    /// Closes the menu that a button is in.
-    var done: (() -> Void)?
+extension State where Value: ExpressibleByNilLiteral {
+    public init(line: UInt32 = #line, column: UInt32 = #column) { self.init(wrappedValue: nil, line: line, column: column) }
 }
-
-protocol Readable { func read(_ ui: inout UI) }
-extension Cell: Readable { func read(_ ui: inout UI) { _ = ui[self] } }
-private protocol Kept { func bind(_ ui: inout UI, _ n: UInt32) }
-
-/// A value that belongs to a view, and lives as long as it is there.
-@propertyWrapper public struct State<Value>: Kept {
-    private final class Slot { var cell: Cell<Value>; var isBound = false; init(_ v: Value) { cell = Cell(v) }; nonisolated deinit {} }
-    private let slot: Slot
-    private init(slot: Slot) { self.slot = slot }
-    public init(wrappedValue: Value) { slot = Slot(wrappedValue) }
-    public init(initialValue: Value) { slot = Slot(initialValue) }
-    fileprivate func bind(_ ui: inout UI, _ n: UInt32) {
-        if slot.isBound { return }
-        let cell = slot.cell
-        slot.cell = ui.state(cell.value, line: n, column: 0)
-        slot.isBound = true
-    }
-    public var wrappedValue: Value {
-        get { Scope.note(slot.cell); return slot.cell.value }
-        nonmutating set { Scope.write(slot.cell, newValue) }
-    }
-    public var projectedValue: Binding<Value> { let s = self; return Binding(source: Source(slot.cell), get: { s.wrappedValue }, set: { s.wrappedValue = $0 }) }
-}
-extension State where Value: ExpressibleByNilLiteral { public init() { self.init(wrappedValue: nil) } }
-/// State belongs to the place of a view, not to what it was made from: it makes no difference between two of them.
+/// State belongs to the place of a view, not to what the view was made from: it makes no difference between two of them.
 extension State: nonisolated Hashable {
     public nonisolated static func == (a: State, b: State) -> Bool { true }
-    /// Views are hashed where they are made, which is on the main actor.
-    public nonisolated func hash(into h: inout Hasher) {
-        guard Scope.isMeeting.load(ordering: .relaxed) else { return }
-        let s = slot
-        MainActor.assumeIsolated { Scope.meet(State(slot: s)) }
-    }
+    public nonisolated func hash(into h: inout Hasher) {}
+}
+
+extension Cell {
+    /// The value. The body that is being read depends on it.
+    fileprivate func read() -> Value { Scope.note(self); return value }
 }
 
 /// A value of a model, which any number of views can read and change.
@@ -133,60 +62,87 @@ extension State: nonisolated Hashable {
 @propertyWrapper public struct Shared<Value> {
     /// For those who use cells themselves.
     public let cell: Cell<Value>
-    let source: Source
-    public init(wrappedValue: Value, undoable: Bool = false) { cell = Cell(wrappedValue, undoable: undoable); source = Source(cell) }
-    public var wrappedValue: Value {
-        get { Scope.note(cell); return cell.value }
-        nonmutating set { Scope.write(cell, newValue) }
-    }
-    public var projectedValue: Binding<Value> { let s = self; return Binding(source: source, get: { s.wrappedValue }, set: { s.wrappedValue = $0 }) }
+    private let source: Source
+    private init(_ c: Cell<Value>) { cell = c; source = Source(c) }
+    /// - Parameter undoable: Whether changes to it can be taken back.
+    public init(wrappedValue: Value, undoable: Bool = false) { self.init(Cell(wrappedValue, undoable: undoable)) }
+    /// Writing the same value again changes nothing.
+    public init(wrappedValue: Value, undoable: Bool = false) where Value: Equatable { self.init(Cell(wrappedValue, undoable: undoable)) }
+    public var wrappedValue: Value { get { cell.read() } nonmutating set { Scope.write(cell, newValue) } }
+    public var projectedValue: Binding<Value> { Binding(cell) }
 }
 extension Shared: nonisolated Hashable {
     public nonisolated static func == (a: Shared, b: Shared) -> Bool { a.source == b.source }
     public nonisolated func hash(into h: inout Hasher) { h.combine(source) }
 }
 
-/// Where a binding leads to.
-nonisolated struct Source: Hashable, Sendable {
-    var cell: ObjectIdentifier?, path: UInt64
-    init<V>(_ c: Cell<V>) { cell = ObjectIdentifier(c); path = 0 }
-    init(path: UInt64) { self.path = path }
-    func part(_ p: AnyKeyPath) -> Source { var s = self, h = Hasher(); h.combine(path); h.combine(p); s.path = UInt64(truncatingIfNeeded: h.finalize()); return s }
-}
-
 /// A value that is kept elsewhere, and can be changed from here.
-@propertyWrapper @dynamicMemberLookup public struct Binding<Value> {
-    let source: Source, get: () -> Value, set: (Value) -> Void
-    public init(get: @escaping () -> Value, set: @escaping (Value) -> Void) { self.init(source: Source(path: Scope.newNumber()), get: get, set: set) }
-    init(source: Source, get: @escaping () -> Value, set: @escaping (Value) -> Void) { self.source = source; self.get = get; self.set = set }
+#if !hasFeature(Embedded)
+@dynamicMemberLookup
+#endif
+@propertyWrapper public struct Binding<Value> {
+    private let source: Source
+    private let get: () -> Value, set: (Value) -> Void
+
+    private init(_ source: Source, get: @escaping () -> Value, set: @escaping (Value) -> Void) { self.source = source; self.get = get; self.set = set }
+    /// - Parameters:
+    ///   - get: Reads the value.
+    ///   - set: Is given the new value.
+    public init(get: @escaping () -> Value, set: @escaping (Value) -> Void) { self.init(.new(), get: get, set: set) }
+    init(_ cell: Cell<Value>) { self.init(Source(cell), get: { cell.read() }, set: { Scope.write(cell, $0) }) }
     public static func constant(_ v: Value) -> Binding { Binding(get: { v }, set: { _ in }) }
+
     public var wrappedValue: Value { get { get() } nonmutating set { set(newValue) } }
     public var projectedValue: Binding { self }
-    public subscript<Part>(dynamicMember path: WritableKeyPath<Value, Part>) -> Binding<Part> {
-        Binding<Part>(source: source.part(path), get: { get()[keyPath: path] }, set: { var v = get(); v[keyPath: path] = $0; set(v) })
-    }
-}
 
+    /// A part of the value.
+    /// - Parameter id: Tells it from other parts.
+    public func part<Part>(id: some Hashable, get part: @escaping (Value) -> Part, set change: @escaping (inout Value, Part) -> Void) -> Binding<Part> {
+        Binding<Part>(source.part(Identity(id)), get: { part(get()) }, set: { var v = get(); change(&v, $0); set(v) })
+    }
+    #if !hasFeature(Embedded)
+    /// The same for a property, as in `$user.name`. Embedded Swift has no key paths.
+    public subscript<Part>(dynamicMember path: WritableKeyPath<Value, Part>) -> Binding<Part> {
+        part(id: path, get: { $0[keyPath: path] }, set: { $0[keyPath: path] = $1 })
+    }
+    #endif
+}
 /// Two that lead to the same value are the same. What the value is, those who read it depend on by themselves.
 extension Binding: nonisolated Hashable {
     public nonisolated static func == (a: Binding, b: Binding) -> Bool { a.source == b.source }
     public nonisolated func hash(into h: inout Hasher) { h.combine(source) }
 }
+/// Where a binding leads to. What has a binding keeps the cell, so that no other can take its place in memory.
+nonisolated struct Source: Hashable, Sendable {
+    private let cell: ObjectIdentifier?, path: Identity
+    private init(_ cell: ObjectIdentifier?, _ path: Identity) { self.cell = cell; self.path = path }
+    init(_ cell: Cell<some Any>) { self.init(ObjectIdentifier(cell), .root) }
+    func part(_ id: Identity) -> Source { Source(cell, path.adding(id.rawValue)) }
+
+    @MainActor private static var made: UInt64 = 0
+    /// One that is like no other.
+    @MainActor static func new() -> Source { made += 1; return Source(nil, Identity(rawValue: made)) }
+}
 
 /// What a view can know about where it is.
 public struct EnvironmentValues {
-    /// Whether there is room for only one thing at a time.
-    public var isNarrow = false
+    var isNarrowNow = false
     /// Whether the sun is up. Ink is dark then.
-    public var isDay = true
+    public internal(set) var isDay = true
+    /// Whether there is room for only one thing at a time.
+    public var isNarrow: Bool { Scope.note(Narrowness()); return isNarrowNow }
+    private struct Narrowness: Readable { func read(in ui: inout UI) { _ = ui.isNarrow } }
 }
+/// Reads one of the ``EnvironmentValues``.
+///
+///     @Environment(\.isNarrow) private var isNarrow
 @propertyWrapper public struct Environment<Value> {
-    private struct Width: Readable { func read(_ ui: inout UI) { _ = ui.isNarrow } }
-    let path: KeyPath<EnvironmentValues, Value>, number: Int
-    public init(_ path: KeyPath<EnvironmentValues, Value>) { self.path = path; number = path.hashValue }
-    public var wrappedValue: Value { if path == \EnvironmentValues.isNarrow { Scope.note(Width()) }; return Scope.values[keyPath: path] }
+    private let look: (EnvironmentValues) -> Value
+    public init(_ look: @escaping (EnvironmentValues) -> Value) { self.look = look }
+    public var wrappedValue: Value { look(Scope.values) }
 }
+/// Two in the same place of a view read the same value.
 extension Environment: nonisolated Hashable {
-    public nonisolated static func == (a: Environment, b: Environment) -> Bool { a.number == b.number }
-    public nonisolated func hash(into h: inout Hasher) { h.combine(number) }
+    public nonisolated static func == (a: Environment, b: Environment) -> Bool { true }
+    public nonisolated func hash(into h: inout Hasher) {}
 }

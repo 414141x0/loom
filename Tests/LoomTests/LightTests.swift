@@ -1,3 +1,4 @@
+import LoomFoundation
 import LoomLight
 import Testing
 

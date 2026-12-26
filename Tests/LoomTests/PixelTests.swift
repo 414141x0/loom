@@ -2,6 +2,7 @@ import FontLayout
 import GPU
 import GPUMetal
 import Loom
+import LoomFoundation
 import LoomFlow
 import LoomGPU
 import LoomLight
@@ -17,7 +18,7 @@ import Testing
             gpu = g; renderer = r; target = t; width = w; height = h
         }
         mutating func draw(_ ui: inout UI) throws -> [UInt8] {
-            let frame = try renderer.draw(&ui, width: width, height: height, with: &gpu)
+            let frame = try renderer.draw(&ui.display, width: width, height: height, with: &gpu)
             try gpu.wait(for: gpu.submit(frame.before + [GPUPass(target: target, clearColor: SIMD4(1, 0, 1, 1), draws: frame.draws)]))
             return try gpu.pixels(of: target)
         }
@@ -144,7 +145,7 @@ import Testing
         }
         var over = page(true), alone = page(false)
         for t in [0.0, 5] { over.update(width: 200, height: 100, scale: 2, time: t); alone.update(width: 200, height: 100, scale: 2, time: t) }
-        check(over.frosts.count == 1); check(alone.frosts.isEmpty)
+        check(over.display.frosts.count == 1); check(alone.display.frosts.isEmpty)
         let p = try screen.draw(&over)
         #expect(rough(p, 120..<280) < 12 && rough(p, 0..<90) > 60)
     }

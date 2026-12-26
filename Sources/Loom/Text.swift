@@ -36,6 +36,8 @@ public struct TextLook: Hashable, Sendable {
     public func aligned(_ a: TextAlignment) -> TextLook { with { $0.alignment = a } }
     public func lines(_ n: Int) -> TextLook { with { $0.lines = n } }
 
+    /// Whether it stands out so much that it is the name of what follows.
+    var isHeading: Bool { size >= 15 || face.weight >= 600 && size > 13 }
     /// Whether it is set the same, whatever its colour.
     func isSet(like o: TextLook) -> Bool { face == o.face && size == o.size && alignment == o.alignment && lines == o.lines }
 }
@@ -79,9 +81,10 @@ struct TextSetter: ~Copyable {
         return TextBlock(string: string, look: look, language: language, layout: layout, least: look.lines == 1 ? 0 : min(w.minimum, natural), natural: natural)
     }
 
-    /// Breaks a text into lines for a width. Returns its height and where its first line is.
-    mutating func fit(_ block: inout TextBlock, width: Float) -> (height: Float, baseline: Float) {
-        if block.fitted != width { block.layout.resize(to: width, shaper: &shaper); block.fitted = width }
-        return (Float(block.layout.height).rounded(.up), block.layout.lines.first.map { Float($0.baseline) } ?? 0)
+    /// Breaks a text into lines for a width. Returns its height and where its first line is, or `nil` if there is no text.
+    mutating func fit(_ block: inout TextBlock?, width: Float) -> (height: Float, baseline: Float)? {
+        guard let fitted = block?.fitted else { return nil }
+        if fitted != width { block?.layout.resize(to: width, shaper: &shaper); block?.fitted = width }
+        return block.map { (Float($0.layout.height).rounded(.up), $0.layout.lines.first.map { Float($0.baseline) } ?? 0) }
     }
 }

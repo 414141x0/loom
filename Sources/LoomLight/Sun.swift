@@ -1,6 +1,8 @@
 // LoomLight/Sun.swift
 // Where the sun is.
 
+import LoomFoundation
+
 /// A place on Earth, in degrees. North and east are positive.
 public struct Place: Equatable, BitwiseCopyable, Sendable {
     public var latitude: Double, longitude: Double

@@ -1,9 +1,9 @@
 // Loom/UI.swift
-// An interface: its elements, and the calls that make them.
+// An interface: its elements, and how they are made and made again.
 
 public import FontLayout
-import FontShaper
 public import LoomFlow
+package import LoomFoundation
 public import LoomLayout
 public import LoomLight
 
@@ -19,52 +19,33 @@ public import LoomLight
 ///     }
 ///     ui.update(width: 800, height: 600, scale: 2, time: now)
 ///
-/// Everything here is on one thread. Others read an `Outline` and send commands.
+/// What it is made of has three parts, each of which knows only those before it:
+///
+/// - `flow`: which values depend on which.
+/// - `tree`: the elements, their layout, and what is attached to them.
+/// - `display`: what of it can be seen, as a list for the GPU.
+///
+/// Everything here is on one thread. Others read an ``Outline`` and send a ``Command``.
 public struct UI: ~Copyable {
     public internal(set) var flow = Flow()
     public internal(set) var history = History()
-    var boxes = Boxes()
-    var nodes: [Node] = []
-    var parts = Slots<Part>(), actions = Slots<Actions>(), texts = Slots<TextBlock>(), kept = Slots<Kept>()
-    var spaces = Slots<Space>(), fields = Slots<Field>(), lists = Slots<List>(), arts = Slots<Art>()
-    /// Elements that want to know how large they are.
-    var readers: [(node: NodeID, size: Cell<SIMD2<Float>>)] = []
-    /// Elements that are kept from now on, or shown again.
-    var turned: [Int32] = []
+    var tree = Tree()
+    /// What renderers read.
+    public var display = DisplayList()
+
     var setter: TextSetter
-    var painter = Painter()
-    /// Detached boxes that are shown over all others, the last one on top.
-    var overlays: [Int32] = []
-    let root: Int32
-    let locale0 = Cell(Locale()), narrow0 = Cell(false)
     /// Texts in other languages.
     public var catalog = Catalog()
+    let currentLocale = Cell(Locale()), currentNarrow = Cell(false)
 
-    /// The light everything is seen in.
-    public private(set) var daylight = Daylight(sun: Sun(altitude: 38, azimuth: 150))
-    var glazier = Glazier()
-    /// Glass over something else than what it is in, in the order in which it came.
-    var floats: [Int32] = []
+    /// Where the next element goes, and what it gets from those it is in.
+    var cursor = Cursor(), surroundings = Surroundings()
 
-    // Where the next element goes.
-    var parent: Int32 = -1, cursor: Int32 = -1, prefix: UInt64 = 0
-    var remaining: [UInt64: Int32]?
-    /// Whose change led to what runs now.
-    var writer = Author.person
-    /// Whether what is made now is no news to anybody.
-    var isQuiet = false
-    var surroundings = Surroundings()
-
-    // What goes on.
-    public internal(set) var width: Float = 0, height: Float = 0, scale: Float = 1
-    public internal(set) var time = 0.0
-    var focus = NodeID(index: -1, generation: 0), showsFocus = false
+    // Pointers and keys.
     var pointer = Pointer()
-    /// Counts the times that something could be told about has changed.
-    public internal(set) var epoch: UInt32 = 1
+    var focus = NodeID.none
+
     var outlined: Outline?
-    var needsPaint = true, needsSpaces = true
-    var records: [SpaceRecord] = [], moves = false
     /// What the last update did.
     public internal(set) var work = Work()
 
@@ -81,33 +62,35 @@ public struct UI: ~Copyable {
     ///   - body: Everything there is.
     public init(fonts: @escaping (Typeface) -> FontCascade, _ body: @escaping (inout UI) -> Void) {
         setter = TextSetter(fonts: fonts)
-        root = boxes.make()
-        nodes.append(Node())
-        nodes[0].role = .window
-        nodes[0].part = parts.add(Part(node: root, observer: flow.addObserver(for: root), body: body, input: nil, surroundings: Surroundings(), prefix: 0))
-        var s = BoxStyle()
-        s.align = .stretch
-        boxes.setStyle(root, s)
-        run(0)
+        tree.parts[tree.root] = Part(observer: flow.addObserver(for: tree.root), body: body, input: nil, surroundings: Surroundings())
+        run(tree.root)
     }
+    // It has to be here. Without it, each module that has an interface takes it apart by itself, and the linker looks in vain for types that
+    // only this module knows (Swift 6.4.2).
+    deinit {}
 
     // MARK: - Values
 
     /// The value of a cell. The part that runs now depends on it.
     public subscript<Value>(_ cell: Cell<Value>) -> Value { mutating get { flow[cell] } }
+    /// The value of a rule. The part that runs now depends on it.
     public subscript<Value>(_ rule: Rule<Value>) -> Value { mutating get { flow[rule] } }
 
     /// A value that lives as long as the element that is being made: what is open, what was typed so far.
     public mutating func state<Value>(_ initial: @autoclosure () -> Value, line: UInt32 = #line, column: UInt32 = #column) -> Cell<Value> {
-        let key = key(line, column)
-        var i = nodes[Int(parent)].kept
-        while i >= 0, let k = kept.all[Int(i)] {
-            if k.key == key, let cell = k.object as? Cell<Value> { return cell }
-            i = k.next
-        }
-        let cell = Cell(initial())
-        nodes[Int(parent)].kept = kept.add(Kept(key: key, object: cell, next: nodes[Int(parent)].kept))
-        return cell
+        kept(line: line, column: column) { Cell(initial()) }
+    }
+    public mutating func state<Value: Equatable>(_ initial: @autoclosure () -> Value, line: UInt32 = #line, column: UInt32 = #column) -> Cell<Value> {
+        kept(line: line, column: column) { Cell(initial()) }
+    }
+    /// An object that lives as long as the element that is being made.
+    package mutating func kept<Object: AnyObject>(line: UInt32 = #line, column: UInt32 = #column, _ make: () -> Object) -> Object {
+        let n = cursor.parent, key = cursor.prefix.adding(line: line, column: column)
+        if let known = tree.kept[n] { for k in known where k.key == key { if let o = k.object as? Object { return o } } }
+        let new = make()
+        if !tree.kept.has(n) { tree.kept[n] = [] }
+        tree.kept[n]?.append(Kept(key: key, object: new))
+        return new
     }
 
     /// Changes something from outside, such as when an answer has come from a server.
@@ -119,287 +102,234 @@ public struct UI: ~Copyable {
     }
     /// Takes the last step back. With `author`, only if it was theirs. Returns whether there was one.
     @discardableResult
-    public mutating func undo(by author: Author? = nil) -> Bool { if let e = history.undo(by: author) { flow.commit(e); return true }; return false }
+    public mutating func undo(by author: Author? = nil) -> Bool {
+        if let e = history.undo(by: author) { flow.commit(e); return true }
+        return false
+    }
+    /// Does the last step that was taken back again.
     @discardableResult
-    public mutating func redo(by author: Author? = nil) -> Bool { if let e = history.redo(by: author) { flow.commit(e); return true }; return false }
+    public mutating func redo(by author: Author? = nil) -> Bool {
+        if let e = history.redo(by: author) { flow.commit(e); return true }
+        return false
+    }
+
+    // MARK: - What is around everything
 
     /// The colours at the place where the next element goes.
     public var theme: Theme { surroundings.theme }
+    /// Whether there is room for only one thing at a time, on a phone or in a small window.
+    /// This, not the platform, is what a layout should go by.
+    public var isNarrow: Bool { mutating get { flow[currentNarrow] } }
 
-    /// Lets the hour change. Glass and sky follow without any element being made again, but twice a day the ink changes too.
+    /// The light everything is seen in.
+    public var daylight: Daylight { display.glazier.daylight }
+    /// Lets the hour change. Glass and sky follow without any element being made again. Only the ink changes with day and night.
     public mutating func setDaylight(_ d: Daylight) {
-        if d == daylight { return }
-        let isOther = d.isDay != daylight.isDay
-        daylight = d
-        glazier.isStale = true
-        if isOther { setTheme { $0 = Theme(isLight: !d.isDay, accent: $0.accent, danger: $0.danger) } }
+        let wasDay = daylight.isDay
+        display.glazier.daylight = d
+        if d.isDay != wasDay { setTheme { $0.isLight = !d.isDay } }
     }
     /// The colours of what is most important and of what can't be taken back.
-    public mutating func setAccent(_ accent: Color, danger: Color? = nil) { setTheme { $0.accent = accent; if let danger { $0.danger = danger } } }
-    private mutating func setTheme(_ change: (inout Theme) -> Void) {
-        guard var part = parts.all[Int(nodes[Int(root)].part)] else { return }
-        change(&part.surroundings.theme)
-        parts.all[Int(nodes[Int(root)].part)] = part
-        flow.stale(part.observer)
-        repaintAll()
+    public mutating func setAccent(_ accent: Color, danger: Color? = nil) {
+        setTheme { $0.accent = accent; if let danger { $0.danger = danger } }
     }
+    private mutating func setTheme(_ change: (inout Theme) -> Void) {
+        guard var part = tree.parts[tree.root] else { return }
+        change(&part.surroundings.theme)
+        tree.parts[tree.root] = part
+        flow.stale(part.observer)
+        tree.repaintAll()
+    }
+
     /// Room at the edges that belongs to somebody else, such as a camera or the buttons of a window. The sky goes on behind them.
     public mutating func setInsets(_ e: Edges) {
-        var s = boxes[root].style
+        var s = tree.boxes[tree.root].style
         if s.padding == e { return }
         s.padding = e
-        boxes.setStyle(root, s)
-        needsPaint = true
+        tree.boxes.setStyle(tree.root, s, mirrored: tree.boxes[tree.root].isMirrored)
+        tree.needsPaint = true
     }
-    /// Whether there is room for only one thing at a time, on a phone or in a small window. This, not the platform, is what a layout should go by.
-    public var isNarrow: Bool { mutating get { flow[narrow0] } }
-    // MARK: - Elements
 
-    struct Outer { var parent: Int32, cursor: Int32, prefix: UInt64, remaining: [UInt64: Int32]? }
+    // MARK: - Making elements
 
-    /// Mixes numbers so that others give others.
-    @inline(__always) func mix(_ a: UInt64, _ b: UInt64) -> UInt64 {
-        var x = (a ^ b) &* 0x9E37_79B9_7F4A_7C15
-        x ^= x &>> 32
-        return x &* 0xD6E8_FEB8_6659_FD93
+    /// Where the next element goes.
+    struct Cursor {
+        var parent: Int32 = -1
+        /// The child that comes next if everything is as before.
+        var next: Int32 = -1
+        /// What tells the elements of a loop from those of another.
+        var prefix = Identity.root
+        /// Children that weren't called yet, once some have come in another order.
+        var remaining: [Identity: Int32]?
     }
-    @inline(__always) func key(_ line: UInt32, _ column: UInt32) -> UInt64 { mix(prefix, UInt64(line) &<< 20 | UInt64(column)) | 1 }
 
     /// Tells elements in a loop apart, so that they stay the same when the order changes.
     ///
     ///     for file in files { ui.with(id: file.id) { ui in … } }
-    public mutating func with(id: some Hashable, _ body: (inout UI) -> Void) {
-        let outer = prefix
-        prefix = mix(prefix, hash(id))
+    public mutating func with(id: some Hashable, _ body: (inout UI) -> Void) { with(Identity(id), body) }
+    package mutating func with(_ id: Identity, _ body: (inout UI) -> Void) {
+        let outer = cursor.prefix
+        cursor.prefix = outer.adding(id.rawValue)
         body(&self)
-        prefix = outer
+        cursor.prefix = outer
     }
-    func hash(_ v: some Hashable) -> UInt64 { UInt64(truncatingIfNeeded: v.hashValue) }
 
     /// The element for a call: the one that was there, or a new one.
     mutating func element(_ role: Role, _ line: UInt32, _ column: UInt32) -> Int32 {
-        let key = key(line, column)
+        let key = cursor.prefix.adding(line: line, column: column), next = cursor.next
         work.elements &+= 1
-        if cursor >= 0 {
-            if nodes[Int(cursor)].key == key { let n = cursor; cursor = boxes[n].next; return n }
+        if next >= 0 {
+            if tree.nodes[next].key == key { cursor.next = tree.boxes[next].next; return next }
             if let n = find(key) {
-                boxes.detach(n)
-                boxes.insert(n, into: parent, before: cursor)
-                markPath(parent); touch(parent)
+                tree.boxes.detach(n)
+                tree.boxes.insert(n, into: cursor.parent, before: next)
+                tree.markPath(cursor.parent); tree.touch(cursor.parent)
                 return n
             }
         }
-        let n = boxes.make(mirrored: surroundings.isMirrored)
-        if Int(n) == nodes.count { nodes.append(Node()) } else {
-            let g = nodes[Int(n)].generation
-            nodes[Int(n)] = Node()
-            nodes[Int(n)].generation = g &+ 1
-        }
-        nodes[Int(n)].key = key; nodes[Int(n)].role = role; nodes[Int(n)].born = isQuiet ? 0 : epoch &+ 1
-        boxes.insert(n, into: parent, before: cursor)
         work.made &+= 1
-        repaint(n); touch(n)
-        return n
+        return tree.make(role, key, in: cursor.parent, before: next, mirrored: surroundings.isMirrored)
     }
 
     /// Looks for an element among those that weren't called yet.
-    private mutating func find(_ key: UInt64) -> Int32? {
-        if let i = remaining?[key], boxes.isUsed(i), boxes[i].parent == parent { remaining?[key] = nil; return i }
-        if remaining != nil { return nil }
-        var i = cursor, n = 0
-        while i >= 0, n < 8 { if nodes[Int(i)].key == key { return i }; i = boxes[i].next; n &+= 1 }
+    private mutating func find(_ key: Identity) -> Int32? {
+        if cursor.remaining != nil {
+            guard let i = cursor.remaining?.removeValue(forKey: key), tree.boxes.isUsed(i), tree.boxes[i].parent == cursor.parent else { return nil }
+            return i
+        }
+        // Mostly it is close by.
+        var i = cursor.next, n = 0
+        while i >= 0, n < 8 { if tree.nodes[i].key == key { return i }; i = tree.boxes[i].next; n &+= 1 }
         if i < 0 { return nil }
-        var all: [UInt64: Int32] = [:]
-        while i >= 0 { if all[nodes[Int(i)].key] == nil { all[nodes[Int(i)].key] = i }; i = boxes[i].next }
+        var all: [Identity: Int32] = [:]
+        while i >= 0 { if all[tree.nodes[i].key] == nil { all[tree.nodes[i].key] = i }; i = tree.boxes[i].next }
         let found = all.removeValue(forKey: key)
-        remaining = all
+        cursor.remaining = all
         return found
     }
 
-    /// Makes elements that are in another one.
+    /// Makes what is in an element. What was there and isn't called is removed.
     mutating func fill(_ n: Int32, _ body: (inout UI) -> Void) {
-        let outer = Outer(parent: parent, cursor: cursor, prefix: prefix, remaining: remaining), around = surroundings.theme, isOver = surroundings.isOver
-        surroundings.isOver = nodes[Int(n)].look.glass == nil && isOverOthers(n)
+        let outer = cursor, theme = surroundings.theme, isOver = surroundings.isOver
+        surroundings.isOver = tree.nodes[n].look.glass == nil && isOverOthers(n)
         // Texts on glass are written in the ink that can be read on it.
-        if let g = nodes[Int(n)].look.glass { surroundings.theme = Theme(isLight: glazier.hasLightInk(g, isDay: daylight.isDay), accent: around.accent, danger: around.danger) }
-        parent = n; cursor = boxes[n].first; prefix = 0; remaining = nil
+        if let g = tree.nodes[n].look.glass { surroundings.theme.isLight = display.glazier.hasLightInk(g) }
+        cursor = Cursor(parent: n, next: tree.boxes[n].first)
         body(&self)
-        // Those that weren't called aren't there any more.
-        while cursor >= 0 { let next = boxes[cursor].next; remove(cursor); cursor = next }
-        parent = outer.parent; cursor = outer.cursor; prefix = outer.prefix; remaining = outer.remaining
-        surroundings.theme = around; surroundings.isOver = isOver
+        while cursor.next >= 0 { let gone = cursor.next; cursor.next = tree.boxes[gone].next; remove(gone) }
+        cursor = outer
+        surroundings.theme = theme; surroundings.isOver = isOver
         adopt(n)
     }
 
     /// Lets those around something take all the room, or no longer, as it does.
     private mutating func adopt(_ n: Int32) {
         var n = n
-        while n >= 0, nodes[Int(n)].hugs {
-            var s = boxes[n].style, wide = false, high = false, c = boxes[n].first
+        // The one that is being made looks at all that is in it when it is done.
+        while n >= 0, n != cursor.parent, tree.nodes[n].flags.contains(.hugs) {
+            var s = tree.boxes[n].style, wide = false, high = false, c = tree.boxes[n].first
             while c >= 0 {
-                let k = boxes[c].style
+                let k = tree.boxes[c].style
                 if !k.isDetached, !k.isExtra { wide = wide || k.width.isFill; high = high || k.height.isFill }
-                c = boxes[c].next
+                c = tree.boxes[c].next
             }
-            let old = nodes[Int(n)].flags
+            let old = tree.nodes[n].flags
             // Only what nobody has said is taken over.
             func take(_ l: inout Length, _ flag: Node.Flags, _ fills: Bool) {
-                if fills, l == .fit { l = .fill; nodes[Int(n)].flags.insert(flag) } else if !fills, nodes[Int(n)].flags.contains(flag) { l = .fit; nodes[Int(n)].flags.remove(flag) }
+                if fills, l == .fit { l = .fill; tree.nodes[n].flags.insert(flag) }
+                else if !fills, tree.nodes[n].flags.contains(flag) { l = .fit; tree.nodes[n].flags.remove(flag) }
             }
             take(&s.width, .fillsWidth, wide); take(&s.height, .fillsHeight, high)
-            if nodes[Int(n)].flags == old { return }
-            boxes.setStyle(n, s, mirrored: boxes[n].isMirrored)
-            n = boxes[n].parent
-            // The one that is being made looks at all that is in it when it is done.
-            if n == parent { return }
+            if tree.nodes[n].flags == old { return }
+            tree.boxes.setStyle(n, s, mirrored: tree.boxes[n].isMirrored)
+            n = tree.boxes[n].parent
         }
     }
 
-    /// What glass is in, as far as running together goes.
-    func cluster(of n: Int32) -> Int32 {
-        var p = boxes[n].parent
-        while p >= 0, nodes[Int(p)].isWrapper { p = boxes[p].parent }
-        return p
-    }
-
-    /// Like `with(id:)`, for places that are known by number.
-    package mutating func at(_ place: Int, _ body: (inout UI) -> Void) {
-        let outer = prefix
-        prefix = mix(prefix, UInt64(truncatingIfNeeded: place &+ 1))
-        body(&self)
-        prefix = outer
-    }
-    /// How the element that is being made arranges what is in it.
-    package var arrangement: Arrangement { boxes[parent].style.arrangement }
-    /// Whether there is room for only one thing at a time, without anything depending on it.
-    package var isNarrowNow: Bool { narrow0.value }
-
     mutating func remove(_ n: Int32) {
-        markPath(boxes[n].parent); touch(boxes[n].parent)
-        boxes.detach(n)
+        tree.markPath(tree.boxes[n].parent); tree.touch(tree.boxes[n].parent)
+        tree.boxes.detach(n)
         var pending = [n]
         while let i = pending.popLast() {
-            var c = boxes[i].first
-            while c >= 0 { pending.append(c); c = boxes[c].next }
-            let node = nodes[Int(i)]
-            if node.part >= 0 { if let p = parts.all[Int(node.part)] { flow.remove(p.observer) }; parts.remove(node.part) }
-            if node.actions >= 0 { actions.remove(node.actions) }
-            if node.text >= 0 { texts.remove(node.text) }
-            if node.space >= 0 { spaces.remove(node.space); needsSpaces = true }
-            if node.field >= 0 { fields.remove(node.field) }
-            if node.list >= 0 { lists.remove(node.list) }
-            if node.art >= 0 { forget(arts.all[Int(node.art)]?.drawn); arts.remove(node.art) }
-            if node.pane >= 0 { glazier.panes.remove(node.pane); needsSpaces = true }
-            if node.flags.contains(.floats) { floats.removeAll { $0 == i } }
-            if node.flags.contains(.isOverlay) { overlays.removeAll { $0 == i }; needsPaint = true }
-            var k = node.kept
-            while k >= 0, let v = kept.all[Int(k)] { kept.remove(k); k = v.next }
-            nodes[Int(i)].key = 0
-            nodes[Int(i)].generation &+= 1
-            boxes.release(i)
+            var c = tree.boxes[i].first
+            while c >= 0 { pending.append(c); c = tree.boxes[c].next }
+            if let p = tree.parts[i] { flow.remove(p.observer) }
+            display.forget(i)
+            tree.release(i)
             work.removed &+= 1
         }
     }
 
-    public func isAlive(_ id: NodeID) -> Bool { boxes.isUsed(id.index) && nodes[Int(id.index)].generation == id.generation }
-    func id(_ n: Int32) -> NodeID { NodeID(index: n, generation: nodes[Int(n)].generation) }
-
-    // MARK: - Changes to elements
-
-    /// Something about an element that others are told is different now.
-    mutating func touch(_ n: Int32) {
-        guard n >= 0 else { return }
-        if isQuiet { outlined = nil; return }
-        nodes[Int(n)].epoch = epoch &+ 1
-        nodes[Int(n)].author = writer
-        var i = n
-        while i >= 0, nodes[Int(i)].inner != epoch &+ 1 { nodes[Int(i)].inner = epoch &+ 1; i = boxes[i].parent }
-    }
-    mutating func repaint(_ n: Int32) {
-        if nodes[Int(n)].flags.contains(.repaint) { return }
-        nodes[Int(n)].flags.insert(.repaint)
-        painter.waiting.append(n)
-    }
-    mutating func markPath(_ n: Int32) {
-        needsPaint = true
-        var i = n
-        while i >= 0, !nodes[Int(i)].flags.contains(.path) { nodes[Int(i)].flags.insert(.path); i = boxes[i].parent }
-    }
-    mutating func repaintAll() { nodes[Int(root)].flags.insert(.force); for o in overlays { nodes[Int(o)].flags.insert(.force) }; needsPaint = true }
+    // MARK: - Saying what an element is
 
     mutating func apply(_ style: Style, to n: Int32) {
-        let i = Int(n)
         var box = style.box
         if style.hugs {
-            if box.width == .fit, nodes[i].flags.contains(.fillsWidth) { box.width = .fill }
-            if box.height == .fit, nodes[i].flags.contains(.fillsHeight) { box.height = .fill }
+            if box.width == .fit, tree.nodes[n].flags.contains(.fillsWidth) { box.width = .fill }
+            if box.height == .fit, tree.nodes[n].flags.contains(.fillsHeight) { box.height = .fill }
         }
-        boxes.setStyle(n, box, mirrored: surroundings.isMirrored)
-        nodes[i].hugs = style.hugs; nodes[i].isWrapper = style.isWrapper
-        if nodes[i].look != style.look {
-            let clips = style.look.clips || style.box.scrolls != []
-            if clips != (nodes[i].look.clips || nodes[i].space >= 0) { nodes[i].flags.insert(.force); markPath(n) }
-            // What is in it runs together from now on, or no longer does.
-            if (style.look.reach > 0) != (nodes[i].look.reach > 0) { var c = boxes[n].first; while c >= 0 { repaint(c); c = boxes[c].next } }
-            nodes[i].look = style.look
-            repaint(n)
-        }
-        nodes[i].motion = style.motion
-        if surroundings.theme.isLight != nodes[i].flags.contains(.hasLightInk) { nodes[i].flags.formSymmetricDifference(.hasLightInk) }
+        tree.boxes.setStyle(n, box, mirrored: surroundings.isMirrored)
+        tree.nodes[n].flags.set(.hugs, style.hugs); tree.nodes[n].flags.set(.isWrapper, style.isWrapper)
+        tree.nodes[n].flags.set(.hasLightInk, surroundings.theme.isLight)
+        tree.nodes[n].motion = style.motion
+        setLook(n, style.look)
         // Glass that is laid over others floats, unless hardly anything can be seen through it.
-        let floats = (style.look.glass?.frost ?? 9) < 1.5 && style.box.scrolls == [] && (nodes[i].role == .popover || isOverOthers(n))
-        if floats != nodes[i].flags.contains(.floats) {
-            nodes[i].flags.formSymmetricDifference(.floats)
-            if floats { self.floats.append(n) } else { self.floats.removeAll { $0 == n } }
-            nodes[i].flags.insert(.force); markPath(n)
+        let floats = (style.look.glass?.frost ?? 9) < 1.5 && box.scrolls == [] && (tree.nodes[n].role == .popover || isOverOthers(n))
+        if floats != tree.nodes[n].flags.contains(.floats) {
+            tree.nodes[n].flags.set(.floats, floats)
+            if floats { tree.floats.append(n) } else { tree.floats.removeAll { $0 == n } }
+            tree.repaintAll(in: n)
         }
-        let isWhole = style.motion != nil || style.opacity != 1 || floats, needsSpace = style.box.scrolls != [] || style.look.clips || isWhole
-        if needsSpace, nodes[i].space < 0 {
-            nodes[i].space = spaces.add(Space(node: n, isWhole: isWhole))
-            nodes[i].flags.insert(.force); markPath(n)
-        } else if needsSpace, spaces.all[Int(nodes[i].space)]?.isWhole != isWhole {
-            spaces.all[Int(nodes[i].space)]?.isWhole = isWhole
-            nodes[i].flags.insert(.force); markPath(n)
-        } else if !needsSpace, nodes[i].space >= 0 {
-            spaces.remove(nodes[i].space); nodes[i].space = -1
-            nodes[i].flags.insert(.force); markPath(n)
+        setSpace(n, style, floats: floats)
+    }
+
+    private mutating func setLook(_ n: Int32, _ look: Look) {
+        let old = tree.nodes[n].look
+        if old == look { return }
+        // What is in it runs together from now on, or no longer does.
+        if (look.reach > 0) != (old.reach > 0) { var c = tree.boxes[n].first; while c >= 0 { tree.repaint(c); c = tree.boxes[c].next } }
+        tree.nodes[n].look = look
+        tree.repaint(n)
+    }
+
+    /// Gives an element a space of its own if it moves, scrolls, is cut off or can be seen through as a whole.
+    private mutating func setSpace(_ n: Int32, _ style: Style, floats: Bool) {
+        let scrolls = style.box.scrolls != [], clips = style.look.clips || scrolls
+        let isWhole = !scrolls && (style.motion != nil || style.opacity != 1 || floats)
+        guard clips || isWhole else {
+            if tree.spaces.has(n) { tree.spaces[n] = nil; tree.repaintAll(in: n) }
+            return
         }
-        if needsSpace, let s = spaces.all[Int(nodes[i].space)], s.opacity != style.opacity || s.clips != (style.look.clips || style.box.scrolls != []) {
-            if let spring = style.motion, s.opacity != style.opacity, !nodes[i].flags.contains(.isNew) {
-                let now = s.fade ?? Motion(spring: spring, start: time, value: 0, speed: 0)
-                spaces.all[Int(nodes[i].space)]?.fade = now.moved(by: Double(s.opacity - style.opacity), at: time)
-            }
-            spaces.all[Int(nodes[i].space)]?.opacity = style.opacity
-            spaces.all[Int(nodes[i].space)]?.clips = style.look.clips || style.box.scrolls != []
-            needsSpaces = true
+        if tree.spaces[n]?.isWhole != isWhole {
+            if tree.spaces.has(n) { tree.spaces[n]?.isWhole = isWhole } else { tree.spaces[n] = Space(isWhole: isWhole) }
+            tree.repaintAll(in: n)
         }
+        guard let s = tree.spaces[n], s.opacity != style.opacity || s.clips != clips else { return }
+        if let spring = style.motion, s.opacity != style.opacity, !tree.nodes[n].flags.contains(.isNew) {
+            tree.spaces[n]?.fade = Motion.onward(s.fade, spring, by: Double(s.opacity - style.opacity), at: display.view.time)
+        }
+        tree.spaces[n]?.opacity = style.opacity
+        tree.spaces[n]?.clips = clips
+        tree.needsSpaces = true
     }
 
     /// Whether an element is in front of others: next to it, or next to what it is in.
     private func isOverOthers(_ n: Int32) -> Bool {
-        let p = boxes[n].parent
+        let p = tree.boxes[n].parent
         // Glass that runs together is all on one level.
-        guard p >= 0 else { return false }
-        let k = cluster(of: n)
-        if k >= 0, nodes[Int(k)].look.reach > 0 { return false }
+        if p < 0 || tree.merges(n) { return false }
         if surroundings.isOver { return true }
-        guard boxes[n].previous >= 0 else { return false }
-        return boxes[p].style.arrangement == .stack || boxes[p].style.arrangement == .free
+        let a = tree.boxes[p].style.arrangement
+        return tree.boxes[n].previous >= 0 && (a == .stack || a == .free)
     }
 
+    /// Says what an element is to those who don't see it.
     mutating func describe(_ n: Int32, label: String, value: String = "", state: NodeState = []) {
-        let i = Int(n)
-        var state = state
+        var state = tree.nodes[n].state.subtracting(.declared).union(state)
         if !surroundings.isEnabled { state.insert(.disabled) }
-        let own = nodes[i].state.subtracting([.disabled, .selected, .on, .grave]).union(state)
-        if nodes[i].label != label || nodes[i].value != value || nodes[i].state != own {
-            nodes[i].label = label; nodes[i].value = value; nodes[i].state = own
-            touch(n)
-        }
-    }
-
-    mutating func setActions(_ n: Int32, _ a: Actions) {
-        if nodes[Int(n)].actions >= 0 { actions.all[Int(nodes[Int(n)].actions)] = a } else { nodes[Int(n)].actions = actions.add(a) }
+        if tree.nodes[n].label == label, tree.nodes[n].value == value, tree.nodes[n].state == state { return }
+        tree.nodes[n].label = label; tree.nodes[n].value = value; tree.nodes[n].state = state
+        tree.touch(n)
     }
 
     // MARK: - Parts
@@ -408,37 +338,33 @@ public struct UI: ~Copyable {
     ///
     /// When what is around it runs, a part runs too. With `input`, only if that is another value: then the body must depend on nothing but
     /// this value and cells.
-    public mutating func part(_ style: Style = Style(), input: some Hashable, line: UInt32 = #line, column: UInt32 = #column, _ body: @escaping (inout UI) -> Void) {
-        let h = hash(input)
-        part(element(.none, line, column), style, h, body)
+    public mutating func part(
+        _ style: Style = Style(), input: some Hashable, line: UInt32 = #line, column: UInt32 = #column, _ body: @escaping (inout UI) -> Void
+    ) {
+        part(element(.none, line, column), style, Identity(input), body)
     }
     public mutating func part(_ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column, _ body: @escaping (inout UI) -> Void) {
         part(element(.none, line, column), style, nil, body)
     }
-    mutating func part(_ n: Int32, _ style: Style, _ input: UInt64?, _ body: @escaping (inout UI) -> Void) {
+    mutating func part(_ n: Int32, _ style: Style, _ input: Identity?, _ body: @escaping (inout UI) -> Void) {
         apply(style, to: n)
-        let p = nodes[Int(n)].part
-        if p < 0 {
-            nodes[Int(n)].part = parts.add(Part(node: n, observer: flow.addObserver(for: n), body: body, input: input, surroundings: surroundings, prefix: 0))
-            run(nodes[Int(n)].part)
-            return
+        if let old = tree.parts[n] {
+            // With the same input, the old body says the same.
+            if let input, old.input == input, old.surroundings == surroundings { if flow.needsRun(old.observer) { run(n) }; return }
+            tree.parts[n] = Part(observer: old.observer, body: body, input: input, surroundings: surroundings)
+        } else {
+            tree.parts[n] = Part(observer: flow.addObserver(for: n), body: body, input: input, surroundings: surroundings)
         }
-        guard let old = parts.all[Int(p)] else { return }
-        // With the same input, the old body says the same.
-        if let input, old.input == input, old.surroundings == surroundings {
-            if flow.needsRun(old.observer) { run(p) }
-            return
-        }
-        parts.all[Int(p)]?.body = body; parts.all[Int(p)]?.input = input; parts.all[Int(p)]?.surroundings = surroundings
-        run(p)
+        run(n)
     }
 
-    mutating func run(_ p: Int32) {
-        guard let part = parts.all[Int(p)] else { return }
+    /// Runs the body of a part.
+    mutating func run(_ n: Int32) {
+        guard let part = tree.parts[n] else { return }
         let outer = flow.begin(part.observer), around = surroundings
         surroundings = part.surroundings
         work.parts &+= 1
-        fill(part.node, part.body)
+        fill(n, part.body)
         surroundings = around
         flow.end(outer)
     }
@@ -448,19 +374,13 @@ public struct UI: ~Copyable {
         while true {
             let waiting = flow.takeWaiting()
             if waiting.isEmpty { return }
-            var due: [(depth: Int, part: Int32)] = []
-            for o in waiting {
-                guard let n = flow.owner(of: o), n >= 0 else { continue }
-                var depth = 0, i = n
-                while i >= 0 { depth &+= 1; i = boxes[i].parent }
-                due.append((depth, nodes[Int(n)].part))
-            }
+            var due: [(depth: Int, node: Int32, observer: Int32)] = []
+            for o in waiting { if let n = flow.owner(of: o), n >= 0 { due.append((tree.depth(of: n), n, o)) } }
             if due.count > 1 { due.sort { $0.depth < $1.depth } }
-            for d in due {
-                guard let part = parts.all[Int(d.part)], flow.needsRun(part.observer) else { continue }
-                writer = flow.author(of: part.observer)
-                run(d.part)
-                writer = .person
+            for d in due where tree.parts[d.node]?.observer == d.observer && flow.needsRun(d.observer) {
+                tree.writer = flow.author(of: d.observer)
+                run(d.node)
+                tree.writer = .person
             }
         }
     }

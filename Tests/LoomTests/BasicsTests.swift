@@ -42,14 +42,14 @@ private struct Count: View {
         struct Wide: View { var body: some View { ViewThatFits { HStack { Text("long and wide and more"); Color(1, 0, 0).frame(width: 300, height: 10) }; Text("middle one"); Text("s") } } }
         var ui = interface(Wide())
         check(ui.labels.contains("long and wide and more") && !ui.labels.contains("middle one") && !ui.labels.contains("s"))
-        let before = ui.painter.instances.count
+        let before = ui.display.instances.count
         ui.settle(200)
         check(ui.labels.contains("middle one") && !ui.labels.contains("long and wide and more"))
-        check(ui.painter.instances.count < before)
+        check(ui.display.instances.count < before)
         ui.settle(20)
         check(ui.labels.contains("s") && !ui.labels.contains("middle one"))
         ui.settle(600)
-        check(ui.labels.contains("long and wide and more") && ui.painter.instances.count == before)
+        check(ui.labels.contains("long and wide and more") && ui.display.instances.count == before)
         ui.settle(570)
         ui.update(width: 560, height: 500, scale: 2, time: 9)
         check(ui.work.parts == 0 && ui.work.elements == 0)
@@ -116,14 +116,14 @@ private struct Count: View {
         var p = try screen.draw(&ui)
         check(screen.at(p, x, y + 20) == SIMD4(255, 0, 0, 255) && screen.at(p, x, y + 60).z > 80)
         check(screen.at(p, x, y + 100) == SIMD4(0, 0, 255, 255) && screen.at(p, x - 38, y + 82).z != 255)
-        let (known, page) = (ui.painter.photos.count, ui.painter.photos.takeChanges(ofPage: 0))
+        let (known, page) = (ui.display.atlas.pictures.count, ui.display.atlas.pictures.takeChanges(ofPage: 0))
         #expect(known == 2 && page == nil)
         ui.press("Other 0")
-        let again = ui.painter.photos.takeChanges(ofPage: 0)
+        let again = ui.display.atlas.pictures.takeChanges(ofPage: 0)
         #expect(again == nil)
         ui.press("Higher")
         p = try screen.draw(&ui)
-        check(screen.at(p, x, y + 60) == SIMD4(255, 0, 0, 255) && ui.painter.photos.count == 2)
+        check(screen.at(p, x, y + 60) == SIMD4(255, 0, 0, 255) && ui.display.atlas.pictures.count == 2)
     }
 
     @Test func `photos fit and fill, and circles are round`() throws {
@@ -150,7 +150,7 @@ private struct Count: View {
         var ui = interface(Fade())
         ui.press("Go")
         _ = ui.update(width: 600, height: 500, scale: 2, time: ui.time + 0.05)
-        guard let s = ui.spaces.all.compactMap({ $0 }).first(where: { $0.opacity == 0 }) else { return #expect(Bool(false)) }
+        guard let s = ui.tree.spaces.allSlots.compactMap({ ui.tree.spaces[slot: $0] }).first(where: { $0.opacity == 0 }) else { return #expect(Bool(false)) }
         #expect(s.fade != nil)
         ui.settle(600)
         _ = ui.update(width: 600, height: 500, scale: 2, time: ui.time + 5)

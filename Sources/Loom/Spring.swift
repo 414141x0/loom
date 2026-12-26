@@ -1,7 +1,7 @@
 // Loom/Spring.swift
 // Motion that is a function of time.
 
-import LoomLight
+import LoomFoundation
 
 /// How something gets to where it belongs.
 public struct Spring: Equatable, BitwiseCopyable, Sendable {
@@ -33,6 +33,9 @@ struct Motion: BitwiseCopyable {
     }
     func isDone(_ time: Double, within limit: Double) -> Bool { let v = at(time); return v.value.magnitude < limit && v.speed.magnitude < limit * 20 }
 
-    /// Goes on from where it is now with the same speed, `by` further away.
-    func moved(by: Double, at time: Double) -> Motion { let v = at(time); return Motion(spring: spring, start: time, value: v.value + by, speed: v.speed) }
+    /// Goes on from where a motion is now with the same speed, `by` further away. Without one, it starts from rest.
+    static func onward(_ now: Motion?, _ spring: Spring, by: Double, at time: Double) -> Motion {
+        let v = now?.at(time) ?? (value: 0, speed: 0)
+        return Motion(spring: now?.spring ?? spring, start: time, value: v.value + by, speed: v.speed)
+    }
 }

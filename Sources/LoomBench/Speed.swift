@@ -58,7 +58,7 @@ extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String
     var ui = UI(fonts: systemFonts) { _ in }
     print("\(n) rows that all exist, \(n * 6) elements")
     report("first build", [milliseconds { ui = UI(fonts: systemFonts, board(cells, order)) }])
-    report("first layout and painting", [milliseconds { ui.update(width: 800, height: 600, scale: 2, time: 0) }], "\(ui.instances.count) instances, \(Int(memory() - before)) MB")
+    report("first layout and painting", [milliseconds { ui.update(width: 800, height: 600, scale: 2, time: 0) }], "\(ui.display.instances.count) instances, \(Int(memory() - before)) MB")
 
     func frames(_ name: String, _ k: Int = 100, _ body: (inout UI, Int) -> Void) {
         var t: [Double] = []
@@ -84,7 +84,7 @@ extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String
             ui.row(.padding(8, 4).gap(8)) { ui in ui.text("Row \(i)", .body, .width(.points(140))); ui.text("some text about number \(i * 7919 % 100_003)"); ui.spacer(); ui.text("\(i % 97) KB", TextLook.caption.secondary) }
         }
     }
-    report("first frame", [milliseconds { list.update(width: 1000, height: 900, scale: 2, time: 0) }], "\(list.instances.count) instances")
+    report("first frame", [milliseconds { list.update(width: 1000, height: 900, scale: 2, time: 0) }], "\(list.display.instances.count) instances")
     var gpu = try MetalDevice(), renderer = try Renderer(&gpu, target: .bgra8), sent = 0, encode: [Double] = [], onGPU: [Double] = []
     let target = try gpu.makeTexture(width: 2000, height: 1800, format: .bgra8)
     func scroll(_ name: String, _ dy: Float) throws {
@@ -94,7 +94,7 @@ extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String
             time += 1.0 / 120
             t.append(milliseconds { list.scroll(x: 500, y: 400, dx: 0, dy: -dy); list.update(width: 1000, height: 900, scale: 2, time: time) })
             var frame = Renderer<MetalDevice>.Frame()
-            try encode.append(milliseconds { frame = try renderer.draw(&list, width: 2000, height: 1800, with: &gpu) })
+            try encode.append(milliseconds { frame = try renderer.draw(&list.display, width: 2000, height: 1800, with: &gpu) })
             try gpu.wait(for: gpu.submit(frame.before + [GPUPass(target: target, clearColor: .zero, draws: frame.draws)]))
             sent += renderer.sent; onGPU.append(gpu.lastDuration * 1000)
         }
@@ -129,11 +129,11 @@ extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String
         for i in 0..<200 {
             onCPU.append(try milliseconds { page.setDaylight(Daylight(sun: Sun(altitude: 30 + Double(i) / 100, azimuth: 120))) })
             page.update(width: 1000, height: 900, scale: 2, time: 10 + Double(i) / 120)
-            let frame = try other.draw(&page, width: 2000, height: 1800, with: &gpu)
+            let frame = try other.draw(&page.display, width: 2000, height: 1800, with: &gpu)
             try gpu.wait(for: gpu.submit(frame.before + [GPUPass(target: target, clearColor: .zero, draws: frame.draws)]))
             onGPU.append(gpu.lastDuration * 1000)
         }
-        report(isOpen ? "on the GPU, with frosted glass over it" : "on the GPU", onGPU, "\(page.instances.count) instances, \(page.frosts.count) pictures of what is behind")
+        report(isOpen ? "on the GPU, with frosted glass over it" : "on the GPU", onGPU, "\(page.display.instances.count) instances, \(page.display.frosts.count) pictures of what is behind")
         if !isOpen { report("another minute: sun, sky and light", onCPU) }
     }
 
@@ -212,7 +212,7 @@ struct CountRow: View, Hashable {
         onCPU.append(try milliseconds {
             if what == "list" { ui.scroll(x: 500, y: 400, dx: 0, dy: -20) }
             ui.update(width: 1000, height: 900, scale: 2, time: Double(i) / rate)
-            let frame = try renderer.draw(&ui, width: 2000, height: 1800, with: &gpu)
+            let frame = try renderer.draw(&ui.display, width: 2000, height: 1800, with: &gpu)
             let done = try gpu.submit(frame.before + [GPUPass(target: target, clearColor: .zero, draws: frame.draws)])
             try gpu.wait(for: done)
         })
