@@ -3,6 +3,7 @@
 
 #if canImport(AppKit)
 import AppKit
+import Carbon.HIToolbox
 import FontLayout
 import Loom
 import LoomFlow
@@ -94,7 +95,25 @@ final class Menus: NSObject, NSMenuDelegate {
 }
 
 /// What is in a window.
-final class HostView: NSView, @MainActor NSTextInputClient {
+final class HostView: NSView, @MainActor NSTextInputClient, NSTextContent {
+    /// What the system may offer to fill in.
+    var contentType: NSTextContentType? {
+        get {
+            switch surface.ui.focusedTraits?.content {
+            case .username: .username
+            case .password: .password
+            case .newPassword: .newPassword
+            case .oneTimeCode: .oneTimeCode
+            case .emailAddress: .emailAddress
+            case .telephoneNumber: .telephoneNumber
+            case .streetAddress: .fullStreetAddress
+            case .URL: .URL
+            case .name: .name
+            default: nil
+            }
+        }
+        set {}
+    }
     let surface: Surface
     /// What the fingers did last on the trackpad.
     private var strokes: [(time: Double, dx: Float, dy: Float)] = []
@@ -108,6 +127,11 @@ final class HostView: NSView, @MainActor NSTextInputClient {
         layer = surface.stage.layer
         surface.ui.services.copy = { s in NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s, forType: .string) }
         surface.ui.services.open = { if let u = URL(string: $0) { NSWorkspace.shared.open(u) } }
+        surface.ui.services.paste = { NSPasteboard.general.string(forType: .string) }
+        surface.ui.services.misspelled = { s in s.misspelled { NSSpellChecker.shared.checkSpelling(of: s, startingAt: $0) } }
+        surface.ui.services.guesses = { s in
+            NSSpellChecker.shared.guesses(forWordRange: NSRange(location: 0, length: s.utf16.count), in: s, language: nil, inSpellDocumentWithTag: 0) ?? []
+        }
         listen()
         if let l = NSLocale.preferredLanguages.first { surface.ui.setLocale(Locale(l)) }
     }
@@ -123,6 +147,22 @@ final class HostView: NSView, @MainActor NSTextInputClient {
         super.viewDidMoveToWindow()
         fit()
         surface.show(with: home == nil ? nil : displayLink(target: surface.stage, selector: #selector(Stage.frame)))
+        for n in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            NotificationCenter.default.removeObserver(self, name: n, object: nil)
+            if let home { NotificationCenter.default.addObserver(self, selector: #selector(keysChanged), name: n, object: home) }
+        }
+        keysChanged()
+    }
+    /// Whether the system keeps what is typed from other programs.
+    private var isSecure = false
+    /// Looks at who has the keys. While something secret is written, no other program may listen, and only plain keyboards are offered.
+    @objc private func keysChanged() {
+        let isSecret = home?.isKeyWindow == true && surface.ui.focusedTraits?.isSecret == true
+        if home?.isKeyWindow == false { surface.with { _ = $0.cancelDrag() } }
+        if isSecret == isSecure { return }
+        isSecure = isSecret
+        inputContext?.allowedInputSourceLocales = isSecret ? [NSAllRomanInputSourcesLocaleIdentifier] : nil
+        if isSecret { EnableSecureEventInput() } else { DisableSecureEventInput() }
     }
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); fit() }
     override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); fit() }
@@ -283,10 +323,10 @@ final class HostView: NSView, @MainActor NSTextInputClient {
         if !isDone { NSSound.beep() }
     }
     @objc func copy(_ sender: Any?) {
-        guard let s = surface.ui.withFocusedText({ $0.selectedText.string }) ?? surface.ui.selectedText(), !s.isEmpty else { return NSSound.beep() }
+        guard let s = isEditing ? surface.ui.selectedFieldText : surface.ui.selectedText(), !s.isEmpty else { return NSSound.beep() }
         surface.ui.services.copy(s)
     }
-    @objc func cut(_ sender: Any?) { copy(sender); if surface.ui.withFocusedText({ !$0.selection.isEmpty }) == true { edit { $0.delete() } } }
+    @objc func cut(_ sender: Any?) { copy(sender); if surface.ui.selectedFieldText != nil { edit { $0.delete() } } }
     @objc func paste(_ sender: Any?) { if let s = NSPasteboard.general.string(forType: .string) { edit { $0.insert(s) } } }
 
     // MARK: - Input methods
@@ -371,6 +411,7 @@ final class HostView: NSView, @MainActor NSTextInputClient {
         }
     }
     func outlineChanged() {
+        keysChanged()
         // Nobody has ever asked.
         guard hasReader else { return }
         tell()

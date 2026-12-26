@@ -146,5 +146,9 @@ public final class Services {
     public var open: (String) -> Void = { _ in }
     /// Puts a text where other programs can take it from.
     public var copy: (String) -> Void = { _ in }
+    /// Gets a text that another program has put there.
+    public var paste: () -> String? = { nil }
+    /// Finds the words in a text that are spelled wrong, as ranges of its UTF-8, and tells what one of them may have been meant to be.
+    public var misspelled: ((String) -> [Range<Int>])?, guesses: (String) -> [String] = { _ in [] }
     public init() {}
 }

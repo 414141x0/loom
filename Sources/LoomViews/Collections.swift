@@ -144,7 +144,7 @@ public struct SearchField: View {
     public var body: some View {
         HStack(spacing: 7) {
             Image(.search).symbolStyle(.symbol(15))
-            TextField(title, text: $text).plain()
+            TextField(title, text: $text).plain().autocorrectionDisabled()
             if !text.isEmpty {
                 Button("Clear", symbol: .cross) { text = "" }.titles(false).buttonStyle(.borderless).transition(.scale(0.6).combined(with: .opacity))
             }
@@ -176,7 +176,7 @@ public struct TokenField: View {
                     if !new.isEmpty, !tokens.contains(new) { tokens.append(new) }
                 }
                 .onDeleteBackward { _ = tokens.popLast() }
-                .frame(width: 120, height: 24)
+                .autocorrectionDisabled().frame(width: 120, height: 24)
         }
         .padding(7).frame(maxWidth: .infinity, alignment: .leading).glass(.hollow, radius: .card)
     }

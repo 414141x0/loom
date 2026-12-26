@@ -25,10 +25,12 @@ public import LoomLight
     private let link: Link
 
     private init(_ first: Cell<Value>, _ line: UInt32, _ column: UInt32) { link = Link(Identity.root.adding(line: line, column: column), first) }
-    public init(wrappedValue: Value, line: UInt32 = #line, column: UInt32 = #column) { self.init(Cell(wrappedValue), line, column) }
+    public init(wrappedValue: Value, file: String = #fileID, line: UInt32 = #line, column: UInt32 = #column) {
+        self.init(Cell(wrappedValue, file: file, line: line), line, column)
+    }
     /// Writing the same value again changes nothing.
-    public init(wrappedValue: Value, line: UInt32 = #line, column: UInt32 = #column) where Value: Equatable {
-        self.init(Cell(wrappedValue), line, column)
+    public init(wrappedValue: Value, file: String = #fileID, line: UInt32 = #line, column: UInt32 = #column) where Value: Equatable {
+        self.init(Cell(wrappedValue, file: file, line: line), line, column)
     }
 
     private var cell: Cell<Value> {
@@ -44,7 +46,7 @@ public import LoomLight
     public var projectedValue: Binding<Value> { Binding(cell) }
 }
 extension State where Value: ExpressibleByNilLiteral {
-    public init(line: UInt32 = #line, column: UInt32 = #column) { self.init(wrappedValue: nil, line: line, column: column) }
+    public init(file: String = #fileID, line: UInt32 = #line, column: UInt32 = #column) { self.init(wrappedValue: nil, file: file, line: line, column: column) }
 }
 /// State belongs to the place of a view, not to what the view was made from: it makes no difference between two of them.
 extension State: nonisolated Hashable {
@@ -71,9 +73,13 @@ extension Cell {
     private let source: Source
     private init(_ c: Cell<Value>) { cell = c; source = Source(c) }
     /// - Parameter undoable: Whether changes to it can be taken back.
-    public init(wrappedValue: Value, undoable: Bool = false) { self.init(Cell(wrappedValue, undoable: undoable)) }
+    public init(wrappedValue: Value, undoable: Bool = false, file: String = #fileID, line: UInt32 = #line) {
+        self.init(Cell(wrappedValue, undoable: undoable, file: file, line: line))
+    }
     /// Writing the same value again changes nothing.
-    public init(wrappedValue: Value, undoable: Bool = false) where Value: Equatable { self.init(Cell(wrappedValue, undoable: undoable)) }
+    public init(wrappedValue: Value, undoable: Bool = false, file: String = #fileID, line: UInt32 = #line) where Value: Equatable {
+        self.init(Cell(wrappedValue, undoable: undoable, file: file, line: line))
+    }
     public var wrappedValue: Value { get { cell.read() } nonmutating set { Scope.write(cell, newValue) } }
     public var projectedValue: Binding<Value> { Binding(cell) }
 }

@@ -41,7 +41,12 @@ public struct NodeState: OptionSet, Hashable, BitwiseCopyable, Sendable {
 
 /// A movement of a finger or a pressed pointer.
 public struct Drag: BitwiseCopyable, Sendable {
-    public enum Phase: UInt8, BitwiseCopyable, Sendable { case began, moved, ended }
+    public enum Phase: UInt8, BitwiseCopyable, Sendable {
+        case began, moved, ended
+        /// The person has pressed escape, or the system has taken the finger for something else. Whatever the drag has written into cells is
+        /// put back as it was: only what it has done elsewhere is left to do.
+        case cancelled
+    }
     public var phase: Phase
     /// Where it is, from the corner of the element, and how large that is.
     public var x: Float, y: Float, width: Float, height: Float

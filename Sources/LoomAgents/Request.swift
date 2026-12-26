@@ -22,6 +22,7 @@ import LoomFlow
 ///     done @12                  takes a note away, once what it asks for is done
 ///     watch                     tells what is new, as it happens
 ///     windows                   what `in 2 look` can be about
+///     why                       what was made again since it was asked first, and because of what
 ///
 /// `seen 41` after a command lets it fail if the element has changed since epoch 41.
 public enum Request: Equatable, Sendable {
@@ -37,6 +38,8 @@ public enum Request: Equatable, Sendable {
     case watch
     /// Which windows there are.
     case windows
+    /// Why parts of the interface were made again.
+    case why
     case help
 
     public struct Mistake: Error, Equatable, Sendable { public let text: String }
@@ -97,6 +100,7 @@ public enum Request: Equatable, Sendable {
         case "done": self = try act(try target(), .note(nil))
         case "watch": self = .watch
         case "windows": self = .windows
+        case "why": self = .why
         case "help": self = .help
         default: throw Mistake(text: "there is no \(verb.text); try help")
         }
@@ -138,6 +142,7 @@ public enum Request: Equatable, Sendable {
     done @id                  takes a note away, once what it asks for is done
     watch                     tells what is new from now on, as it happens
     windows                   which windows there are
+    why                       what was made again since it was asked first, and because of what
     After a command, `seen epoch` lets it fail if the element has changed since.
     """
 }

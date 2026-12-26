@@ -125,6 +125,7 @@ public struct Slider<Value: BinaryFloatingPoint>: Primitive {
 public struct TextField: Primitive {
     let title: String, isMultiline: Bool
     @Binding var text: String
+    fileprivate var isSecret = false
     private var isPlain = false, submit: (() -> Void)?, back: (() -> Void)?
     /// - Parameter title: What it is for. It is shown while the field is empty.
     public init(_ title: String, text: Binding<String>, isMultiline: Bool = false) {
@@ -138,13 +139,24 @@ public struct TextField: Primitive {
     public func onDeleteBackward(_ action: @escaping () -> Void) -> TextField { var f = self; f.back = action; return f }
     public func _make(_ box: Box, _ ui: inout UI) {
         let now = Scope.reading(&ui) { text }, look = Scope.around.look.text
+        var traits = Scope.around.look.traits
+        if isSecret { traits.isSecret = true; if traits.content == .text { traits.content = .password } }
         let plain = Style.width(.fill).minimum(width: 40, height: look.size * 1.3).clipped()
         ui.apart(box) {
             $0.field(
-                title, now, placeholder: title, look, isMultiline: isMultiline, isPlain ? plain : nil, submit: submit.map { Scope.action($0) }, back: back.map { Scope.action($0) },
+                title, now, placeholder: title, look, isMultiline: isMultiline, traits: traits, isPlain ? plain : nil, submit: submit.map { Scope.action($0) }, back: back.map { Scope.action($0) },
                 set: Scope.action { text = $0 })
         }
     }
+}
+/// A text that nobody sees while it is written, such as a password. It isn't in an outline either, and can't be copied.
+public struct SecureField: View {
+    private var field: TextField
+    /// - Parameter title: What it is for. It is shown while the field is empty.
+    public init(_ title: String, text: Binding<String>) { field = TextField(title, text: text); field.isSecret = true }
+    /// Does something with the text when the key for a new line is pressed.
+    public func onSubmit(_ action: @escaping () -> Void) -> SecureField { var f = self; f.field = field.onSubmit(action); return f }
+    public var body: some View { field }
 }
 /// How much of something is done, or, without a value, that something is being done.
 public struct ProgressView: Primitive {

@@ -92,6 +92,10 @@ public final class Document: Identifiable {
         if !isOpen { tail = []; settled = known.count }
     }
     private func take(_ new: [Block]) {
-        for var b in new { b.id = known.count; known.append(b) }
+        for var b in new {
+            b.id = known.count
+            if case .code = b.kind { b.columns = b.text.string.split(separator: "\n").reduce(0) { max($0, $1.count) } }
+            known.append(b)
+        }
     }
 }

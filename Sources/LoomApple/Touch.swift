@@ -44,7 +44,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 }
 
 /// What is in a window.
-final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
+final class HostView: UIView, UITextInput, UIGestureRecognizerDelegate {
     let surface: Surface
     private var known: [NodeID: AccessElement] = [:]
     /// The finger that uses the interface, and whether it scrolls by now.
@@ -56,6 +56,12 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         layer.addSublayer(surface.stage.layer)
         surface.ui.services.copy = { UIPasteboard.general.string = $0 }
         surface.ui.services.open = { if let u = URL(string: $0) { UIApplication.shared.open(u) } }
+        surface.ui.services.paste = { UIPasteboard.general.string }
+        let checker = UITextChecker(), language = UITextChecker.availableLanguages.first { l in NSLocale.preferredLanguages.contains { $0.hasPrefix(l.prefix(2)) } } ?? "en"
+        surface.ui.services.misspelled = { s in
+            s.misspelled { checker.rangeOfMisspelledWord(in: s, range: NSRange(location: 0, length: s.utf16.count), startingAt: $0, wrap: false, language: language) }
+        }
+        surface.ui.services.guesses = { checker.guesses(forWordRange: NSRange(location: 0, length: $0.utf16.count), in: $0, language: language) ?? [] }
         if let l = NSLocale.preferredLanguages.first { surface.ui.setLocale(Locale(l)) }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(scroll))
         pan.allowedScrollTypesMask = .all
@@ -110,12 +116,20 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
 
     private func pass(_ phase: PointerPhase, _ p: CGPoint, clicks: Int = 1, isFinger: Bool = true) {
         let p = inside(p)
+        inputDelegate?.selectionWillChange(self)
         surface.with { $0.pointer(phase, x: p.x, y: p.y, clicks: clicks, isFinger: isFinger) }
-        // The keyboard is there while something is written.
-        let wantsKeys = surface.ui.withFocusedText { _ in true } == true
-        if wantsKeys, !isFirstResponder { becomeFirstResponder() }
-        if !wantsKeys, isFirstResponder { resignFirstResponder() }
+        inputDelegate?.selectionDidChange(self)
+        updateKeyboard()
     }
+    /// The keyboard is there while something is written, and it is the one for that.
+    private func updateKeyboard() {
+        let traits = surface.ui.focusedTraits
+        defer { typed = traits }
+        if traits == nil { if isFirstResponder { resignFirstResponder() }; return }
+        if !isFirstResponder { becomeFirstResponder() } else if traits != typed { reloadInputViews() }
+    }
+    private var typed: FieldTraits?
+
     override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) {
         guard finger == nil, let f = t.first else { return }
         finger = f
@@ -127,11 +141,11 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         finger = nil
         pass(.up, f.location(in: self)); pass(.left, .zero)
     }
-    /// It turned out to be a scroll: nothing is pressed.
+    /// It turned out to be a scroll: nothing is pressed, and what was dragged goes back.
     override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) {
         guard let f = finger, t.contains(f) else { return }
         finger = nil
-        pass(.up, CGPoint(x: -1e4, y: -1e4)); pass(.left, .zero)
+        pass(.cancelled, .zero); pass(.left, .zero)
     }
     /// What is dragged, such as a slider, doesn't scroll, nor does a finger that chooses a text.
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { !(g is UIPanGestureRecognizer) || !(surface.ui.isDragging || surface.ui.isChoosing) }
@@ -155,10 +169,129 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     override var canBecomeFirstResponder: Bool { true }
     var hasText: Bool { surface.ui.withFocusedText { $0.text.count > 0 } ?? false }
     func insertText(_ s: String) {
-        if s == "\n", surface.with({ $0.key(KeyChord(.enter)) }) { return }
-        surface.with { _ = $0.editText { $0.insert(s) } }
+        if s == "\n", surface.with({ $0.key(KeyChord(.enter)) }) { return updateKeyboard() }
+        edit { $0.insert(s) }
     }
-    func deleteBackward() { if surface.with({ $0.key(KeyChord(.delete)) }) { return }; surface.with { _ = $0.editText { $0.delete() } } }
+    func deleteBackward() { if surface.with({ $0.key(KeyChord(.delete)) }) { return updateKeyboard() }; edit { $0.delete() } }
+    private func edit(_ body: (inout TextEditor) -> Void) { surface.with { _ = $0.editText(body) } }
+
+    // What the keyboard is for.
+    private var traits: FieldTraits { surface.ui.focusedTraits ?? FieldTraits() }
+    var isSecureTextEntry: Bool { get { traits.isSecret } set {} }
+    var textContentType: UITextContentType! {
+        get {
+            switch traits.content {
+            case .name: .name
+            case .username: .username
+            case .password: .password
+            case .newPassword: .newPassword
+            case .oneTimeCode: .oneTimeCode
+            case .emailAddress: .emailAddress
+            case .telephoneNumber: .telephoneNumber
+            case .streetAddress: .fullStreetAddress
+            case .URL: .URL
+            case .text, .number: nil
+            }
+        }
+        set {}
+    }
+    var keyboardType: UIKeyboardType {
+        get { switch traits.content { case .emailAddress: .emailAddress; case .telephoneNumber: .phonePad; case .URL: .URL; case .oneTimeCode, .number: .numberPad; default: .default } }
+        set {}
+    }
+    var autocapitalizationType: UITextAutocapitalizationType {
+        get {
+            if [.text, .name, .streetAddress].contains(traits.content) == false { return .none }
+            return switch traits.capitals { case .never: .none; case .words: .words; case .sentences: traits.content == .text ? .sentences : .words; case .characters: .allCharacters }
+        }
+        set {}
+    }
+    private var isChecked: Bool { !traits.isSecret && traits.checksSpelling ?? (traits.content == .text) }
+    var autocorrectionType: UITextAutocorrectionType { get { isChecked ? .default : .no } set {} }
+    // Underlining is done here, as on the Mac.
+    var spellCheckingType: UITextSpellCheckingType { get { .no } set {} }
+
+    // MARK: - Input methods, dictation, and what is filled in
+
+    weak var inputDelegate: UITextInputDelegate?
+    private(set) lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
+    var markedTextStyle: [NSAttributedString.Key: Any]?
+
+    /// A place in the text, in bytes of UTF-8.
+    private final class Spot: UITextPosition { let at: Int; init(_ at: Int) { self.at = at } }
+    private final class Stretch: UITextRange {
+        let range: Range<Int>
+        init(_ r: Range<Int>) { range = r }
+        override var start: UITextPosition { Spot(range.lowerBound) }
+        override var end: UITextPosition { Spot(range.upperBound) }
+        override var isEmpty: Bool { range.isEmpty }
+    }
+    private func look<R>(_ body: (borrowing TextEditor) -> R) -> R? { surface.ui.withFocusedText(body) }
+    private func at(_ p: UITextPosition) -> Int { (p as? Spot)?.at ?? 0 }
+    private func range(_ r: UITextRange) -> Range<Int> { (r as? Stretch)?.range ?? 0..<0 }
+    private var string: String { look { $0.text.string } ?? "" }
+
+    func text(in r: UITextRange) -> String? { let r = range(r); return look { e in e.text.string(r.clamped(to: 0..<e.text.count)) } }
+    func replace(_ r: UITextRange, withText s: String) {
+        let r = range(r)
+        edit { e in e.selection = TextSelection(r.clamped(to: 0..<e.text.count)); e.insert(s) }
+    }
+    var selectedTextRange: UITextRange? {
+        get { look { Stretch($0.selection.range) } }
+        set { if let r = newValue.map(range) { edit { e in e.selection = TextSelection(r.clamped(to: 0..<e.text.count)) } } }
+    }
+    var markedTextRange: UITextRange? { look { $0.markedRange }.flatMap { $0 }.map { Stretch($0) } }
+    func setMarkedText(_ s: String?, selectedRange: NSRange) { let s = s ?? "", part = s.utf8Range(selectedRange); edit { $0.mark(s, selection: part) } }
+    func unmarkText() { edit { $0.unmark() } }
+    var beginningOfDocument: UITextPosition { Spot(0) }
+    var endOfDocument: UITextPosition { Spot(look { $0.text.count } ?? 0) }
+    func textRange(from a: UITextPosition, to b: UITextPosition) -> UITextRange? { Stretch(min(at(a), at(b))..<max(at(a), at(b))) }
+    /// The system counts UTF-16.
+    func position(from p: UITextPosition, offset: Int) -> UITextPosition? {
+        let s = string
+        guard at(p) <= s.utf8.count else { return nil }
+        let from = s.utf8.index(s.startIndex, offsetBy: at(p)), limit = offset < 0 ? s.startIndex : s.endIndex
+        guard let i = s.utf16.index(from, offsetBy: offset, limitedBy: limit) else { return nil }
+        return Spot(s.utf8.distance(from: s.startIndex, to: i))
+    }
+    func position(from p: UITextPosition, in d: UITextLayoutDirection, offset: Int) -> UITextPosition? {
+        let from = at(p), way: VisualDirection = switch d { case .left: .left; case .up: .up; case .down: .down; default: .right }
+        // The editor knows how to go there. It goes on a copy of what it has.
+        return look { e in
+            var e = TextEditor(e.text, layout: e.layout)
+            e.selection = TextSelection(TextPosition(from))
+            for _ in 0..<max(offset, 0) { e.move(way) }
+            return Spot(e.selection.head.offset)
+        }
+    }
+    func compare(_ a: UITextPosition, to b: UITextPosition) -> ComparisonResult { at(a) < at(b) ? .orderedAscending : at(a) > at(b) ? .orderedDescending : .orderedSame }
+    func offset(from a: UITextPosition, to b: UITextPosition) -> Int {
+        let s = string, n = s.utf8.count
+        func index(_ p: UITextPosition) -> String.Index { s.utf8.index(s.startIndex, offsetBy: min(at(p), n)) }
+        return s.utf16.distance(from: index(a), to: index(b))
+    }
+    func position(within r: UITextRange, farthestIn d: UITextLayoutDirection) -> UITextPosition? { d == .left || d == .up ? r.start : r.end }
+    func characterRange(byExtending p: UITextPosition, in d: UITextLayoutDirection) -> UITextRange? { position(from: p, in: d, offset: 1).flatMap { textRange(from: p, to: $0) } }
+    func baseWritingDirection(for p: UITextPosition, in d: UITextStorageDirection) -> NSWritingDirection { .natural }
+    func setBaseWritingDirection(_ d: NSWritingDirection, for r: UITextRange) {}
+
+    /// Where something in the text is in this view, seen from where the caret is.
+    private func outside(_ r: LayoutRect) -> CGRect {
+        guard let c = surface.ui.caretFrame, let n = look({ $0.caret.frame }) else { return .zero }
+        return surface.outside(UI.Frame(x: c.x + Float(r.x - n.x), y: c.y + Float(r.y - n.y), width: Float(max(r.width, 1)), height: Float(r.height)))
+    }
+    func caretRect(for p: UITextPosition) -> CGRect { let i = at(p); return look { $0.layout.caret(at: TextPosition(i)).frame }.map(outside) ?? .zero }
+    func firstRect(for r: UITextRange) -> CGRect { let q = range(r); return look { $0.layout.selection(q).first }.flatMap { $0 }.map(outside) ?? caretRect(for: r.start) }
+    func selectionRects(for r: UITextRange) -> [UITextSelectionRect] { [] }
+    func closestPosition(to p: CGPoint) -> UITextPosition? {
+        guard let c = surface.ui.caretFrame else { return nil }
+        let q = inside(p)
+        return look { e in let n = e.caret.frame; return Spot(e.layout.position(atX: Double(q.x - c.x) + n.x, y: Double(q.y - c.y) + n.y).offset) }
+    }
+    func closestPosition(to p: CGPoint, within r: UITextRange) -> UITextPosition? {
+        closestPosition(to: p).map { let q = range(r); return Spot(min(max(at($0), q.lowerBound), q.upperBound)) }
+    }
+    func characterRange(at p: CGPoint) -> UITextRange? { closestPosition(to: p).flatMap { characterRange(byExtending: $0, in: .right) } }
 
     override func pressesBegan(_ presses: Set<UIPress>, with e: UIPressesEvent?) {
         let isTyping = surface.ui.withFocusedText { _ in true } ?? false

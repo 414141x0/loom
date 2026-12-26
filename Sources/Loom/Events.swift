@@ -11,6 +11,8 @@ public enum PointerPhase: Sendable {
     case moved, down, up, left
     /// The other button, or a finger that stays.
     case menu
+    /// What it was doing isn't meant any more, such as when it turns out that a finger scrolls.
+    case cancelled
 }
 
 /// A key that does something other than write.
@@ -35,8 +37,8 @@ struct Pointer {
     var hovered: Int32 = -1, pressed = NodeID.none
     /// Where and when it was pressed.
     var start = SIMD2<Float>(0, 0), since = -10.0
-    /// Whether what is pressed follows it.
-    var isDragging = false
+    /// Whether what is pressed follows it, and all that has been changed by that.
+    var isDragging = false, stretch: Stretch?
     /// Whether it chooses texts.
     var isChoosing = false
     /// The row that a finger is on.
@@ -84,6 +86,7 @@ extension UI {
             let n = target(at: p)
             point(n, p)
             if tree.isAlive(pointer.pressed) { setState(pointer.pressed.index, .pressed, n == pointer.pressed.index) }
+        case .cancelled: cancelDrag()
         case .left: pointer.next = nil; pointer.row = nil; hover(-1)
         case .down:
             let n = target(at: p)
@@ -126,6 +129,7 @@ extension UI {
             var n = tree.deepest(at: p)
             while n >= 0 {
                 if let open = tree.actions[n]?[Actions.menu] { return edit(open) }
+                if tree.fields.has(n), !tree.nodes[n].state.contains(.disabled) { return showFieldMenu(n, at: p) }
                 n = tree.nodes[n].flags.contains(.isOverlay) ? -1 : tree.boxes[n].parent
             }
             // What was chosen stays if it is pressed. Otherwise it is the word there.
@@ -134,11 +138,25 @@ extension UI {
         }
     }
 
+    /// Forgets what is pressed. What is dragged goes back to where it was, and all that has changed on the way. Returns whether there was
+    /// something.
+    @discardableResult
+    public mutating func cancelDrag() -> Bool {
+        pointer.row = nil
+        guard tree.isAlive(pointer.pressed) || pointer.isChoosing else { return false }
+        if pointer.isDragging {
+            drag(.cancelled, pointer.start)
+            if let s = pointer.stretch { flow.commit(s.takenBack()) }
+        }
+        letGo()
+        return true
+    }
+
     /// Ends whatever the pointer does. Returns what was pressed, or -1.
     @discardableResult
     mutating func letGo() -> Int32 {
         let id = pointer.pressed
-        pointer.pressed = .none; pointer.isDragging = false; pointer.isChoosing = false; pointer.held = nil
+        pointer.pressed = .none; pointer.isDragging = false; pointer.stretch = nil; pointer.isChoosing = false; pointer.held = nil
         if !tree.isAlive(id) { return -1 }
         setState(id.index, .pressed, false)
         if let touch = tree.actions[id.index]?.touch { edit { touch(false, &$0) } }
@@ -150,7 +168,12 @@ extension UI {
         if tree.fields.has(n) { if phase == .moved { point(at: p, in: n) }; return }
         guard let body = tree.actions[n]?.drag else { return }
         let f = tree.frame(of: n), d = p - pointer.start
-        edit { body(Drag(phase: phase, x: p.x - f.x, y: p.y - f.y, width: f.width, height: f.height, dx: d.x, dy: d.y), &$0) }
+        // From taking it to letting it go is one step.
+        if phase == .began { pointer.stretch = Stretch() }
+        var e = Edit(in: pointer.stretch, explains: flow.explains)
+        body(Drag(phase: phase, x: p.x - f.x, y: p.y - f.y, width: f.width, height: f.height, dx: d.x, dy: d.y), &e)
+        take(e)
+        if phase == .ended, let s = pointer.stretch { history.keep(s, name: tree.nodes[n].label) }
     }
 
     private mutating func hover(_ n: Int32) {
@@ -181,11 +204,13 @@ extension UI {
     /// at that time.
     public var nextMoment: Double? {
         var next = min(pointer.held ?? .infinity, pointer.next?.time ?? .infinity)
+        next = min(next, spellingDue)
         for slot in tree.alarms.allSlots { next = min(next, tree.alarms[slot: slot]?.due ?? .infinity) }
         return next.isFinite ? next : nil
     }
     /// Does what is due.
     mutating func attend() {
+        checkSpelling()
         for slot in tree.alarms.allSlots {
             guard let a = tree.alarms[slot: slot], time >= a.due else { continue }
             tree.alarms[slot: slot]?.due = .infinity
@@ -221,12 +246,9 @@ extension UI {
         noteField()
         part(input: 1) { ui in
             let menu = ui.textMenu
-            guard ui[menu] == .open else { return }
+            switch ui[menu] { case .open, .field: break; default: return }
             ui.popover("Text", .menu, at: .pointer, close: { $0[menu] = .closed }) { ui in
-                ui.column(Style.width(.fill).minimum(width: 150).gap(1)) { ui in
-                    ui.button("Copy", .borderless, fills: true) { $0[menu] = .copy }
-                    ui.button("Select All", .borderless, fills: true) { $0[menu] = .all }
-                }
+                ui.column(Style.width(.fill).minimum(width: 150).gap(1)) { $0.textMenuItems() }
             }
         }
         part(input: 0) { ui in
@@ -380,10 +402,11 @@ extension UI {
         let ring: NodeState = [.focused, .ringed]
         if tree.isAlive(focus) {
             if focus.index == n { return setState(n, isRinged ? ring : .focused, true) }
+            tree.fields[focus.index]?.text.due = .infinity
             setState(focus.index, .focused, false); setState(focus.index, .ringed, false)
         }
         focus = n < 0 ? .none : tree.id(n)
-        if n >= 0 { setState(n, isRinged ? ring : .focused, true); reveal(n) }
+        if n >= 0 { setState(n, isRinged ? ring : .focused, true); reveal(n); tree.fields[n]?.text.due = time }
     }
     /// The element that gets keys.
     public var focused: NodeID? { tree.isAlive(focus) ? focus : nil }
@@ -406,6 +429,7 @@ extension UI {
     @discardableResult
     public mutating func key(_ k: KeyChord) -> Bool {
         if k.key == .tab { moveFocus(forward: !k.modifiers.contains(.shift)); return true }
+        if k.key == .escape, cancelDrag() { return true }
         if k.key == .escape, isNoting { isPickingForNote = false; return true }
         if k.key == .escape, tree.topOverlay != nil { closeOverlay(); return true }
         if k.key == .escape, choice != nil { choose(nil); return true }
@@ -471,6 +495,7 @@ extension Tree {
             p.glide = .none; p.x = .none; p.y = .none; p.pose.x = 0; p.pose.y = 0; p.scrolled = time
         }
         spaces[n]?.excess = .zero
+        share(n)
     }
     fileprivate mutating func pull(_ n: Int32, by d: SIMD2<Double>, at time: Double) {
         guard let s = spaces[n] else { return }
@@ -483,6 +508,7 @@ extension Tree {
             p.scroll = to; p.glide = .none; p.x = .none; p.y = .none; p.scrolled = time
             p.pose.x = far.x > 0 ? soft(excess.x, size.x) : 0; p.pose.y = far.y > 0 ? soft(excess.y, size.y) : 0
         }
+        share(n)
     }
     /// Lets it go on by itself, slower and slower. Returns the child it will stop at, if it stops at children.
     fileprivate mutating func fling(_ n: Int32, speed v: SIMD2<Double>, at time: Double) -> Int? {
@@ -493,6 +519,7 @@ extension Tree {
                 p.take(Pose(), .spring(duration: 0.5), at: time)
                 p.scrolled = time
             }
+            share(n)
             return boxes[n].style.snaps ? stop(n, near: s.place.scroll).child : nil
         }
         // A spring without swing that starts at the right speed is nothing but friction. One that is stopped by the end goes a little beyond.
@@ -504,6 +531,7 @@ extension Tree {
             return way == 0 ? .none : Motion(.spring(duration: snaps ? 0.45 : isShort ? 0.6 : 2 * .pi * friction), from: Float(way), speed: Float(-v[i]), at: time)
         }
         spaces[n]?.place.x = motion(0); spaces[n]?.place.glide = motion(1)
+        share(n)
         return snaps ? to.child : nil
     }
     /// Scrolls to a child of an element that stops at children.

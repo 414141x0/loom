@@ -54,11 +54,15 @@ public struct UI: ~Copyable {
     /// Texts that were chosen.
     var choice: TextChoice?
     let textMenu = Cell(TextMenu.closed)
+    /// The field that a menu is about.
+    var menuField = NodeID.none
     /// What a note is being written about, and what was written. See ``beginNote()``.
     let noteAbout = Cell<NodeID?>(nil), noteSaid = Cell<String?>(nil)
     var isNoting = false, marked = NodeID.none
 
     var outlined: Outline?
+    /// Why parts were made again, while somebody wants to know.
+    var log = RemakeLog()
     /// What the last update did.
     public internal(set) var work = Work()
 
@@ -91,11 +95,11 @@ public struct UI: ~Copyable {
     public subscript<Value>(_ rule: Rule<Value>) -> Value { mutating get { flow[rule] } }
 
     /// A value that lives as long as the element that is being made: what is open, what was typed so far.
-    public mutating func state<Value>(_ initial: @autoclosure () -> Value, line: UInt32 = #line, column: UInt32 = #column) -> Cell<Value> {
-        kept(line: line, column: column) { Cell(initial()) }
+    public mutating func state<Value>(_ initial: @autoclosure () -> Value, file: String = #fileID, line: UInt32 = #line, column: UInt32 = #column) -> Cell<Value> {
+        kept(line: line, column: column) { Cell(initial(), file: file, line: line) }
     }
-    public mutating func state<Value: Equatable>(_ initial: @autoclosure () -> Value, line: UInt32 = #line, column: UInt32 = #column) -> Cell<Value> {
-        kept(line: line, column: column) { Cell(initial()) }
+    public mutating func state<Value: Equatable>(_ initial: @autoclosure () -> Value, file: String = #fileID, line: UInt32 = #line, column: UInt32 = #column) -> Cell<Value> {
+        kept(line: line, column: column) { Cell(initial(), file: file, line: line) }
     }
     /// An object that lives as long as the element that is being made.
     package mutating func kept<Object: AnyObject>(line: UInt32 = #line, column: UInt32 = #column, _ make: () -> Object) -> Object {
@@ -109,10 +113,15 @@ public struct UI: ~Copyable {
 
     /// Changes something from outside, such as when an answer has come from a server.
     public mutating func edit(by author: Author = .person, _ body: (inout Edit) -> Void) {
-        var e = Edit(by: author)
+        var e = Edit(by: author, explains: flow.explains)
         body(&e)
-        flow.commit(e)
+        take(e)
         history.keep(e)
+    }
+    /// Lets everybody know what an edit has changed.
+    mutating func take(_ e: borrowing Edit) {
+        if !e.isEmpty, flow.explains { log.name = e.name; log.author = e.author }
+        flow.commit(e)
     }
     /// Takes the last step back. With `author`, only if it was theirs. Returns whether there was one.
     @discardableResult
@@ -331,6 +340,10 @@ public struct UI: ~Copyable {
             tree.repaintAll(in: n)
         }
         setSpace(n, style, floats: floats)
+        if style.rail != 0 || tree.rails.has(n), tree.rails[n] ?? 0 != style.rail {
+            tree.rails[n] = style.rail == 0 ? nil : style.rail
+            tree.join(n)
+        }
     }
 
     private mutating func setManner(_ n: Int32, _ m: Manner) {
@@ -455,7 +468,7 @@ public struct UI: ~Copyable {
             if due.count > 1 { due.sort { $0.depth < $1.depth } }
             for d in due where tree.parts[d.node]?.observer == d.observer && flow.needsRun(d.observer) {
                 tree.writer = flow.author(of: d.observer)
-                run(d.node)
+                if flow.explains { explain(d.node, d.observer) } else { run(d.node) }
                 tree.writer = .person
             }
         }

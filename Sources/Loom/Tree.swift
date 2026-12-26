@@ -27,6 +27,8 @@ struct Tree: ~Copyable {
     var anchors = Attached<NodeID>()
     /// Where an overlay is, if it isn't next to an element.
     var points = Attached<SIMD2<Float>>()
+    /// Which elements scroll sideways together.
+    var rails = Attached<UInt64>()
     /// What somebody has said about elements.
     var notes = Attached<String>()
     /// Values that programs keep for as long as an element is there.
@@ -96,7 +98,7 @@ struct Tree: ~Copyable {
     mutating func release(_ n: Int32) {
         if spaces.has(n) || nodes[n].look.glass != nil { needsSpaces = true }
         parts[n] = nil; actions[n] = nil; spaces[n] = nil; texts[n] = nil; arts[n] = nil; fields[n] = nil; lists[n] = nil
-        kept[n] = nil; alarms[n] = nil; readers[n] = nil; manners[n] = nil; anchors[n] = nil; points[n] = nil; notes[n] = nil; chosen[n] = nil; scopes[n] = nil; marks[n] = nil
+        kept[n] = nil; alarms[n] = nil; readers[n] = nil; manners[n] = nil; anchors[n] = nil; points[n] = nil; notes[n] = nil; chosen[n] = nil; scopes[n] = nil; marks[n] = nil; rails[n] = nil
         if nodes[n].flags.contains(.isLeaving) { leaving.removeAll { $0 == n } }
         if nodes[n].flags.contains(.floats) { floats.removeAll { $0 == n } }
         if nodes[n].flags.contains(.isOverlay) { overlays.removeAll { $0 == n }; needsPaint = true }

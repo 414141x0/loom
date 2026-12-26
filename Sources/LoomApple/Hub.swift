@@ -95,7 +95,7 @@ nonisolated final class Hub: Sendable {
             switch j.request {
             case .windows: answers.append((j.caller, surfaces.sorted { $0.key < $1.key }.map { "\($0.key) \"\($0.value.title)\"\n" }.joined()))
             case .act, .undo: answers.append((j.caller, s.ui.answer(j.request, by: j.author, teller))); used.insert(j.window)
-            case .rows: answers.append((j.caller, s.ui.answer(j.request, by: j.author, teller)))
+            case .rows, .why: answers.append((j.caller, s.ui.answer(j.request, by: j.author, teller)))
             default: looks.append(j)
             }
         }

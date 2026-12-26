@@ -124,6 +124,8 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     var isRaised = false, recedes: Float = 0
     /// Whether texts in it can be chosen.
     var isSelectable = false
+    /// With which others it scrolls sideways, or 0.
+    var rail: UInt64 = 0
     /// Whether it takes all the room there is if something in it does.
     package var hugs = false
     /// Whether it is only there to hold something: glass in it is on the level of what is around it.
@@ -203,6 +205,8 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     public func shadow(_ s: Shadow = Shadow()) -> Style { with { $0.look.shadow = s } }
     /// Doesn't let anything show outside of it.
     public func clipped() -> Style { with { $0.look.clips = true } }
+    /// Lets it scroll sideways together with all others that say the same, as the parts of one long program.
+    public func scrolls(with id: some Hashable) -> Style { with { $0.rail = Identity(id).rawValue } }
     /// Lets texts in it be chosen and copied, across all of them. In a list, that goes for rows that aren't in sight as well.
     public func selectable(_ v: Bool = true) -> Style { with { $0.isSelectable = v } }
     public func opacity(_ v: Float) -> Style { with { $0.opacity = v } }

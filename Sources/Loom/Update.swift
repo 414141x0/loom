@@ -148,6 +148,7 @@ extension UI {
 
     public struct Frame: Equatable, BitwiseCopyable, Sendable {
         public var x: Float, y: Float, width: Float, height: Float
+        public init(x: Float, y: Float, width: Float, height: Float) { self.x = x; self.y = y; self.width = width; self.height = height }
         public func contains(_ px: Float, _ py: Float) -> Bool { px >= x && py >= y && px < x + width && py < y + height }
     }
     /// Where an element is in the window, in points.

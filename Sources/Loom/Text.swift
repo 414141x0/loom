@@ -122,3 +122,8 @@ struct TextSetter: ~Copyable {
         return block.map { (Float($0.layout.height).rounded(.up), $0.layout.lines.first.map { Float($0.baseline) } ?? 0) }
     }
 }
+
+extension UI {
+    /// How wide a text would be in one line, in points.
+    package mutating func width(of text: String, _ look: TextLook) -> Float { setter.block(text, look, TextSpans()).natural }
+}

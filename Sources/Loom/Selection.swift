@@ -138,14 +138,59 @@ extension UI {
     }
 
     /// What can be done with chosen texts, and what somebody has wished for.
-    enum TextMenu { case closed, open, copy, all }
+    enum TextMenu: Equatable { case closed, open, field(Choices), copy, all, cut, paste, correct(Range<Int>, String) }
+    /// What can be done in a field: words that may have been meant, and whether something is chosen and may be taken.
+    struct Choices: Equatable { var at: NodeID, wrong: Range<Int>?, guesses: [String], canCopy: Bool }
     mutating func showTextMenu() { let menu = textMenu; edit { $0[menu] = .open } }
+    /// Offers what can be done in a field. The word that was pressed is the one that is meant, unless something is chosen.
+    mutating func showFieldMenu(_ n: Int32, at p: SIMD2<Float>) {
+        guard let f = tree.fields[n] else { return }
+        focus(on: n)
+        if f.text.editor.selection.isEmpty, !f.traits.isSecret { point(at: p, in: n, clicks: 2); point(at: p, in: n) }
+        checkSpellingNow(f)
+        let r = f.text.editor.selection.range, wrong = f.text.mistakes.first { $0.overlaps(r) || $0 == r }
+        let guesses = wrong.map { services.guesses(f.text.editor.text.string($0)) } ?? [], menu = textMenu
+        edit { [id = tree.id(n)] in $0[menu] = .field(Choices(at: id, wrong: wrong, guesses: Array(guesses.prefix(5)), canCopy: !r.isEmpty && !f.traits.isSecret)) }
+    }
+    private mutating func checkSpellingNow(_ f: Field) { if f.text.mistakes.isEmpty { f.text.due = time; checkSpelling() } }
     /// Does what was picked from the menu.
     mutating func attendToTextMenu() {
         let menu = textMenu, wish = menu.value
-        guard wish == .copy || wish == .all else { return }
-        edit { $0[menu] = .closed }
-        if wish == .all { selectAllText() } else if let s = selectedText() { services.copy(s); choose(nil) }
+        switch wish {
+        case .closed, .open, .field: return
+        default: edit { $0[menu] = .closed }
+        }
+        // The menu had the keys for a moment.
+        let field = menuField
+        menuField = .none
+        if tree.isAlive(field) { focus(on: field.index) }
+        switch wish {
+        case .copy:
+            if let s = tree.isAlive(field) ? selectedFieldText : selectedText() { services.copy(s); choose(nil) }
+        case .all: if !editText({ $0.selectAll() }) { selectAllText() }
+        case .cut: if let s = selectedFieldText { services.copy(s); editText { $0.delete() } }
+        case .paste: if let s = services.paste() { editText { $0.insert(s) } }
+        case .correct(let r, let word): correct(r, with: word)
+        default: break
+        }
+    }
+    /// The menu of the system for texts.
+    mutating func textMenuItems() {
+        let menu = textMenu
+        func item(_ ui: inout UI, _ title: String, _ wish: TextMenu, isOn: Bool = true) { ui.enabled(isOn) { $0.button(title, .borderless, fills: true) { $0[menu] = wish } } }
+        switch self[menu] {
+        case .open: item(&self, "Copy", .copy); item(&self, "Select All", .all)
+        case .field(let c):
+            menuField = c.at
+            if let r = c.wrong {
+                if c.guesses.isEmpty { caption("No guesses", TextLook.caption.secondary, .padding(9, 5)) }
+                for g in c.guesses { with(id: g) { item(&$0, g, .correct(r, g)) } }
+                divider()
+            }
+            item(&self, "Cut", .cut, isOn: c.canCopy); item(&self, "Copy", .copy, isOn: c.canCopy)
+            item(&self, "Paste", .paste); item(&self, "Select All", .all)
+        default: break
+        }
     }
 
     // MARK: - For whoever has the window

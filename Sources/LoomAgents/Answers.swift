@@ -68,7 +68,7 @@ public struct Teller: Sendable {
         case .notes: let l = o.noted; return l.isEmpty ? "nothing\n" : tell(o, elements: l)
         case .changes(let old): return "epoch \(o.epoch)\n" + tell(o, elements: o.changes(since: old), since: old)
         case .help: return Request.manual + "\n"
-        case .rows, .act, .undo, .watch, .windows: return nil
+        case .rows, .act, .undo, .watch, .windows, .why: return nil
         }
     }
 
@@ -118,6 +118,17 @@ extension UI {
             if case .show(let row) = action { action = .show(row: max(row - 1, 0)) }
             return teller.tell(apply(Command(id, action, by: author, seen: seen, isConfirmed: isConfirmed)), id)
         case .undo: return undo(by: author) ? "done, epoch \(epoch &+ 1)\n" : "your last step isn't the last one\n"
+        case .why:
+            if !explainsRemakes { explainsRemakes = true; return "from now on it is noted: use the program, and ask again\n" }
+            let all = remakes
+            if all.isEmpty { return "nothing was made again\n" }
+            var s = ""
+            for r in all {
+                s += "\(r.id.text) \(r.name)" + (r.repeats > 0 ? ", \(r.repeats + 1) times" : "") + ": \(r.parts) parts, \(r.elements) elements"
+                s += (r.action.isEmpty ? "" : ", after \u{201C}\(r.action)\u{201D}") + (r.author == .person ? "" : " by an agent") + "\n"
+                for w in r.reasons { s += "    \(w)\n" }
+            }
+            return s
         default: let o = outline(); return teller.answer(r, o) ?? "only over a connection\n"
         }
     }

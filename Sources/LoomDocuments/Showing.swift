@@ -145,20 +145,29 @@ extension UI {
                         }
                     }
                 }
-                if b.continues || goesOn {
-                    ui.text(words, look.code, .width(.fill).padding(pad, 0))
-                } else {
-                    // It is easier to push a line aside than to read one that was broken.
-                    var s = Style.width(.fill).padding(pad, 0)
-                    s.box.scrolls = .horizontal
-                    ui.container(s) { $0.text(words, look.code) }
-                }
+                // It is easier to push a line aside than to read one that was broken. The parts of a long program go together, all as far as its
+                // longest line, wherever that is.
+                let whole = d.extent(ofProgramAt: i)
+                var s = Style.width(.fill).padding(pad, 0)
+                s.box.scrolls = .horizontal
+                if whole.count > 1 { s = s.scrolls(with: Program(document: ObjectIdentifier(d), first: whole.lowerBound)) }
+                let least = whole.count > 1 ? Float(d.known[whole].reduce(0) { max($0, $1.columns) }) * ui.width(of: "0", look.code) : 0
+                ui.container(s) { $0.text(words, look.code, .minimum(width: least)) }
             }
         }
     }
 }
 
+private struct Program: Hashable { let document: ObjectIdentifier, first: Int }
+
 extension Document {
+    /// The blocks of the program that a block is a part of.
+    func extent(ofProgramAt i: Int) -> Range<Int> {
+        var a = i, b = i + 1
+        while a > 0, known[a].continues { a -= 1 }
+        while b < known.count, known[b].continues { b += 1 }
+        return a..<b
+    }
     /// The whole program that begins with a block.
     func program(at i: Int) -> String {
         var s = known[i].text.string, k = i + 1

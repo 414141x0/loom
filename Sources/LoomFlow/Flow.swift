@@ -10,16 +10,27 @@ public struct Author: Hashable, BitwiseCopyable, Sendable {
     public static let person = Author(rawValue: 0)
 }
 
+/// Where in a program something is declared.
+public struct SourcePlace: Hashable, Sendable {
+    public let file: String, line: UInt32
+    public init(_ file: String, _ line: UInt32) { self.file = file; self.line = line }
+    public var text: String { "\(file):\(line)" }
+}
+
 /// What cells know of a flow. Several flows, such as those of two windows, can read the same cells.
 final class Home {
     /// Changes that came through other flows, and sources whose cells are gone.
-    var changes: [(number: Int32, author: Author)] = [], released: [Int32] = []
+    var changes: [(seat: Seat, author: Author)] = [], released: [Int32] = []
     var isGone = false
     /// Called when a change comes from elsewhere.
     var wake: (() -> Void)?
 }
 /// A number in a flow.
-struct Seat { let home: Home, number: Int32 }
+struct Seat {
+    let home: Home, number: Int32, place: SourcePlace
+    /// What has changed, if somebody wants to know.
+    var note = ""
+}
 
 /// A graph of sources, rules and observers.
 ///
@@ -39,6 +50,8 @@ public struct Flow: ~Copyable {
         var firstOutput: Int32 = -1
         /// What an observer belongs to. The graph doesn't care.
         var owner: Int32 = -1
+        /// When a source or a rule last had another value, and when an observer last ran.
+        var changed: UInt32 = 0
     }
     struct Edge {
         var source: Int32, target: Int32
@@ -59,6 +72,12 @@ public struct Flow: ~Copyable {
     private var unread: [Int32] = []
     /// Observers that may have to run, in the order in which they were reached.
     public private(set) var waiting: [Int32] = []
+    /// Counts changes.
+    private var clock: UInt32 = 0
+    /// What was changed last about sources, by their numbers. It is only noted while ``explains`` is on.
+    private var notes: [Int32: String] = [:]
+    /// Whether to note what changes, for ``reasons(for:)``.
+    public var explains = false { didSet { if !explains { notes = [:] } } }
     /// Reads leave no trace while this is off.
     public var isRecording = true
 
@@ -109,7 +128,8 @@ public struct Flow: ~Copyable {
 
     /// Says that a source has another value now.
     public mutating func changed(_ source: Int32, by author: Author = .person) {
-        nodes[source].author = author
+        clock &+= 1
+        nodes[source].author = author; nodes[source].changed = clock
         spread(from: source, author)
     }
 
@@ -163,6 +183,7 @@ public struct Flow: ~Copyable {
         runs &+= 1
         target = i; cursor = -1; run = runs
         nodes[i].state = .clean
+        if nodes[i].kind == .observer { nodes[i].changed = clock }
         return outer
     }
     public mutating func end(_ outer: Run) {
@@ -201,6 +222,7 @@ public struct Flow: ~Copyable {
                 end(outer)
                 if isOther {
                     // Only now is it known that those who read it have to run.
+                    nodes[n].changed = clock
                     var e = nodes[n].firstOutput
                     while e >= 0 {
                         let t = Int(edges[e].target)
@@ -235,8 +257,24 @@ public struct Flow: ~Copyable {
 
     /// Takes in what has happened elsewhere.
     private mutating func listen() {
-        if !home.changes.isEmpty { let c = home.changes; home.changes = []; for (n, author) in c { changed(n, by: author) } }
+        if !home.changes.isEmpty { let c = home.changes; home.changes = []; for (s, author) in c { note(s); changed(s.number, by: author) } }
         if !home.released.isEmpty { let r = home.released; home.released = []; for n in r { remove(n) } }
+    }
+    mutating func note(_ s: Seat) { if explains { notes[s.number] = s.place.text + s.note } }
+
+    /// What of all that an observer has read is new since it ran last: where it is declared, and what it was and is.
+    public func reasons(for i: Int32) -> [String] {
+        var all: [String] = [], pending = [i], seen: Set<Int32> = []
+        while let n = pending.popLast() {
+            var e = nodes[n].firstInput
+            while e >= 0 {
+                let s = edges[e].source
+                e = edges[e].nextInput
+                guard nodes[s].changed > nodes[i].changed, seen.insert(s).inserted else { continue }
+                if nodes[s].kind == .rule { pending.append(s) } else { all.append(notes[s] ?? "something") }
+            }
+        }
+        return all
     }
     public var hasWaiting: Bool { !waiting.isEmpty || !home.changes.isEmpty }
 

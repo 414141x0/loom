@@ -17,11 +17,16 @@ public final class Cell<Value> {
     /// Whether a new value may be taken for the old one, so that writing it changes nothing.
     let isSame: ((Value, Value) -> Bool)?
 
+    /// Where it is declared, for those who want to know why something was made again.
+    private let place: SourcePlace
+
     /// - Parameter undoable: Whether changes to it can be taken back.
-    public init(_ value: Value, undoable: Bool = false) { self.value = value; isUndoable = undoable; isSame = nil }
+    public init(_ value: Value, undoable: Bool = false, file: String = #fileID, line: UInt32 = #line) {
+        self.value = value; isUndoable = undoable; isSame = nil; place = SourcePlace(file, line)
+    }
     /// Writing the same value again changes nothing.
-    public init(_ value: Value, undoable: Bool = false) where Value: Equatable {
-        self.value = value; isUndoable = undoable; isSame = { $0 == $1 }
+    public init(_ value: Value, undoable: Bool = false, file: String = #fileID, line: UInt32 = #line) where Value: Equatable {
+        self.value = value; isUndoable = undoable; isSame = { $0 == $1 }; place = SourcePlace(file, line)
     }
 
     /// Before anybody has read it.
@@ -33,7 +38,7 @@ public final class Cell<Value> {
             if first.home === flow.home { return first.number }
             for s in others where s.home === flow.home { return s.number }
         }
-        let s = Seat(home: flow.home, number: flow.addSource())
+        let s = Seat(home: flow.home, number: flow.addSource(), place: place)
         if first == nil || first?.home.isGone == true { first = s } else { others.removeAll { $0.home.isGone }; others.append(s) }
         return s.number
     }
@@ -43,10 +48,10 @@ public final class Cell<Value> {
         return nil
     }
     /// Everywhere it has been read.
-    func addSeats(to list: inout [Seat]) {
+    func addSeats(to list: inout [Seat], _ note: String) {
         guard let first else { return }
-        if let l = list.last, l.home === first.home, l.number == first.number, others.isEmpty { return }
-        list.append(first); list.append(contentsOf: others)
+        if let l = list.last, l.home === first.home, l.number == first.number, others.isEmpty { if !note.isEmpty { list[list.count - 1].note = note }; return }
+        for var s in [first] + others { s.note = note; list.append(s) }
     }
 }
 
@@ -113,8 +118,8 @@ extension Flow {
     /// Makes the changes of an edit known. All of them are seen together.
     public mutating func commit(_ edit: borrowing Edit) {
         for s in edit.changed {
-            if s.home === home { changed(s.number, by: edit.author); continue }
-            if !s.home.isGone { s.home.changes.append((s.number, edit.author)); s.home.wake?() }
+            if s.home === home { note(s); changed(s.number, by: edit.author); continue }
+            if !s.home.isGone { s.home.changes.append((s, edit.author)); s.home.wake?() }
         }
     }
 }
@@ -128,12 +133,19 @@ public struct Edit: ~Copyable {
     var past: [(inout Edit) -> Void] = []
     /// What to call it when it can be undone.
     public var name = ""
+    /// Of which stretch it is a part.
+    let stretch: Stretch?
+    /// Whether to note what the values were and are.
+    private let explains: Bool
 
-    public init(by author: Author = .person) { self.author = author }
+    /// - Parameters:
+    ///   - stretch: Several edits that are one step.
+    ///   - explains: Whether to note what values were and are, for ``Flow/reasons(for:)``.
+    public init(by author: Author = .person, in stretch: Stretch? = nil, explains: Bool = false) { self.author = author; self.stretch = stretch; self.explains = explains }
 
     /// Makes the changes known to all who have read the cells, when no interface is at hand. They come with the next frame.
     public consuming func commit() {
-        for s in changed where !s.home.isGone { s.home.changes.append((s.number, author)); s.home.wake?() }
+        for s in changed where !s.home.isGone { s.home.changes.append((s, author)); s.home.wake?() }
     }
 
     public var isEmpty: Bool { changed.isEmpty }
@@ -141,17 +153,53 @@ public struct Edit: ~Copyable {
 
     private mutating func write<Value>(_ cell: Cell<Value>, _ new: Value) {
         if let isSame = cell.isSame, isSame(cell.value, new) { return }
-        if cell.isUndoable {
-            let old = cell.value
-            past.append { $0.write(cell, old) }
-        }
+        let old = cell.value
+        if let stretch { stretch.keep(cell) } else if cell.isUndoable { past.append { $0.write(cell, old) } }
         cell.value = new
-        cell.addSeats(to: &changed)
+        cell.addSeats(to: &changed, explains ? Self.difference(old, new) : "")
+    }
+    /// What can be said about two values in a few letters. Texts are only counted: they may be nobody's business.
+    private static func difference<Value>(_ old: Value, _ new: Value) -> String {
+        func text(_ v: Value) -> String? {
+            switch v as Any {
+            case let v as Bool: return v ? "true" : "false"
+            case let v as Int: return "\(v)"
+            case let v as Float: return "\((Double(v) * 1000).rounded() / 1000)"
+            case let v as Double: return "\((v * 1000).rounded() / 1000)"
+            case let v as String: return "\(v.count) letters"
+            default:
+                #if !hasFeature(Embedded)
+                if let v = v as? any CaseIterable { return "\(v)" }
+                if let v = v as? any Collection { return "\(v.count) things" }
+                #endif
+                return nil
+            }
+        }
+        guard let a = text(old), let b = text(new) else { return "" }
+        return ", \(a) → \(b)"
     }
 
     public subscript<Value>(_ cell: Cell<Value>) -> Value {
         get { cell.value }
         set { write(cell, newValue) }
+    }
+}
+
+/// Several edits that are one step, such as those of a drag. It knows what there was before the first of them.
+public final class Stretch {
+    private var known: Set<ObjectIdentifier> = []
+    fileprivate var all: [(isUndoable: Bool, back: (inout Edit) -> Void)] = []
+    public init() {}
+
+    fileprivate func keep<Value>(_ cell: Cell<Value>) {
+        let old = cell.value
+        if known.insert(ObjectIdentifier(cell)).inserted { all.append((cell.isUndoable, { $0[cell] = old })) }
+    }
+    /// An edit that puts back what there was, also in cells whose changes can't be undone.
+    public func takenBack(by author: Author = .person) -> Edit {
+        var e = Edit(by: author)
+        for (_, back) in all { back(&e) }
+        return e
     }
 }
 
@@ -172,6 +220,13 @@ public struct History: ~Copyable {
         past.append(Step(name: edit.name, author: edit.author, changes: edit.past))
         if past.count > limit { past.removeFirst(past.count &- limit) }
         future.removeAll()
+    }
+
+    /// Keeps all edits of a stretch as one.
+    public mutating func keep(_ s: Stretch, name: String, by author: Author = .person) {
+        var e = Edit(by: author)
+        e.name = name; e.past = s.all.filter { $0.isUndoable }.map { $0.back }
+        keep(e)
     }
 
     /// Takes the last step back. With `author`, only if it was theirs.

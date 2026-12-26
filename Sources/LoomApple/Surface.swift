@@ -135,3 +135,21 @@ import QuartzCore
         if ui.epoch != told { told = ui.epoch; changed() }
     }
 }
+
+extension String {
+    /// Words that are spelled wrong, by asking for the next one after a place until there is none.
+    func misspelled(_ next: (_ after: Int) -> NSRange) -> [Range<Int>] {
+        var all: [Range<Int>] = [], at = 0
+        while at < utf16.count {
+            let r = next(at)
+            guard r.length > 0, r.location >= at, let u = utf8Range(r) else { break }
+            all.append(u); at = r.location + r.length
+        }
+        return all
+    }
+    /// A range that is counted in UTF-16, as the system does, in UTF-8, as texts here do.
+    func utf8Range(_ r: NSRange) -> Range<Int>? {
+        guard r.location != NSNotFound, let s = Range(r, in: self) else { return nil }
+        return utf8.distance(from: startIndex, to: s.lowerBound)..<utf8.distance(from: startIndex, to: s.upperBound)
+    }
+}

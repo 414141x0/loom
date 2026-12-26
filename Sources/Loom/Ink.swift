@@ -146,6 +146,17 @@ extension DisplayList {
         }
         if isActive { for r in f.text.editor.selectedAreas { add(box(r, theme.accent.opacity(0.28))) } }
         let isPartial = atlas.write(f.text.editor.layout, at: p, f.look.color ?? theme.text, space: space, scale: view.scale, into: &next)
+        // Dots under what is spelled wrong, as wide as they are high.
+        for m in f.text.mistakes where m.upperBound <= f.text.editor.text.count {
+            for d in f.text.editor.layout.decoration(.underline, m) {
+                var x = Float(d.frame.x)
+                while x < Float(d.frame.maxX) - 1 {
+                    let a = p &+ view.pixels(SIMD2(x, Float(d.frame.y))), size = view.pixels(SIMD2(2, 2))
+                    add(Instance(.box, SIMD4<Int16>(clamping: SIMD4(lowHalf: a, highHalf: a &+ size) &* 4), theme.danger, space: space, radius: view.quarters(1)))
+                    x += 4
+                }
+            }
+        }
         if isActive, f.text.editor.selection.isEmpty { add(box(f.text.editor.caret.frame, theme.accent, least: Int32(max(2 * view.scale, 1)))) }
         return isPartial
     }

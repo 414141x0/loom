@@ -63,7 +63,21 @@ extension Tree {
         spaces[n]?.place.scroll = to
         spaces[n]?.place.scrolled = time
         needsSpaces = true
+        share(n)
         return true
+    }
+
+    /// Lets those that scroll together with an element be where it is.
+    mutating func share(_ n: Int32) { if rails.has(n) { for k in others(onRailOf: n) { follow(k, n) } } }
+    /// Lets a new element be where those are that it scrolls together with.
+    mutating func join(_ n: Int32) { if rails.has(n), let k = others(onRailOf: n).first { follow(n, k) } }
+    private func others(onRailOf n: Int32) -> [Int32] {
+        rails.allSlots.compactMap { let k = rails.element(at: $0); return k >= 0 && k != n && rails[slot: $0] == rails[n] && spaces.has(k) ? k : nil }
+    }
+    private mutating func follow(_ k: Int32, _ n: Int32) {
+        guard let s = spaces[n] else { return }
+        spaces[k]?.excess.x = s.excess.x
+        animate(k) { p in p.scroll.x = s.place.scroll.x; p.x = s.place.x; p.pose.x = s.place.pose.x; p.scrolled = s.place.scrolled }
     }
 
     /// Lets something in an element's space begin to move.

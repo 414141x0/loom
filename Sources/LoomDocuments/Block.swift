@@ -30,6 +30,8 @@ public struct Block: Hashable, Sendable, Identifiable {
     /// In how many quotes and lists it is.
     public var quotes = 0, depth = 0
     public var marker: Marker?
+    /// How many letters its longest line has, if it is a part of a program.
+    var columns = 0
     /// Whether it goes on where the block before it ends, as parts of a long program do.
     public var continues = false
     /// Whether it is close to the one before, as items of most lists are.

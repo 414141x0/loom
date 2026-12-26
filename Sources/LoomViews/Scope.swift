@@ -51,7 +51,7 @@ package enum Scope {
         return { v, e in act(&e, around) { body(v) } }
     }
     private static func act(_ e: inout Edit, _ around: Around, _ body: () -> Void) {
-        let c = Change(Edit(by: e.author)), outer = change
+        let c = Change(Edit()), outer = change
         swap(&c.edit, &e)
         change = c
         within(around, body)
@@ -79,6 +79,8 @@ struct Around {
         var insets = SIMD2<Float>(14, 6)
         /// Whether texts in lists can be chosen.
         var isSelectable = false
+        /// What is to be written in fields.
+        var traits = FieldTraits()
     }
     var look = Look()
     var key: KeyChord?

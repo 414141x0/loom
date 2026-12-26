@@ -153,6 +153,11 @@ extension View {
     public func listRowInsets(_ x: Float, _ y: Float) -> some View { around { $0.look.insets = SIMD2(x, y) } }
     /// How much the buttons in it stand out.
     public func buttonStyle(_ kind: UI.ButtonKind) -> some View { around { $0.look.button = kind } }
+    /// What is to be written in fields in it, so that the system can offer it and bring the right keyboard.
+    public func textContentType(_ type: TextContentType) -> some View { around { $0.look.traits.content = type } }
+    public func textInputAutocapitalization(_ c: TextCapitalization) -> some View { around { $0.look.traits.capitals = c } }
+    /// Leaves the spelling in fields alone.
+    public func autocorrectionDisabled(_ isOff: Bool = true) -> some View { around { $0.look.traits.checksSpelling = !isOff } }
     /// Presses the buttons in it with keys, by default with the command key.
     public func keyboardShortcut(_ key: KeyChord) -> some View { around { $0.key = key } }
     /// Whether nothing in it can be used.
