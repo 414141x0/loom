@@ -3,6 +3,7 @@
 
 import LoomFlow
 package import LoomFoundation
+import LoomLayout
 
 extension Tree {
     /// Where an element is, from what each one around it is called. It is the same whenever the program runs, if hashes are.

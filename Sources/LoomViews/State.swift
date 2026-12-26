@@ -37,7 +37,7 @@ public import LoomLight
         if let c = link.found { return c }
         guard let first = link.first else { fatalError("A state has either a first value or a place") }
         // Outside of a view and its actions, there is only the first value.
-        guard let store = Scope.around.store else { return first }
+        guard let store = Scope.around.store ?? Scope.store else { return first }
         let c = store.cell(at: link.place) { first }
         link.found = c; link.first = nil
         return c

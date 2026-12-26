@@ -39,7 +39,7 @@ done
 (( failed )) && exit 1
 
 link=(-Xlinker -dead_strip ${swiftc:A:h:h}/lib/swift/embedded/arm64-apple-macos/libswift{UnicodeDataTables,_Concurrency,_ConcurrencyDefaultExecutor}.a)
-$swiftc $flags $own $link -module-name LoomTool $root/Sources/LoomTool/main.swift $out/{LoomSystem,LoomFoundation}.o -o $out/loom
+$swiftc $flags $own $link -module-name LoomTool $root/Sources/LoomTool/*.swift $out/{LoomSystem,LoomFoundation}.o -o $out/loom
 $out/loom > /dev/null
 $swiftc $flags $own $link -parse-as-library -module-name Example $root/Tests/Embedded/Main.swift $out/*.o -o $out/example
 $out/example /System/Library/Fonts/Supplemental/Arial.ttf

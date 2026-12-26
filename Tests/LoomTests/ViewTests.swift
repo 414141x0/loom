@@ -348,4 +348,28 @@ struct Row: View, Hashable {
         let g = ui.only("In a sheet", .field).frame
         #expect(g.y + g.height <= 400 && g.y > 300, "\(g)")
     }
+
+    @Test func `state that only a task knows is kept, too`() async throws {
+        struct Counting: View {
+            @State private var id = 0
+            @State private var before: Int?
+            @State private var told = "nothing"
+            var body: some View {
+                HStack {
+                    Button("Next") { id += 1 }
+                    Button("Later") { Task { before = 10 } }
+                    Text(told)
+                }
+                .task(id: id) { told = before.map { "after \($0)" } ?? "first"; before = id }
+            }
+        }
+        var ui = interface(Counting())
+        func wait(for s: String) async throws { for _ in 0..<200 where !ui.labels.contains(s) { try await Task.sleep(for: .milliseconds(2)); ui.settle(600) } }
+        try await wait(for: "first")
+        ui.press("Next"); try await wait(for: "after 0")
+        #expect(ui.labels.contains("after 0"))
+        ui.press("Later"); try await Task.sleep(for: .milliseconds(20)); ui.settle(600)
+        ui.press("Next"); try await wait(for: "after 10")
+        #expect(ui.labels.contains("after 10"))
+    }
 }

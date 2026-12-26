@@ -95,11 +95,14 @@ From one light to the other, the new one grows out of the place that was pressed
 
 - *One over the other*: the light goes through both. Cyan on yellow is green, since only green gets through.
 - *On one level* (`merges`, `GlassGroup`): pieces that are near are one body. How near each is says at once where the common edge is, which way it faces, and how much of whose pigment is there. Pigments are mixed before the light is, so blue and yellow make green, and not grey. To split and to merge takes no animation: it follows from where things are.
+- *In the dark*, a colour that only throws back what little light there is turns to mud: yellow becomes olive. So coloured glass is lit from behind there, like a church window seen from outside, the more colour it has.
 - *Eight bands* are enough: against 38, mixtures are off by 0.26 on average (OKLab, times 100), layers by 0.19. Mixing red, green and blue directly is off by 10.
 
 **Frost.** Glass that lies on the page reads what is behind it from the tile that is being painted. That costs no copy. Only glass that floats over something with edges looks at a picture of what is behind, a quarter as wide and high and blurred. The picture also holds the mean of the squared brightness, which tells how busy it is there. The busier, the milkier the glass.
 
 **Contrast.** Every pixel of glass goes through a last step that holds it to the limits above, so ink on it is always readable. It is tested with random glass over black and white texts, at eleven heights of the sun, against 4.5 to 1 for the faintest ink there is.
+
+**Corners.** They are those of Apple's devices: the bend begins gently, before the arc does, and is spread over one and a half times the radius. The shader measures the distance to that very curve.
 
 **Edges.** They catch light on the side of the sun and lose it on the other. The shadow falls away from the sun, and has some of the glass's colour.
 
@@ -125,6 +128,8 @@ What is laid out goes by the room there is: `ui.isNarrow` says whether there is 
 
 Texts are measured in one batch between the second and the third sweep.
 
+A keyboard on the screen is an edge that has moved. Pages end above it, sheets rise with it, tabs give their room away, and the field one writes in is scrolled into sight. No program has to do anything for that.
+
 ## Drawing
 
 Everything is an instance of 32 bytes, in the order in which it is painted, and all of it is one draw. Apple's GPUs sort triangles into tiles and keep a tile's pixels on the chip; one pass with no switches of state is what suits them. Shaders blend by themselves, as they can read what is there.
@@ -141,7 +146,7 @@ Glyphs are found in an atlas by the address of its textures. Devices that have n
 
 ## Motion
 
-A motion is a function of time: a spring that began somewhere with some speed. A frame that is late shows where things are by then, and nothing is simulated step by step. Without anything to do there are no frames.
+A motion is a function of time: a spring that began somewhere with some speed. Springs are given by how long they seem to take and how much they bounce, with the same results as Apple's. A frame that is late shows where things are by then, and nothing is simulated step by step. Without anything to do there are no frames.
 
 There are four kinds, and each says something:
 
@@ -183,6 +188,14 @@ Commands name a node and an action. They are put in one order, and applied toget
 An outline discloses step by step: windows, then what is in them, then more of that. A list with a million rows tells how many there are, and describes the ones asked for without showing them.
 
 A note is pinned to an element by a person who points at it, or by an agent. It is a part of the outline, so it needs no words for where it is.
+
+## Working on a program
+
+Whatever is made again has read something that has changed. While somebody asks (`why`), an edit notes where it was made and which values it has written, and the graph knows who read them. So the answer names a line of the program, a value, and what was made because of it. Nothing is noted while nobody asks.
+
+`loom run` builds a program again when its sources change. The old one writes down what its views know, by their place in the program, and the new one takes it from there. A place is where in the source a view is called, so lines that have moved are matched by what is declared near them. Replacing code in a program that runs would need the compiler's help and unsafe calls. Starting anew takes a second, and what is there is always what was written.
+
+A drag knows what there was before it. When Escape is pressed, or the system takes the finger away, all it has changed is put back in one step (`Stretch`).
 
 ## Choosing
 
@@ -246,10 +259,11 @@ Key paths are missed most. `Part` takes their place. It is one closure that says
 
 It changes the value where it is, without a copy. Two parts from the same line are the same, so that a binding to one is known again. Outside of Embedded Swift, `$user.name` works too.
 
-Three things were in the way with Swift 6.4, and are solved in a way that is no worse outside of Embedded Swift:
+Four things were in the way with Swift 6.4, and are solved in a way that is no worse outside of it:
 
 - *There is no `MainActor`.* Views don't name it. The package says that everything in the module belongs to the main actor, which the usual compiler checks. Embedded programs have one thread for their interface, so there is nothing to keep apart.
 - *Parameter packs can't be gone through* when a protocol's functions are called on their elements. Views in a body are pairs in pairs, of which there can be any number.
+- *There are no task-local values*, by which a task finds the state of the view that has begun it. There, a `.task` can only use state that the body has read, too.
 - *There is no `Mutex`*, so `LineServer` is left out. All who only ask don't need it.
 
 ## No assembly

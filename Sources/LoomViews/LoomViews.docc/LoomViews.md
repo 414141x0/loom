@@ -59,6 +59,8 @@ It works without a window too, also in Embedded Swift, where a `Part` takes the 
 - ``Toggle``
 - ``Slider``
 - ``TextField``
+- ``SecureField``
+- ``Gauge``
 - ``Picker``
 - ``SearchField``
 - ``TokenField``

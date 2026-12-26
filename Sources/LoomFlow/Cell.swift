@@ -160,6 +160,10 @@ public struct Edit: ~Copyable {
     }
     /// What can be said about two values in a few letters. Texts are only counted: they may be nobody's business.
     private static func difference<Value>(_ old: Value, _ new: Value) -> String {
+        #if hasFeature(Embedded)
+        // There, types can't be told apart while the program runs.
+        return ""
+        #else
         func text(_ v: Value) -> String? {
             switch v as Any {
             case let v as Bool: return v ? "true" : "false"
@@ -168,15 +172,14 @@ public struct Edit: ~Copyable {
             case let v as Double: return "\((v * 1000).rounded() / 1000)"
             case let v as String: return "\(v.count) letters"
             default:
-                #if !hasFeature(Embedded)
                 if let v = v as? any CaseIterable { return "\(v)" }
                 if let v = v as? any Collection { return "\(v.count) things" }
-                #endif
                 return nil
             }
         }
         guard let a = text(old), let b = text(new) else { return "" }
         return ", \(a) → \(b)"
+        #endif
     }
 
     public subscript<Value>(_ cell: Cell<Value>) -> Value {

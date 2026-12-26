@@ -22,6 +22,17 @@ package enum Scope {
     #endif
     static func nextNumber() -> UInt64 { lastNumber += 1; return lastNumber }
 
+    // A task goes on after its view was made, and asks for the state of it then.
+    #if !hasFeature(Embedded)
+    /// Where the state is of the view that has begun what runs now.
+    @TaskLocal static var store: Store?
+    static func belonging<R>(to s: Store?, _ body: () -> R) -> R { $store.withValue(s, operation: body) }
+    #else
+    /// There are no values of tasks in Embedded Swift. A task finds the state that a body or an action has read.
+    static var store: Store? { nil }
+    static func belonging<R>(to s: Store?, _ body: () -> R) -> R { body() }
+    #endif
+
     /// The edit of the action that runs now.
     private static var change: Change?
     private final class Change { var edit: Edit; init(_ e: consuming Edit) { edit = e } }
@@ -58,7 +69,7 @@ package enum Scope {
         let c = Change(Edit()), outer = change
         swap(&c.edit, &e)
         change = c
-        within(around, body)
+        belonging(to: around.store) { within(around, body) }
         change = outer
         swap(&c.edit, &e)
     }

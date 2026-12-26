@@ -1,6 +1,7 @@
 // LoomDocuments/Document.swift
 // A text that is read, and may still be growing.
 
+import Loom
 import LoomFlow
 import LoomViews
 

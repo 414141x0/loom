@@ -207,14 +207,14 @@ extension View {
     }
     /// Begins something when it appears, or when `id` is another one, and cancels it when it goes away.
     public func task(id: some Hashable = 0, _ body: @escaping () async -> Void) -> some View {
-        let id = Identity(id)
+        let id = Identity(id), store = Scope.around.store
         return wrapped { ui in
             let job = ui.kept { Job() }
             if job.id == id { return }
             job.task?.cancel()
             job.id = id
             // Not `Task.immediate`: it must not see an interface that is only half made.
-            job.task = Task { await body() }
+            job.task = Scope.belonging(to: store) { Task { await body() } }
         }
     }
     /// Does something once it has been there for a while, unless it goes before that.
