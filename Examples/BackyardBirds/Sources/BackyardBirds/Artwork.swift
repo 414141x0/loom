@@ -1,7 +1,7 @@
 // Pictures, put together from sheets that lie on each other and are painted over.
 
-import Foundation
 import Loom
+import LoomSystem
 import LoomViews
 import VectorSymbols
 
@@ -10,7 +10,7 @@ enum Art {
     private static var known: [String: Photo] = [:]
     static func photo(_ name: String) -> Photo {
         if let p = known[name] { return p }
-        guard let url = Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Art"), let d = try? Data(contentsOf: url), let p = Photo(png: [UInt8](d)) else {
+        guard let file = Files.resource("Art/\(name).png"), let p = Photo(data: file) else {
             fatalError("There is no picture \(name)")
         }
         known[name] = p

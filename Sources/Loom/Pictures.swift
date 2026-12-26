@@ -3,6 +3,7 @@
 
 import FontDrawing
 public import FontGraphics
+import ImageCodecs
 import LoomFoundation
 import LoomLayout
 public import LoomLight
@@ -23,6 +24,24 @@ extension Path {
 public typealias Picture = FontGraphics.Picture
 public typealias Symbol = VectorSymbols.Symbol
 
+extension Bitmap {
+    /// - Parameter orientation: How the camera was held, as EXIF counts it, from 1 to 8.
+    func upright(_ orientation: Int) -> Bitmap {
+        guard 2...8 ~= orientation else { return self }
+        let isTurned = orientation > 4, w = isTurned ? height : width, h = isTurned ? width : height
+        var out = [UInt8](repeating: 0, count: pixels.count), to = out.mutableSpan
+        let from = pixels.span, mirrorsX = [2, 3, 7, 8].contains(orientation), mirrorsY = [3, 4, 6, 7].contains(orientation)
+        for y in 0..<h {
+            for x in 0..<w {
+                var a = isTurned ? y : x, b = isTurned ? x : y
+                if mirrorsX { a = width &- 1 &- a }
+                if mirrorsY { b = height &- 1 &- b }
+                for k in 0..<4 { to[(y &* w &+ x) &* 4 &+ k] = from[(b &* width &+ a) &* 4 &+ k] }
+            }
+        }
+        return Bitmap(width: w, height: h, pixels: out)
+    }
+}
 /// A picture made of pixels.
 public final class Photo: Sendable {
     let bitmap: Bitmap
@@ -30,9 +49,12 @@ public final class Photo: Sendable {
     public var height: Int { bitmap.height }
     /// - Parameter bitmap: Red, green, blue and opacity, with the colours multiplied by the opacity.
     public init(_ bitmap: Bitmap) { self.bitmap = bitmap }
-    /// `nil` if it isn't a PNG.
-    public convenience init?(png: [UInt8]) {
-        do { self.init(try PNG.decode(png.span)) } catch { return nil }
+    /// The first picture of a file, upright. `nil` if it is neither PNG, JPEG, TIFF, GIF nor BMP, or damaged.
+    public convenience init?(data: [UInt8]) {
+        do {
+            let file = try ImageFile(data)
+            self.init(try file.pixels().bitmap.upright(file.infos[0].orientation))
+        } catch { return nil }
     }
 }
 

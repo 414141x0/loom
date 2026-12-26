@@ -2,7 +2,6 @@
 // Paints, on a thread of its own.
 
 import FontGraphics
-import Foundation
 import GPU
 import GPUMetal
 import Loom

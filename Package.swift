@@ -13,6 +13,8 @@ let main = safe + [.defaultIsolation(MainActor.self)]
 func font(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-font") } }
 /// Springs and curves as functions of time.
 let timing: [Target.Dependency] = [.product(name: "Timing", package: "swift-ca")]
+/// Pictures from files.
+let codecs: [Target.Dependency] = [.product(name: "ImageCodecs", package: "swift-cg")]
 let symbols: [Target.Dependency] = [.product(name: "VectorSymbols", package: "swift-symbols")]
 func gpu(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-gpu") } }
 
@@ -26,8 +28,9 @@ let package = Package(
         .library(name: $0, targets: [$0])
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
-        .package(url: "https://github.com/414141x0/swift-ca.git", from: "0.1.0"),
-        .package(url: "https://github.com/414141x0/swift-font.git", from: "0.2.1"),
+        .package(url: "https://github.com/414141x0/swift-ca.git", from: "0.2.0"),
+        .package(url: "https://github.com/414141x0/swift-cg.git", from: "0.3.0"),
+        .package(url: "https://github.com/414141x0/swift-font.git", from: "0.3.0"),
         .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.2.1"),
         .package(url: "https://github.com/414141x0/swift-symbols.git", from: "0.2.0"),
     ],
@@ -41,7 +44,7 @@ let package = Package(
             name: "Loom",
             dependencies: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight"]
                 + font("FontCore", "FontShaper", "FontLayout", "FontGraphics", "FontDrawing")
-                + symbols + timing,
+                + symbols + timing + codecs,
             swiftSettings: safe),
         .target(name: "LoomGPU", dependencies: ["Loom"] + gpu("GPU"), swiftSettings: safe),
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),
@@ -56,13 +59,13 @@ let package = Package(
             swiftSettings: safe + [.enableExperimentalFeature("SafeInteropWrappers")]),
 
         // The platform.
-        .target(name: "LoomApple", dependencies: all + ["LoomSystem"] + font("FontBuilding"), swiftSettings: main),
+        .target(name: "LoomApple", dependencies: all + ["LoomSystem"] + font("FontBuilding") + codecs, swiftSettings: main),
         .executableTarget(name: "LoomTool", dependencies: ["LoomSystem"], swiftSettings: safe),
 
-        .target(name: "GalleryPages", dependencies: ["Loom", "LoomLight", "LoomViews", "LoomCharts", "LoomDocuments"] + symbols, swiftSettings: main),
+        .target(name: "GalleryPages", dependencies: ["Loom", "LoomLight", "LoomViews", "LoomCharts", "LoomDocuments", "LoomFoundation"] + symbols, swiftSettings: main),
         .executableTarget(name: "Gallery", dependencies: ["GalleryPages", "LoomApple", "Loom", "LoomLight", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "Notes", dependencies: ["LoomApple", "Loom", "LoomViews"], swiftSettings: main),
-        .executableTarget(name: "LoomBench", dependencies: all + ["GalleryPages", "LoomApple"], swiftSettings: safe),
-        .testTarget(name: "LoomTests", dependencies: all + ["LoomApple"], swiftSettings: safe),
+        .executableTarget(name: "LoomBench", dependencies: all + ["GalleryPages", "LoomApple"] + codecs, swiftSettings: safe),
+        .testTarget(name: "LoomTests", dependencies: all + ["LoomApple", "LoomSystem"] + codecs + [.product(name: "Raster", package: "swift-cg")], swiftSettings: safe),
     ]
 )

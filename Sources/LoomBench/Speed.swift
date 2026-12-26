@@ -18,7 +18,7 @@ func milliseconds(_ body: () throws -> Void) rethrows -> Double {
     let c = ContinuousClock(), d = try c.measure(body)
     return Double(d.components.attoseconds) / 1e15 + Double(d.components.seconds) * 1000
 }
-func short(_ v: Double) -> String { String(format: v < 0.1 ? "%.4f" : v < 10 ? "%.3f" : "%.1f", v) }
+func short(_ v: Double) -> String { let k = v < 0.1 ? 10_000.0 : v < 10 ? 1000 : 10; return "\((v * k).rounded() / k)" }
 
 /// The middle one of many times, and the slowest of 20.
 @MainActor func report(_ name: String, _ times: [Double], _ more: String = "") {

@@ -1,11 +1,12 @@
 // The pages of the program.
 
-import Foundation
 import Loom
+import LoomFoundation
+import LoomSystem
 import LoomViews
 import VectorSymbols
 
-enum Place: String, CaseIterable, Codable {
+enum Place: String, CaseIterable {
     case backyards = "Backyards", birds = "Birds", plants = "Plants", account = "Account"
     var symbol: Symbol { switch self { case .backyards: .fountain; case .birds: .bird; case .plants: .leaf; case .account: .person } }
     @ViewBuilder var page: some View {
@@ -41,7 +42,7 @@ struct ContentView: View {
             }
         }
         // The clock is looked at once a minute: nothing here changes faster.
-        .task { while (try? await Task.sleep(for: .seconds(60))) != nil { World.shared.now = .now } }
+        .after(60, id: World.shared.now) { World.shared.now = Clock.now }
     }
 }
 
@@ -75,7 +76,7 @@ private struct Suggestion: View {
 struct BackyardsPage: View {
     @State private var search = ""
     var body: some View {
-        let all = World.shared.backyards.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
+        let all = World.shared.backyards.filter { $0.name.matches(search: search) }
         NavigationStack {
             Searchable(title: "Backyards", text: $search) {
                 ForEach(World.shared.backyards.filter { $0.visitor != nil }) { y in
@@ -141,7 +142,7 @@ struct BackyardPage: View {
                             BirdPortrait(bird: v.bird).frame(width: 60, height: 60)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(v.bird.species.name)
-                                Text(span(World.shared.now.timeIntervalSince(v.start)) + " ago").secondary()
+                                Text(span(World.shared.now - v.start) + " ago").secondary()
                             }
                             Spacer()
                         }
@@ -158,27 +159,19 @@ struct BackyardPage: View {
 /// Says how a bird liked its food, for a while after it got some.
 private struct Happiness: View {
     let yard: Backyard, bird: Bird
-    private enum Step { case nothing, heart, words }
-    @State private var step = Step.nothing
-    @State private var seen: Date?
+    /// Nothing, a heart, a heart with words, a heart.
+    @State private var step = 0
+    private static let seconds = [nil, 1.0, 4, 1]
     var body: some View {
-        let given = yard.refills[.food]
         HStack(spacing: 8) {
-            if step != .nothing {
+            if step != 0 {
                 Image(.heartFilled).symbolStyle(.symbol(22)).foregroundStyle(Color(0xFF2D55)).padding(8).transition(.scale(0.25).combined(with: .opacity))
-                if step == .words { Text(bird.opinion(of: yard.food)).padding(.trailing, 16).transition(.opacity) }
+                if step == 2 { Text(bird.opinion(of: yard.food)).padding(.trailing, 16).transition(.opacity) }
             }
         }
-        .glass(step == .nothing ? Glass(depth: 0, frost: 0, height: 0) : .floating, radius: 24).padding(12).animation(.bouncy)
-        .task(id: given) {
-            guard let before = seen, before != given else { seen = given; return }
-            seen = given
-            for (next, seconds) in [(Step.heart, 1.0), (.words, 4), (.heart, 1)] {
-                step = next
-                do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
-            }
-            step = .nothing
-        }
+        .glass(step == 0 ? Glass(depth: 0, frost: 0, height: 0) : .floating, radius: 24).padding(12).animation(.bouncy)
+        .onChange(of: yard.refills[.food]) { _, _ in step = 1 }
+        .after(Self.seconds[step], id: step) { step = (step + 1) % 4 }
     }
 }
 
@@ -283,11 +276,11 @@ struct BirdsPage: View {
             ForEach(Species.allCases, id: { $0 }) { Suggestion(title: $0.name, word: $0.name, text: $search) }
         } content: {
             Grid(columnWidth: 110, spacing: 20) {
-                ForEach(World.shared.birds.filter { search.isEmpty || $0.species.name.localizedCaseInsensitiveContains(search) }) { b in
+                ForEach(World.shared.birds.filter { $0.species.name.matches(search: search) }) { b in
                     VStack(spacing: 6) {
                         BirdPortrait(bird: b, inset: 10).frame(width: 90, height: 90)
                         Text(b.species.name)
-                        Text(b.lastVisit.map { "Seen \(span(World.shared.now.timeIntervalSince($0))) ago" } ?? "Not yet seen").font(TextLook.caption.secondary)
+                        Text(b.lastVisit.map { "Seen \(span(World.shared.now - $0)) ago" } ?? "Not yet seen").font(TextLook.caption.secondary)
                     }
                     .help(b.species.summary)
                 }
@@ -304,7 +297,7 @@ struct PlantsPage: View {
             ForEach(PlantSpecies.allCases, id: { $0 }) { Suggestion(title: $0.name, word: $0.name, text: $search) }
         } content: {
             Grid(columnWidth: 110, spacing: 20) {
-                ForEach(World.shared.plants.filter { search.isEmpty || $0.species.name.localizedCaseInsensitiveContains(search) }) { p in
+                ForEach(World.shared.plants.filter { $0.species.name.matches(search: search) }) { p in
                     VStack(spacing: 6) {
                         // The pot stands a little below the edge of its frame.
                         ZStack { PlantArtwork(p).frame(width: 90, height: 90).offset(y: 6) }.frame(width: 90, height: 90).background(t.opacity(0.18)).cornerRadius(45)

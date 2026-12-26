@@ -11,6 +11,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <lifetimebound.h>
+#include <mach-o/dyld.h>
 #include <pthread.h>
 #include <ptrcheck.h>
 #include <signal.h>
@@ -51,6 +52,10 @@ static inline bool sys_is_path(const char *__sized_by(n) path __noescape, long n
 
 static inline int sys_open(const char *__sized_by(n) path __noescape, long n) {
     return sys_is_path(path, n) ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+}
+/// Opens a new file, or an old one that is to become empty.
+static inline int sys_create(const char *__sized_by(n) path __noescape, long n, bool isPrivate) {
+    return sys_is_path(path, n) ? open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, isPrivate ? 0600 : 0644) : -1;
 }
 static inline long sys_size(int fd) { struct stat s; return fstat(fd, &s) == 0 ? (long)s.st_size : -1; }
 /// When something was last changed, in seconds since 1970, less than 0 for a folder, and 0 if there is nothing.
@@ -177,6 +182,15 @@ static inline long sys_argument(int i, void *__sized_by(room) p __noescape, long
     const char *word = (*_NSGetArgv())[i];
     long n = (long)strlen(word);
     memcpy(p, word, (size_t)(n < room ? n : room));
+    return n;
+}
+/// Where this program is, without links. Returns its length.
+static inline long sys_program(void *__sized_by(room) p __noescape, long room) {
+    char path[PATH_MAX], whole[PATH_MAX];
+    uint32_t size = sizeof path;
+    if (_NSGetExecutablePath(path, &size) != 0 || !realpath(path, whole)) return -1;
+    long n = (long)strlen(whole);
+    memcpy(p, whole, (size_t)(n < room ? n : room));
     return n;
 }
 /// Starts a program, which is looked for as a shell does. Its words have a zero after each. Returns its number.

@@ -15,6 +15,8 @@ extension String {
         }
         return false
     }
+    /// Whether it has another text in it, in capital or small letters: what somebody expects who types into a search field. An empty one finds everything.
+    public func matches(search: String) -> Bool { search.isEmpty || lowercased().contains(text: search.lowercased()) }
 }
 
 extension BinaryFloatingPoint {

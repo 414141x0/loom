@@ -2,7 +2,7 @@
 // Lets any number of agents in, through one socket.
 
 import FontGraphics
-import Foundation
+import ImageCodecs
 import Loom
 import LoomAgents
 import LoomFlow
@@ -100,7 +100,7 @@ nonisolated final class Hub: Sendable {
             case .rows, .why: answers.append((j.caller, s.ui.answer(j.request, by: j.author, teller)))
             case .picture(let path):
                 s.update(at: s.ui.time); s.refresh()
-                let isWritten = s.stage.picture().map { FileManager.default.createFile(atPath: path, contents: Data(PNG.encode($0))) } ?? false
+                let isWritten = s.stage.picture().map { Files.write(PNG.encode($0), to: path) } ?? false
                 answers.append((j.caller, isWritten ? "done\n" : "this can't be done: nothing could be painted, or written there\n"))
             case .rest:
                 guard Rest.path != nil else { answers.append((j.caller, "this can't be done: `loom run` hasn't started it\n")); continue }

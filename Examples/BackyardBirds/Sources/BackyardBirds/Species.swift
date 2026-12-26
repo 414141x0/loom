@@ -31,9 +31,10 @@ struct Plumage: Hashable {
     }
 }
 
-enum Species: Int, CaseIterable {
+enum Species: Int, CaseIterable, CustomStringConvertible {
     case swallow = 1, dove, chickadee, petrel, cardinal, hummingbird
-    var name: String { "\(self)".prefix(1).uppercased() + "\(self)".dropFirst() }
+    var description: String { ["swallow", "dove", "chickadee", "petrel", "cardinal", "hummingbird"][rawValue - 1] }
+    var name: String { description.prefix(1).uppercased() + description.dropFirst() }
     var summary: String {
         switch self {
         case .swallow: "A cutie, common to many a backyard."

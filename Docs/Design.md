@@ -175,7 +175,7 @@ What the painter can't do is answer. A click waits for the main thread, as it is
 
 Of others, only what the system alone can do: windows, events, input methods and accessibility (AppKit, UIKit), the GPU (Metal), and the layer that is shown (QuartzCore). Text, pictures, paths, layout, drawing, light and data flow are our own.
 
-Foundation, Network and Dispatch aren't used by anything but the measurements. The clock, the time zone, files and the socket for agents are calls of the C library. In Swift, those would need unsafe pointers. So they are declared in a header, `CLoomSystem`, in which each pointer says how many bytes it points to and that nobody keeps it. With that, the compiler lets Swift call them with spans, and checks the bounds.
+Network and Dispatch aren't used. Foundation is used by the measurements, by `loom run` to keep the `Codable` state of a program while it is built again, and by what AppKit and UIKit give and take; no program made with Loom needs to import it. The clock, the time zone, files and the socket for agents are calls of the C library. In Swift, those would need unsafe pointers. So they are declared in a header, `CLoomSystem`, in which each pointer says how many bytes it points to and that nobody keeps it. With that, the compiler lets Swift call them with spans, and checks the bounds.
 
 The socket is served by a few threads. Each has a queue of the kernel (`kqueue`) in which it waits, and connections of its own, so nothing about a connection is shared or locked. An answer is made on the thread of who asked: the thread is given the immutable outline and the question, and not the text.
 

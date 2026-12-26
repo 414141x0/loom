@@ -1,7 +1,8 @@
 // The backyards, who has been there, and what somebody does for them. All of it is in memory, and made anew each time.
+// Times are seconds since 1970.
 
-import Foundation
 import Loom
+import LoomSystem
 import LoomViews
 
 /// The same numbers each time, those of `drand48`, so that everybody gets the backyards that this sample is known for.
@@ -18,7 +19,7 @@ final class Bird: Identifiable {
     let favorite: Food, disliked: [Food]
     /// The time of day in its portrait, in hours.
     let hour: Double
-    var lastVisit: Date?
+    var lastVisit: Double?
     init(id: Int, _ s: Species, _ p: Plumage, favorite: Food, disliked: [Food] = [], hour: Double) {
         self.id = id; species = s; plumage = p; self.favorite = favorite; self.disliked = disliked; self.hour = hour
     }
@@ -31,7 +32,7 @@ final class Bird: Identifiable {
     }
 }
 struct Plant: Identifiable, Hashable { let id: Int, species: PlantSpecies, variant: Int }
-struct Visit: Identifiable { let id: Int, bird: Bird, start: Date; var isNow: Bool }
+struct Visit: Identifiable { let id: Int, bird: Bird, start: Double; var isNow: Bool }
 
 enum Supply: CaseIterable {
     case food, water
@@ -48,12 +49,12 @@ final class Backyard: Identifiable {
     let floor: Int, fountain: Int, leadingSilhouette: Int, trailingSilhouette: Int
     @Shared(undoable: true) var isFavorite = false
     @Shared var food: Food
-    @Shared var refills: [Supply: Date]
+    @Shared var refills: [Supply: Double]
     @Shared var visits: [Visit] = []
     /// Whether the bird that is there now has been seen coming.
     @Shared var hasArrived = true
 
-    init(id: Int, name: String, hour: Double, food: Food, leading: [Plant], trailing: [Plant], refills: [Supply: Date], _ random: inout Dice) {
+    init(id: Int, name: String, hour: Double, food: Food, leading: [Plant], trailing: [Plant], refills: [Supply: Double], _ random: inout Dice) {
         self.id = id; self.name = name; self.hour = hour; self.leading = leading; self.trailing = trailing
         floor = .random(in: 0..<4, using: &random); fountain = .random(in: 0..<3, using: &random)
         leadingSilhouette = .random(in: 0..<10, using: &random); trailingSilhouette = .random(in: 0..<10, using: &random)
@@ -63,7 +64,7 @@ final class Backyard: Identifiable {
     var visitor: Bird? { visits.first { $0.isNow }?.bird }
     var past: [Visit] { visits.filter { !$0.isNow }.sorted { $0.start > $1.start } }
     /// How many seconds something lasts.
-    func rest(of s: Supply, at now: Date) -> Double { max((refills[s] ?? now).addingTimeInterval(s.whole * 3600).timeIntervalSince(now), 0) }
+    func rest(of s: Supply, at now: Double) -> Double { max((refills[s] ?? now) + s.whole * 3600 - now, 0) }
 }
 
 /// Everything there is.
@@ -71,16 +72,16 @@ final class World {
     static let shared = World()
     let backyards: [Backyard], birds: [Bird], plants: [Plant]
     /// What time it is. It is looked at once a minute.
-    @Shared var now = Date.now
+    @Shared var now = Clock.now
     /// How much there is of what had to be bought.
     @Shared(undoable: true) var owned = ["Nutrition Pellet": 3]
     @Shared(undoable: true) var name = "Ravi Patel"
     @Shared(undoable: true) var email = "ravipatel@icloud.com"
     @Shared var pass: Pass?
     let joined = "Joined June 05, 2023"
-    let start = Date.now
+    let start = Clock.now
     /// Hours since the program was started.
-    var elapsed: Double { now.timeIntervalSince(start) / 3600 }
+    var elapsed: Double { (now - start) / 3600 }
 
     private init() {
         // Birds
@@ -110,7 +111,7 @@ final class World {
         // Backyards
         random = Dice(8)
         func three(_ random: inout Dice) -> [Plant] { (0..<3).map { _ in plant(PlantSpecies.allCases.randomElement(using: &random)!, &random) } }
-        func ago(_ hours: Double) -> Date { start.addingTimeInterval(-hours * 3600) }
+        func ago(_ hours: Double) -> Double { start - hours * 3600 }
         func full(_ name: String, _ hour: Double, _ random: inout Dice) -> Backyard {
             let food = foods.randomElement(using: &random)!, a = three(&random), b = three(&random)
             let water = Double.random(in: 0.25..<0.75, using: &random), eaten = Double.random(in: 0.25..<0.75, using: &random)
@@ -131,7 +132,7 @@ final class World {
                 _ = Double.random(in: 5...30, using: &random)
                 visits += 1
                 y.visits.append(Visit(id: visits, bird: bird, start: at, isNow: false))
-                bird.lastVisit = max(bird.lastVisit ?? .distantPast, at)
+                bird.lastVisit = max(bird.lastVisit ?? 0, at)
             }
         }
         random = Dice(4)
@@ -151,10 +152,10 @@ final class World {
     func feed(_ y: Backyard, _ f: Food) {
         if f.isSpecial { owned[f.name] = max(count(of: f) - 1, 0) }
         y.food = f
-        y.refills[.food] = .now
-        now = .now
+        now = Clock.now
+        y.refills[.food] = now
     }
-    func refillWater(_ y: Backyard) { y.refills[.water] = .now; now = .now }
+    func refillWater(_ y: Backyard) { now = Clock.now; y.refills[.water] = now }
     /// Nothing is paid here. It is only a sample.
     func buy(_ p: Food.Pack, of f: Food) { owned[f.name] = count(of: f) + p.count }
 }

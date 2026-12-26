@@ -6,6 +6,7 @@ import Loom
 import LoomFlow
 import LoomFoundation
 import LoomLight
+import LoomSystem
 import LoomViews
 
 /// What a program knew when it ended: the state of its views, how far they were scrolled, and where its windows were.
@@ -27,8 +28,8 @@ struct Rest: Codable {
     /// Where it is written. Without that, nothing is.
     static let path = ProcessInfo.processInfo.environment["LOOM_STATE"]
     static let previous: Rest? = path.flatMap { p in
-        defer { try? FileManager.default.removeItem(atPath: p) }
-        return FileManager.default.contents(atPath: p).flatMap { try? JSONDecoder().decode(Rest.self, from: $0) }
+        defer { Files.remove(p) }
+        return Files.read(p).flatMap { try? JSONDecoder().decode(Rest.self, from: Data($0)) }
     }
 
     /// What was in a cell, and the line in which that is declared.
@@ -100,7 +101,7 @@ struct Rest: Codable {
 
     func save() {
         guard let path = Self.path, let d = try? JSONEncoder().encode(self) else { return }
-        FileManager.default.createFile(atPath: path, contents: d, attributes: [.posixPermissions: 0o600])
+        Files.write([UInt8](d), to: path, isPrivate: true)
     }
 }
 

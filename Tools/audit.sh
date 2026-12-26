@@ -1,8 +1,9 @@
 #!/bin/zsh
 # Compiles everything but the platform as Embedded Swift, with strict memory safety and warnings as errors, checks that none of it says
-# `unsafe`, and runs two programs made of it: one with views, and `loom`. They need nothing but libSystem.
+# `unsafe`, and runs three programs made of it: one with views, Backyard Birds without its window, and `loom`. They need nothing but libSystem.
 # Usage: Tools/audit.sh [path to swiftc]. Run `swift build` first: it gets the packages.
 set -e
+setopt extendedglob
 root=${0:A:h:h}
 swiftc=${1:-swiftc}
 out=$root/.build/embedded
@@ -13,7 +14,7 @@ own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImp
 failed=0
 
 # What these stand on has its own audit. Here it only has to be there.
-packages=(SIMDKit GPU Raster CG FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
+packages=(SIMDKit GPU Raster CG ByteCodecs ImageCodecs FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
 for m in $packages; do
     sources=($root/.build/checkouts/*/Sources/$m(N))
     # It takes minutes and hardly ever changes.
@@ -43,4 +44,9 @@ $swiftc $flags $own $link -module-name LoomTool $root/Sources/LoomTool/*.swift $
 $out/loom > /dev/null
 $swiftc $flags $own $link -parse-as-library -module-name Example $root/Tests/Embedded/Main.swift $out/*.o -o $out/example
 $out/example /System/Library/Fonts/Supplemental/Arial.ttf
-for p in loom example; do print "$p: $(stat -f %z $out/$p) bytes, needs $(otool -L $out/$p | tail -n +2 | awk '{print $1}' | xargs)"; done
+# The sample app, but for the line that opens its window.
+art=$root/Examples/BackyardBirds/Sources/BackyardBirds
+ln -sfn $art/Art $out/Art
+$swiftc $flags $own -swift-version 5 $link -Xfrontend -import-module -Xfrontend FontLayout -parse-as-library -module-name BackyardBirds $root/Tests/Embedded/Birds.swift $art/^main.swift(.) $out/*.o -o $out/birds
+$out/birds /System/Library/Fonts/Supplemental/Arial.ttf
+for p in loom example birds; do print "$p: $(stat -f %z $out/$p) bytes, needs $(otool -L $out/$p | tail -n +2 | awk '{print $1}' | xargs)"; done

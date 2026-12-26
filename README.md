@@ -38,7 +38,7 @@ Motion belongs to the renderer. It paints on a thread of its own, so what moves 
 
 ![Backyard Birds, a sample app of Apple's, made with Loom](Docs/Birds.jpg)
 
-[Examples/BackyardBirds](Examples/BackyardBirds) is a sample app of Apple's, made again with Loom: 900 lines, the same on the Mac and on an iPhone.
+[Examples/BackyardBirds](Examples/BackyardBirds) is a sample app of Apple's, made again with Loom: 900 lines, the same on the Mac and on an iPhone. It imports nothing but Loom, and without its window it is one of the programs that the audit builds as Embedded Swift.
 
 And from a terminal, while it runs:
 
@@ -84,7 +84,7 @@ Swift 6.4 and macOS 27.
     cd Examples/BackyardBirds; swift run -c release
     swift run -c release LoomBench speed
     swift test
-    Tools/audit.sh                        # all but the platform as Embedded Swift, without unsafe code, and two programs made of it
+    Tools/audit.sh                        # all but the platform as Embedded Swift, without unsafe code, and three programs made of it
 
 A test needs no window and no device:
 
@@ -126,7 +126,7 @@ Nobody gets in unless the program says `agents: .allowed`. Then programs of the 
 ## What is missing
 
 - **iPhone and iPad**: run in simulators, not yet on devices. Simulators can't read what is painted already, so glass on glass is only roughly right there. Keyboards that compose, as for Chinese and Japanese, dictation and what the system fills in are written for there and on the Mac, but haven't been tried by hand. Vision Pro: compiled earlier, never run.
-- **Views**: no `withAnimation`, as only what says `.animation()` or `.transition()` moves; no preferences, no gestures of several fingers. Photos are PNG. A view with several views in its body is a column, also in a row.
+- **Views**: no `withAnimation`, as only what says `.animation()` or `.transition()` moves; no preferences, no gestures of several fingers. Photos are PNG, JPEG, TIFF, GIF or BMP, without HEIC and WebP, and don't move. A view with several views in its body is a column, also in a row.
 - **`loom run`**: on the Mac only. The program is started again, which takes a second or more. State comes back if its type is `Codable` or `CaseIterable`; what is in objects begins anew.
 - **Between programs**: no drag and drop, no share sheet, no menus of the Dock.
 - Glass splits off from its neighbour when it is new. When it is removed, it goes, or fades with a `.transition`, but doesn't flow back.

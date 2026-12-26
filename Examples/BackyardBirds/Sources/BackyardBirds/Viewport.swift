@@ -1,6 +1,5 @@
 // A look into a backyard.
 
-import Foundation
 import Loom
 import LoomViews
 
@@ -69,8 +68,9 @@ struct Viewport: View {
 private struct Visitor: View {
     let yard: Backyard, bird: Bird
     private struct Pose: Equatable { var x: Float = 0, y: Float = 0, scale = 1.0, degrees = 0.0, looksBack = false, motion = Animation.none }
-    @State private var pose: Pose
-    init(yard: Backyard, bird: Bird) { self.yard = yard; self.bird = bird; _pose = State(wrappedValue: yard.hasArrived ? Pose() : Self.away) }
+    /// How far it is on its flight. `nil` is for one that has been there all the time.
+    @State private var step: Int?
+    init(yard: Backyard, bird: Bird) { self.yard = yard; self.bird = bird; _step = State(wrappedValue: yard.hasArrived ? nil : 0) }
     private static let away = Pose(x: 500, y: -100, scale: 0.1, degrees: 15)
     /// Where it goes, and how long it stays there.
     private static let flight: [(pose: Pose, seconds: Double)] = [
@@ -78,16 +78,13 @@ private struct Visitor: View {
         (Pose(x: 50, y: -10, scale: 1.5, degrees: -25, motion: .spring(duration: 2, bounce: 0.25)), 2),
         (Pose(x: -100, scale: 1.2, motion: .spring(duration: 2, bounce: 0.5)), 2),
         (Pose(x: 40, y: -10, scale: 0.9, degrees: 4, looksBack: true, motion: .spring(duration: 2, bounce: 0.5)), 2),
-        (Pose(x: 10, motion: .spring(duration: 2, bounce: 0.5)), 2),
+        (Pose(x: 10, motion: .spring(duration: 2, bounce: 0.5)), .infinity),
     ]
     var body: some View {
+        let (pose, seconds) = step.map { Self.flight[$0] } ?? (Pose(), .infinity)
         BirdArtwork(bird, looksBack: pose.looksBack)
             .rotationEffect(turns: pose.degrees / 360).scaleEffect(pose.scale).offset(x: pose.x, y: pose.y).animation(pose.motion)
-            .task {
-                if yard.hasArrived { return }
-                yard.hasArrived = true
-                for f in Self.flight { pose = f.pose; try? await Task.sleep(for: .seconds(f.seconds)) }
-            }
+            .after(seconds.isFinite ? seconds : nil, id: step) { yard.hasArrived = true; step = (step ?? 0) + 1 }
     }
 }
 

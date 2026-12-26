@@ -2,6 +2,7 @@
 // Things that are pushed, put in order and looked up.
 
 import Loom
+import LoomFoundation
 import LoomViews
 
 struct Place: Identifiable, Equatable { let id: Int, name: String, color: Color, people: Int, height: Int }
@@ -42,7 +43,7 @@ struct ThingsPage: View {
                 Section("Find") {
                     SearchField(text: $search)
                     TokenField("Add a tag", tokens: $tags)
-                    Table("Places", rows: places.filter { search.isEmpty || $0.name.lowercased().hasPrefix(search.lowercased()) }, selection: $chosen, columns: [
+                    Table("Places", rows: places.filter { $0.name.matches(search: search) }, selection: $chosen, columns: [
                         TableColumn("Name", isBefore: { $0.name < $1.name }) { $0.name },
                         TableColumn("People", isNumber: true, isBefore: { $0.people < $1.people }) { Locale().text($0.people) },
                         TableColumn("Height", width: 110, isNumber: true, isBefore: { $0.height < $1.height }) { "\($0.height) m" },

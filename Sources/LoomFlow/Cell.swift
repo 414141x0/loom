@@ -20,13 +20,17 @@ public final class Cell<Value> {
     /// Where it is declared, for those who want to know why something was made again.
     private let place: SourcePlace
 
+    private init(_ value: Value, _ undoable: Bool, _ place: SourcePlace, _ isSame: ((Value, Value) -> Bool)?) {
+        self.value = value; isUndoable = undoable; self.place = place; self.isSame = isSame
+    }
+    // Both of these are `convenience`: Embedded Swift makes all others for every type of value, even for lists of what isn't `Equatable`.
     /// - Parameter undoable: Whether changes to it can be taken back.
-    public init(_ value: Value, undoable: Bool = false, file: String = #fileID, line: UInt32 = #line) {
-        self.value = value; isUndoable = undoable; isSame = nil; place = SourcePlace(file, line)
+    public convenience init(_ value: Value, undoable: Bool = false, file: String = #fileID, line: UInt32 = #line) {
+        self.init(value, undoable, SourcePlace(file, line), nil)
     }
     /// Writing the same value again changes nothing.
-    public init(_ value: Value, undoable: Bool = false, file: String = #fileID, line: UInt32 = #line) where Value: Equatable {
-        self.value = value; isUndoable = undoable; isSame = { $0 == $1 }; place = SourcePlace(file, line)
+    public convenience init(_ value: Value, undoable: Bool = false, file: String = #fileID, line: UInt32 = #line) where Value: Equatable {
+        self.init(value, undoable, SourcePlace(file, line)) { $0 == $1 }
     }
 
     /// Before anybody has read it.
@@ -67,7 +71,7 @@ public final class Rule<Value> {
     let compute: (inout Flow) -> Value
     let isSame: (Value, Value) -> Bool
 
-    public init(_ compute: @escaping (inout Flow) -> Value) where Value: Equatable { self.compute = compute; isSame = { $0 == $1 } }
+    public convenience init(_ compute: @escaping (inout Flow) -> Value) where Value: Equatable { self.init(isSame: { $0 == $1 }, compute) }
     /// - Parameter isSame: Whether a new value may be taken for the old one.
     public init(isSame: @escaping (Value, Value) -> Bool, _ compute: @escaping (inout Flow) -> Value) {
         self.compute = compute; self.isSame = isSame

@@ -12,6 +12,7 @@ import FontLayout
 import FontSystem
 import GPU
 import GPUMetal
+import ImageCodecs
 import Loom
 import LoomFlow
 import LoomApple

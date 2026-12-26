@@ -37,8 +37,8 @@ public struct Descriptor: ~Copyable, Sendable {
         return 0
     }
     /// Writes all of a text. Returns whether there was someone to take it.
-    @discardableResult public func write(_ text: String) -> Bool {
-        let all = text.utf8.span.bytes
+    @discardableResult public func write(_ text: String) -> Bool { writeAll(text.utf8.span.bytes) }
+    func writeAll(_ all: RawSpan) -> Bool {
         var done = 0
         while done < all.byteCount {
             guard case .bytes(let n) = write(all.extracting(droppingFirst: done)) else { return false }
@@ -57,6 +57,23 @@ public enum Files {
         while case let n = f.read(into: &piece), n > 0 { all.append(contentsOf: piece[..<n]) }
         return all
     }
+    /// Makes a file, or writes over the one that is there. Returns whether all of it was written.
+    /// - Parameter isPrivate: Whether nobody but the user may read a new one.
+    @discardableResult public static func write(_ bytes: [UInt8], to path: String, isPrivate: Bool = false) -> Bool {
+        guard let f = Descriptor(path.withPath { sys_create($0, isPrivate) }) else { return false }
+        return f.writeAll(bytes.span.bytes)
+    }
+    /// A file that comes with this program: next to it, in the resources of its bundle, or in a bundle that is in one of these.
+    /// - Parameter path: Such as `Art/Bird.png`.
+    public static func resource(_ path: String) -> [UInt8]? {
+        for folder in resourceFolders { if let all = read(folder + "/" + path) { return all } }
+        return nil
+    }
+    private static let resourceFolders: [String] = {
+        guard let program = text({ sys_program(&$0) }), let end = program.lastIndex(of: "/") else { return [] }
+        let own = String(program[..<end]), places = [own, own + "/../Resources"]
+        return places + places.flatMap { p in names(in: p).filter { $0.hasSuffix(".bundle") }.flatMap { [p + "/" + $0, p + "/" + $0 + "/Contents/Resources"] } }
+    }()
     public static func remove(_ path: String) { _ = path.withPath { sys_remove($0) } }
     /// Where a link leads to.
     public static func destination(ofLink path: String) -> String? { text { p in path.withPath { sys_link($0, &p) } } }
