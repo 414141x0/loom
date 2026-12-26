@@ -8,9 +8,29 @@ public import VectorSymbols
 
 /// A text, in any language and script. It takes as many lines as it needs.
 public struct Text: Primitive {
-    let string: String
+    private(set) var string: String
+    private var rich: RichText?
     private var look: TextLook?, weight: UInt16?, isItalic = false, color: Color?, isSecondary = false, lines: Int?, isTabular = false, rolls = false
     public init(_ string: some StringProtocol) { self.string = String(string) }
+    /// With parts that look different or lead somewhere. What they lead to, ``View/onOpenLink(_:)`` gets, or else the system.
+    public init(_ text: RichText) { string = text.string; rich = text }
+
+    /// One text after the other, in the same paragraph. The size and font are those of the first.
+    ///
+    ///     Text("It is ") + Text("not").italic() + Text(" what you think.")
+    public static func + (a: Text, b: Text) -> Text {
+        var t = a
+        t.rich = a.asRich + b.asRich
+        t.weight = nil; t.isItalic = false; t.color = nil
+        return t.with { $0.string = $0.rich?.string ?? "" }
+    }
+    private var asRich: RichText {
+        if let rich { return rich }
+        var traits: RichText.Traits = []
+        if (weight ?? 0) >= 600 { traits.insert(.bold) }
+        if isItalic { traits.insert(.italic) }
+        return RichText(string, traits, color: color)
+    }
 
     private func with(_ change: (inout Text) -> Void) -> Text { var t = self; change(&t); return t }
     public func font(_ look: TextLook) -> Text { with { $0.look = look } }
@@ -37,8 +57,17 @@ public struct Text: Primitive {
         if isSecondary { l.isSecondary = true }
         if let lines { l.lines = lines }
         if isTabular { l.isTabular = true }
-        if rolls { ui.rolling(string, l, box.style) } else { ui.text(string, l, box.style) }
+        if let rich { ui.text(rich, l, box.style, open: Scope.around.openLink.map { Scope.action($0) }) } else if rolls { ui.rolling(string, l, box.style) } else { ui.text(string, l, box.style) }
     }
+}
+
+/// Words that lead somewhere.
+///
+///     Link("Terms of use", destination: "https://example.com/terms")
+public struct Link: View {
+    let title: String, destination: String
+    public init(_ title: String, destination: String) { self.title = title; self.destination = destination }
+    public var body: some View { Text(RichText(title, link: destination)) }
 }
 
 /// Does something when it is pressed.

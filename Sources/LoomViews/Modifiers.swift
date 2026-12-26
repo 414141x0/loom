@@ -143,6 +143,12 @@ extension View {
     public func foregroundStyle(_ color: Color) -> some View { around { $0.look.color = color } }
     /// Whether buttons in it that have a symbol say in words what they do. Those who can't see the symbol always hear it.
     public func titles(_ isShown: Bool) -> some View { around { $0.look.showsTitles = isShown } }
+    /// Whether texts in it can be chosen and copied, across all of them. In lists, that goes for rows that aren't in sight as well.
+    public func textSelection(_ isOn: Bool = true) -> some View {
+        around { $0.look.isSelectable = isOn }.made { view, box, ui in ui.container(box.holder.selectable(isOn)) { view.make(in: &$0) } }
+    }
+    /// What to do when a link in a text is pressed. Without it, the system opens it.
+    public func onOpenLink(_ open: @escaping (String) -> Void) -> some View { around { $0.openLink = open } }
     /// The room around each row of the lists in it.
     public func listRowInsets(_ x: Float, _ y: Float) -> some View { around { $0.look.insets = SIMD2(x, y) } }
     /// How much the buttons in it stand out.

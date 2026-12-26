@@ -69,7 +69,7 @@ struct TextSpans: Equatable {
 
     init() {}
     init(_ t: RichText, _ theme: Theme) {
-        if t.spans.allSatisfy(\.isPlain) { return }
+        if t.spans.allSatisfy({ $0.isPlain }) { return }
         parts = t.spans.indices.map { i in
             let s = t.spans[i]
             return Part(range: t.range(i), span: s, color: s.color ?? (s.link == nil ? nil : theme.accentText))

@@ -40,6 +40,8 @@ public struct UI: ~Copyable {
     public var catalog = Catalog()
     /// What whoever has the window does for it.
     public let services = Services()
+    /// Where rows are made that aren't in sight.
+    var spare: Aside?
     let currentLocale = Cell(Locale()), currentNarrow = Cell(false), help = Cell<Help?>(nil)
     package let currentDaylight = Cell(Daylight(sun: Sun(altitude: 30, azimuth: 200)))
 

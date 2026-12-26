@@ -15,8 +15,14 @@ extension Boxes {
         var least = b.leastContent[axis], natural = b.content[axis], baseline: Float = -1
         if b.first >= 0, s.arrangement != .free, s.arrangement != .leaf {
             least = 0; natural = 0
+            if axis == 0, s.arrangement == .table {
+                columnWishes(b)
+                for e in shares { least += e.least; natural += e.most }
+                least += Float(shares.count &- 1) * s.gap; natural += Float(shares.count &- 1) * s.gap
+            }
             let along = (s.arrangement == .row && axis == 0) || (s.arrangement == .column && axis == 1)
-            if axis == 1, s.arrangement == .flow || s.arrangement == .grid {
+            if s.arrangement == .table, axis == 0 {
+            } else if axis == 1, s.arrangement == .flow || s.arrangement == .grid || s.arrangement == .table {
                 natural = lines(i, places: false); least = natural; baseline = firstLine(b)
             } else {
                 var n: Float = 0, c = b.first, widest = SIMD2<Float>(0, 0)
@@ -78,6 +84,22 @@ extension Boxes {
         return c < 0 ? 0 : boxes[c].baseline
     }
 
+    /// How wide each column of a table must be and would like to be. The result is in `shares`.
+    private mutating func columnWishes(_ b: Box) {
+        shares.removeAll(keepingCapacity: true)
+        let n = Int(max(b.style.columns, 1))
+        var c = b.first, k = 0
+        while c >= 0 {
+            let child = boxes[c]
+            if !child.style.isDetached {
+                if shares.count <= k { shares.append(Share(box: c, weight: 1, least: 0, most: 0, size: 0, isFixed: false)) }
+                shares[k].least = max(shares[k].least, child.least.x.rounded(.up)); shares[k].most = max(shares[k].most, child.natural.x.rounded(.up))
+                k = k &+ 1 == n ? 0 : k &+ 1
+            }
+            c = child.next
+        }
+    }
+
     // MARK: - Down
 
     /// Gives the children of a box their widths.
@@ -89,6 +111,22 @@ extension Boxes {
         case .row:
             share(i, 0, room: s.scrolls(0) ? max(room, b.natural.x - s.inset(0)) : room)
             for k in shares.indices { setWidth(shares[k].box, shares[k].size) }
+        case .table:
+            columnWishes(b)
+            room -= Float(shares.count &- 1) * s.gap
+            var wanted: Float = 0
+            for e in shares { wanted += e.most }
+            if wanted > room { level(room) }
+            let widths = shares
+            var c = b.first, k = 0
+            while c >= 0 {
+                if !boxes[c].style.isDetached {
+                    // Whole points, so that nothing can be seen between cells that have a colour.
+                    setWidth(c, wanted > room ? widths[k].size.rounded(.down) : widths[k].most)
+                    k = k &+ 1 == widths.count ? 0 : k &+ 1
+                }
+                c = boxes[c].next
+            }
         case .grid:
             let n = columns(s, room)
             room = (room - Float(n &- 1) * s.gap) / Float(n)
@@ -274,7 +312,7 @@ extension Boxes {
                 }
                 c = boxes[c].next
             }
-        case .flow, .grid: extent = SIMD2(room.x, lines(i, places: true))
+        case .flow, .grid, .table: extent = SIMD2(room.x, lines(i, places: true))
         case .free, .leaf:
             extent = b.content
             var c = b.first
@@ -301,7 +339,7 @@ extension Boxes {
     /// Breaks the children of a flow or a grid into lines. Returns how high these are together.
     private mutating func lines(_ i: Int32, places: Bool) -> Float {
         let b = boxes[i], s = b.style, room = max(b.size.x - s.inset(0), 0), isGrid = s.arrangement == .grid
-        let n = isGrid ? columns(s, room) : Int.max
+        let isTable = s.arrangement == .table, n = isGrid ? columns(s, room) : isTable ? Int(max(s.columns, 1)) : Int.max
         let column = isGrid ? (room - Float(n &- 1) * s.gap) / Float(n) : 0
         var y: Float = 0, c = b.first
         while c >= 0 {
@@ -310,13 +348,13 @@ extension Boxes {
             while end >= 0, k < n {
                 let child = boxes[end]
                 if !child.style.isDetached {
-                    if !isGrid, k > 0, x + child.size.x > room + 0.01 { break }
+                    if !isGrid, !isTable, k > 0, x + child.size.x > room + 0.01 { break }
                     x += child.size.x + s.gap; high = max(high, child.style.clamp(child.natural.y, 1)); k &+= 1
                 }
                 end = child.next
             }
             if places {
-                let left = isGrid ? 0 : max(room - (x - s.gap), 0)
+                let left = isGrid || isTable ? 0 : max(room - (x - s.gap), 0)
                 x = s.justify == .center ? left / 2 : s.justify == .end ? left : 0
                 while c != end {
                     let child = boxes[c]

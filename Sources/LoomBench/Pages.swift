@@ -3,6 +3,7 @@
 
 import GalleryPages
 import Loom
+import LoomDocuments
 import LoomFlow
 import LoomViews
 
@@ -14,6 +15,8 @@ struct Settings {
 @MainActor let gallery: [String: (inout UI) -> Void] = {
     var all: [String: (inout UI) -> Void] = ["everything": everything(Settings()), "basics": { ui in ui.show { Basics() } }, "gallery": { ui in ui.show { GalleryView() } }]
     for p in Page.allCases { all["\(p)"] = { ui in ui.show { p.view } } }
+    let d = Document(manual)
+    all["manual"] = { ui in ui.document(d) }
     return all
 }()
 
@@ -75,3 +78,40 @@ struct Settings {
         ui.command("New document", key: .command("n")) { _ in }
     }
 }
+
+/// Everything that can be in a document, and what is hard to set.
+let manual = """
+# A manual for what is hard
+
+Words may be **bold**, *italic*, ***both***, ~~wrong~~ or `code`, and [links go on where a line ends, however long they are](https://example.com), as this one does.
+
+## Tasks
+
+- [x] A thing that was done
+- [ ] One that wasn't, with a text that is so long that it needs more than one line, which begin below each other
+  - Deeper
+    1. And deeper
+    10. Until here
+
+> A quote with two paragraphs.
+>
+> > And one in it.
+>
+> The end of it, with `code`.
+
+| Name | What it says | Size |
+|:--|:--|--:|
+| First | A text that is long enough that it has to give way to the others when there is little room for it | 1.5 |
+| 水 | 漢字 | 200 |
+
+---
+
+```python
+# A line that is much longer than there is room for, so that it is pushed aside instead of being broken in the middle
+def f(x): return x * 2
+```
+
+\((["```swift"] + (0..<60).map { "let line\($0) = \"\($0)\"" } + ["```"]).joined(separator: "\n"))
+
+The end.
+"""

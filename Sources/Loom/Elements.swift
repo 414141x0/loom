@@ -57,6 +57,14 @@ extension UI {
         s.box.columnWidth = columnWidth
         container(s, line: line, column: column, body)
     }
+    /// In a number of columns, each as wide as what is in it wants to be, one row after the other.
+    public mutating func table(
+        columns: Int, _ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column, _ body: (inout UI) -> Void
+    ) {
+        var s = style.arranged(.table, align: .stretch)
+        s.box.columns = UInt16(clamping: columns)
+        container(s, line: line, column: column, body)
+    }
     /// Each at the `place` of its style.
     public mutating func canvas(_ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column, _ body: (inout UI) -> Void) {
         container(style.arranged(.free), line: line, column: column, body)

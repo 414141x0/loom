@@ -72,7 +72,7 @@ extension UI {
         tree.lists[n]?.built = range; tree.lists[n]?.height = tree.boxes[n].size.y; tree.lists[n]?.base = base
         tree.lists[n]?.ids = range.map(id)
         let content = element(.none, #line, #column)
-        var s = Style.width(.fill).height(.points(Float(l.heights.total - base))).place(0, Float(base))
+        var s = Style.width(.fill).height(.points(Float(l.heights.total - base))).place(0, Float(base) + tree.boxes[n].style.padding.top)
         s.box.arrangement = .free
         apply(s, to: content)
         fill(content) { ui in
@@ -152,6 +152,11 @@ extension UI {
             if show(row: i, of: n) { isMore = true }
             tree.lists[n]?.wanted = nil
         }
+        // Now that it has a width, there is something to find out.
+        for slot in tree.lists.allSlots where !tree.isMeasuring {
+            let n = tree.lists.element(at: slot)
+            if n >= 0, let l = tree.lists[n], l.options.contains(.measuresRows), l.width == 0, l.heights.count > 0, tree.boxes[n].size.y > 0, tree.isShown(n) { tree.isMeasuring = true }
+        }
         return isMore
     }
 
@@ -168,17 +173,18 @@ extension UI {
             let isNew = l.width != width || l.known.upperBound > count, known = isNew ? l.built.clamped(to: 0..<count) : l.known
             if isNew { tree.lists[n]?.width = width; tree.lists[n]?.known = known }
             if known.count >= count { continue }
-            let new = max(known.lowerBound - 12, 0)..<min(known.upperBound + 12, count), first = l.heights.row(at: tree.scroll(of: n).y)
-            var other = aside(), rows: [Int] = [], above = 0.0
+            let new = max(known.lowerBound - 24, 0)..<min(known.upperBound + 24, count), first = l.heights.row(at: tree.scroll(of: n).y)
+            let other = aside()
+            var rows: [Int] = [], above = 0.0
             for i in new where !known.contains(i) { rows.append(i) }
-            other.fill(other.tree.root) { ui in for i in rows { ui.with(id: i) { $0.makeRow(i, .width(.fill), l.row) } } }
-            other.arrange(other.tree.root, width: width, height: nil)
-            var c = other.tree.boxes[other.tree.root].first
+            other.ui.fill(other.ui.tree.root) { ui in for i in rows { ui.with(id: i) { $0.makeRow(i, .width(.fill), l.row) } } }
+            other.ui.arrange(other.ui.tree.root, width: width, height: nil)
+            var c = other.ui.tree.boxes[other.ui.tree.root].first
             for i in rows where c >= 0 {
-                let high = other.tree.boxes[c].natural.y
+                let high = other.ui.tree.boxes[c].natural.y
                 if i < first { above += Double(high - l.heights[i]) }
                 tree.lists[n]?.heights[i] = high
-                c = other.tree.boxes[c].next
+                c = other.ui.tree.boxes[c].next
             }
             tree.lists[n]?.known = new
             tree.putRows(of: n, above: above)
@@ -190,7 +196,7 @@ extension UI {
     @discardableResult
     mutating func show(row i: Int, of n: Int32) -> Bool {
         guard let h = tree.lists[n]?.heights, h.count > 0 else { return false }
-        let i = min(max(i, 0), h.count &- 1), top = h.top(i), bottom = top + Double(h[i])
+        let i = min(max(i, 0), h.count &- 1), pad = tree.boxes[n].style.padding, top = h.top(i), bottom = top + Double(h[i] + pad.top + pad.bottom)
         tree.lists[n]?.wanted = i
         let now = tree.scroll(of: n), height = Double(tree.boxes[n].size.y)
         if top < now.y { return tree.scroll(n, to: SIMD2(0, top), at: display.view.time) }
@@ -198,24 +204,33 @@ extension UI {
     }
 
     /// An interface with nothing in it that is like this one, to make something in that nobody sees.
-    mutating func aside() -> UI {
-        var other = UI(fonts: setter.fonts) { _ in }
+    ///
+    /// It is the same one each time, as the fonts and words it knows make it quick.
+    mutating func aside() -> Aside {
+        let other = spare.flatMap { $0.ui.setter.language == setter.language ? $0 : nil } ?? Aside(UI(fonts: setter.fonts) { _ in })
+        spare = other
         // What is made there doesn't have to run again.
-        other.flow.isRecording = false
-        other.surroundings = tree.parts[tree.root]?.surroundings ?? Surroundings()
-        other.setter.language = setter.language
-        other.currentLocale.set(currentLocale.value); other.currentNarrow.set(currentNarrow.value); other.catalog = catalog
+        other.ui.flow.isRecording = false
+        other.ui.surroundings = tree.parts[tree.root]?.surroundings ?? Surroundings()
+        other.ui.setter.language = setter.language
+        other.ui.currentLocale.set(currentLocale.value); other.ui.currentNarrow.set(currentNarrow.value); other.ui.catalog = catalog
         return other
     }
     /// Describes rows of a list without showing them.
     public mutating func describe(rows: Range<Int>, of list: NodeID) -> Outline? {
         guard tree.isAlive(list), let l = tree.lists[list.index] else { return nil }
-        var other = aside()
-        other.fill(other.tree.root) { ui in
+        let other = aside()
+        other.ui.fill(other.ui.tree.root) { ui in
             for i in rows.clamped(to: 0..<l.heights.count) { ui.with(id: i) { $0.makeRow(i, .plain, l.row) } }
         }
-        return other.outline()
+        return other.ui.outline()
     }
+}
+
+/// An interface that nobody sees.
+final class Aside {
+    var ui: UI
+    init(_ ui: consuming UI) { self.ui = ui }
 }
 
 extension Tree {

@@ -144,18 +144,24 @@ extension ForEach where Data == Range<Int>, ID == Int {
 /// A row for each thing, of which those in sight exist. A million are as quick as ten.
 public struct List<Data: RandomAccessCollection, ID: Hashable, Row: View>: Primitive {
     let data: Data, id: (Data.Element) -> ID, rowHeight: Float, name: String, row: (Data.Element) -> Row
+    private var options: ListOptions = []
     /// - Parameter rowHeight: About how high a row is. It doesn't have to be right.
     public init(
         _ data: Data, id: @escaping (Data.Element) -> ID, name: String = "", rowHeight: Float = 36, @ViewBuilder row: @escaping (Data.Element) -> Row
     ) {
         self.data = data; self.id = id; self.name = name; self.rowHeight = rowHeight; self.row = row
     }
+    /// Lets it begin at its end and stay there while rows are added, unless a person has scrolled away from it. For conversations and logs.
+    public func staysAtEnd(_ v: Bool = true) -> List { var l = self; if v { l.options.insert(.staysAtEnd) } else { l.options.remove(.staysAtEnd) }; return l }
+    /// Finds out how high all rows are, a few at a time, so that the scroll bar is right although they differ.
+    public func measuresRows(_ v: Bool = true) -> List { var l = self; if v { l.options.insert(.measuresRows) } else { l.options.remove(.measuresRows) }; return l }
+
     public func _make(_ box: Box, _ ui: inout UI) {
         let around = Scope.around
         func element(_ i: Int) -> Data.Element { data[data.index(data.startIndex, offsetBy: i)] }
         ui.apart(box) { ui in
-            let style = Style.fills().padding(Edges(bottom: around.look.room))
-            ui.list(name, count: data.count, rowHeight: rowHeight, id: { id(element($0)) }, style) { ui, i in
+            let style = Style.fills().padding(Edges(bottom: around.look.room)).selectable(around.look.isSelectable)
+            ui.list(name, count: data.count, rowHeight: rowHeight, id: { id(element($0)) }, style, options: options) { ui, i in
                 Scope.within(around) { ui.container(Style.width(.fill).padding(around.look.insets.x, around.look.insets.y)) { $0.make { row(element(i)) } } }
             }
         }

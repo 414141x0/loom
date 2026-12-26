@@ -77,9 +77,13 @@ struct Around {
         var room: Float = 0
         /// Around each row of a list.
         var insets = SIMD2<Float>(14, 6)
+        /// Whether texts in lists can be chosen.
+        var isSelectable = false
     }
     var look = Look()
     var key: KeyChord?
+    /// What to do about links.
+    var openLink: ((String) -> Void)?
     /// Shows another page.
     var push: ((Page) -> Void)?
     /// Whether it is in a menu, and what closes that.

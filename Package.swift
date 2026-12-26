@@ -15,16 +15,16 @@ let symbols: [Target.Dependency] = [.product(name: "VectorSymbols", package: "sw
 func gpu(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-gpu") } }
 
 let core: [Target.Dependency] = ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "Loom"]
-let all = core + ["LoomGPU", "LoomAgents", "LoomViews", "LoomCharts"] + font("FontCore", "FontGraphics", "FontLayout", "FontSystem") + gpu("GPU", "GPUMetal")
+let all = core + ["LoomGPU", "LoomAgents", "LoomViews", "LoomCharts", "LoomDocuments"] + font("FontCore", "FontGraphics", "FontLayout", "FontSystem") + gpu("GPU", "GPUMetal")
 
 let package = Package(
     name: "Loom",
     platforms: [.macOS("27.0"), .iOS("27.0"), .visionOS("27.0")],
-    products: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "LoomSystem", "Loom", "LoomGPU", "LoomAgents", "LoomViews", "LoomCharts", "LoomApple"].map {
+    products: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "LoomSystem", "Loom", "LoomGPU", "LoomAgents", "LoomViews", "LoomCharts", "LoomDocuments", "LoomApple"].map {
         .library(name: $0, targets: [$0])
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
-        .package(url: "https://github.com/414141x0/swift-font.git", from: "0.2.0"),
+        .package(url: "https://github.com/414141x0/swift-font.git", from: "0.2.1"),
         .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.2.1"),
         .package(url: "https://github.com/414141x0/swift-symbols.git", from: "0.2.0"),
     ],
@@ -44,6 +44,7 @@ let package = Package(
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),
         .target(name: "LoomViews", dependencies: core + symbols, swiftSettings: main),
         .target(name: "LoomCharts", dependencies: core + ["LoomViews"] + font("FontLayout") + symbols, swiftSettings: main),
+        .target(name: "LoomDocuments", dependencies: core + ["LoomViews"] + font("FontLayout") + symbols, swiftSettings: main),
 
         // The system, without Foundation. The header says how large everything is, so that Swift needs no pointers.
         .systemLibrary(name: "CLoomSystem"),
@@ -55,7 +56,7 @@ let package = Package(
         .target(name: "LoomApple", dependencies: all + ["LoomSystem"] + font("FontBuilding"), swiftSettings: main),
         .executableTarget(name: "LoomTool", dependencies: ["LoomSystem"], swiftSettings: safe),
 
-        .target(name: "GalleryPages", dependencies: ["Loom", "LoomLight", "LoomViews", "LoomCharts"] + symbols, swiftSettings: main),
+        .target(name: "GalleryPages", dependencies: ["Loom", "LoomLight", "LoomViews", "LoomCharts", "LoomDocuments"] + symbols, swiftSettings: main),
         .executableTarget(name: "Gallery", dependencies: ["GalleryPages", "LoomApple", "Loom", "LoomLight", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "Notes", dependencies: ["LoomApple", "Loom", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "LoomBench", dependencies: all + ["GalleryPages", "LoomApple"], swiftSettings: safe),

@@ -55,6 +55,9 @@ extension State: nonisolated Hashable {
 extension Cell {
     /// The value. The body that is being read depends on it.
     fileprivate func read() -> Value { Scope.note(self); return value }
+    /// For models that say themselves when they have changed.
+    package func note() { Scope.note(self) }
+    package func write(_ v: Value) { Scope.write(self, v) }
 }
 
 /// A value of a model, which any number of views can read and change.

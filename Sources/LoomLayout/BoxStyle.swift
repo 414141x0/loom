@@ -31,6 +31,8 @@ public enum Arrangement: UInt8, BitwiseCopyable, Sendable {
     case flow
     /// In columns of the same width: as many as `columnWidth` allows.
     case grid
+    /// In `columns` columns, each as wide as what is in it wants to be. Where there isn't room for that, the widest give way.
+    case table
     /// Each at its own `place`.
     case free
     /// Only the first that has the width it would like, or else the last. The others are there, and can't be seen.
@@ -82,6 +84,8 @@ public struct BoxStyle: Equatable, BitwiseCopyable, Sendable {
     public var lineGap: Float = 0
     /// The least width of a grid's columns.
     public var columnWidth: Float = 100
+    /// How many columns a table has.
+    public var columns: UInt16 = 1
     /// Width by height, where the height isn't given otherwise.
     public var aspect: Float = 0
     public var scrolls: ScrollAxes = []

@@ -22,9 +22,9 @@ for m in $packages; do
         -emit-object -o $out/$m.o $sources[1]/**/*.swift 2> $out/log || { print "$m: FAILED"; head -20 $out/log; exit 1 }
 done
 
-for m in LoomFoundation LoomFlow LoomLayout LoomLight Loom LoomGPU LoomAgents LoomViews LoomCharts LoomSystem; do
+for m in LoomFoundation LoomFlow LoomLayout LoomLight Loom LoomGPU LoomAgents LoomViews LoomCharts LoomDocuments LoomSystem; do
     # Views belong to the main actor, which `swift build` checks. Embedded Swift 6.4 has none, and nothing here to keep apart from it.
-    mode=(); [[ $m == Loom(Views|Charts) ]] && mode=(-swift-version 5)
+    mode=(); [[ $m == Loom(Views|Charts|Documents) ]] && mode=(-swift-version 5)
     if $swiftc $flags $own $mode -parse-as-library -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule \
         -emit-object -o $out/$m.o $root/Sources/$m/**/*.swift 2> $out/log; then
         print "$m: ok"

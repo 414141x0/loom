@@ -2,6 +2,7 @@
 // Choosing texts that can't be changed, across as many of them as there are.
 
 import FontLayout
+import LoomFlow
 import LoomFoundation
 import LoomLayout
 
@@ -172,11 +173,10 @@ extension UI {
         }
         guard let l = tree.lists[c.scope.index] else { add(self, 0, c.scope.index); return out }
         for i in r.lowerBound.row...r.upperBound.row where i < l.heights.count {
-            var other = aside()
-            let n = other.tree.root, width = tree.boxes[c.scope.index].size.x
-            other.fill(n) { ui in ui.with(id: i) { $0.makeRow(i, .width(.fill), l.row) } }
-            other.arrange(n, width: width, height: nil)
-            add(other, i, n)
+            let other = aside(), n = other.ui.tree.root, width = tree.boxes[c.scope.index].size.x
+            other.ui.fill(n) { ui in ui.with(id: i) { $0.makeRow(i, .width(.fill), l.row) } }
+            other.ui.arrange(n, width: width, height: nil)
+            add(other.ui, i, n)
         }
         return out
     }

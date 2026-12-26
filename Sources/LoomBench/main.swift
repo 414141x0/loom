@@ -78,6 +78,7 @@ case "picture":
     let png = PNG.encode(Bitmap(width: easel.width, height: easel.height, pixels: try easel.gpu.pixels(of: easel.target)))
     try Data(png).write(to: URL(fileURLWithPath: words[2]))
 case "speed": try speed()
+case "reading": reading()
 case "again": again(words.dropFirst(2).first ?? "one")
 case "paced": try paced(words.dropFirst(2).first ?? "glass", Double(words.dropFirst(3).first ?? "") ?? 120)
 default: print("picture or speed")

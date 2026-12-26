@@ -7,6 +7,7 @@ import GPU
 import GPUMetal
 import Loom
 import LoomAgents
+import LoomDocuments
 import LoomFlow
 import LoomApple
 import LoomGPU
@@ -219,3 +220,32 @@ struct CountRow: View, Hashable {
     report("\(what), the whole frame", onCPU); report("    of that on the GPU", onGPU)
 }
 extension ContinuousClock { func sleepUntil(_ t: Instant) throws { let d = now.duration(to: t); if d > .zero { usleep(UInt32(d.components.attoseconds / 1_000_000_000_000 + d.components.seconds * 1_000_000)) } } }
+
+/// Reading: long documents, and a long conversation in which somebody writes. `LoomBench reading`
+@MainActor func reading() {
+    let book = String(repeating: manual + "\n\n", count: 400)
+    var d = Document("")
+    report("a document of \(book.utf8.count / 1024) KB is read", (0..<5).map { _ in milliseconds { d = Document(book) } }, "\(d.blocks.count) blocks")
+    let talk = Conversation()
+    for i in 0..<2000 { talk.append("Question \(i)?", isOwn: true); talk.append(manual) }
+    var at = 0.0
+    func frame(_ ui: inout UI) { at += 1.0 / 120; ui.update(width: 800, height: 900, scale: 2, time: at) }
+    var page = UI(fonts: systemFonts) { [d] in $0.document(d) }
+    report("its first frame", [milliseconds { frame(&page) }])
+    var ui = UI(fonts: systemFonts) { $0.conversation(talk) }
+    report("a conversation with \(talk.messages.count) messages, first frame", [milliseconds { frame(&ui) }])
+    var times: [Double] = []
+    while ui.needsTicks, at < 100 { times.append(milliseconds { frame(&ui) }) }
+    report("frames that find out how high all rows are", times, "\(times.count) frames")
+    let answer = talk.append(), letters = Array(manual)
+    times = []
+    for i in stride(from: 0, to: letters.count, by: 4) {
+        times.append(milliseconds { answer.append(String(letters[i..<min(i + 4, letters.count)])); frame(&ui) })
+    }
+    answer.finish()
+    report("four letters more, one frame", times, "\(ui.work.parts) parts")
+    times = []
+    for _ in 0..<600 { times.append(milliseconds { ui.scroll(x: 400, y: 400, dx: 0, dy: 60); frame(&ui) }) }
+    report("a frame of scrolling through it", times)
+    print("memory in the end:", Int(memory()), "MB")
+}
