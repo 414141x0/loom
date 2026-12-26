@@ -47,7 +47,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 /// What is in a window.
 final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     let surface: Surface
-    private var link: CADisplayLink?, minute: Timer?
+    private var link: CADisplayLink?, minute: Task<Void, Never>?
     private var known: [NodeID: AccessElement] = [:]
     /// The finger that uses the interface, and whether it scrolls by now.
     private var finger: UITouch?, last = CGPoint.zero, isScrolling = false
@@ -74,12 +74,14 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         link?.invalidate()
-        minute?.invalidate()
+        minute?.cancel()
         guard let window else { return }
         // The clock above is written in the ink of the hour.
         surface.turned = { [weak window] in window?.overrideUserInterfaceStyle = $0 ? .light : .dark }
         surface.followSun()
-        minute = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.surface.followSun(); self?.surface.wake() } }
+        minute = Task.immediate { [weak self] in
+            while (try? await Task.sleep(for: .seconds(60), tolerance: .seconds(10))) != nil { self?.surface.followSun(); self?.surface.wake() }
+        }
         link = CADisplayLink(target: self, selector: #selector(tick))
         link?.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
         link?.add(to: .main, forMode: .common)

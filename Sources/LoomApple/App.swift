@@ -41,7 +41,7 @@ import UIKit
         if isRunning { open(w) }
     }
     private(set) var isRunning = false
-    func begin() { isRunning = true; for w in windows { open(w) }; hub?.start() }
+    func begin() { isRunning = true; for w in windows { open(w) } }
 
     /// Runs the program. It doesn't return.
     public static func run(_ name: String, agents: Agents = .none, _ body: (Program) -> Void) -> Never {

@@ -1,0 +1,185 @@
+// CLoomSystem/system.h
+// The calls of the system that LoomSystem stands on.
+//
+// Every pointer says how much it points to and that it isn't kept, so that Swift hands over spans and has nothing to check by itself.
+// All functions return a negative number when something fails, and never set anything else.
+
+#pragma once
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <lifetimebound.h>
+#include <pthread.h>
+#include <ptrcheck.h>
+#include <signal.h>
+#include <pthread/qos.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/event.h>
+#include <sys/resource.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/syslimits.h>
+#include <sys/un.h>
+#include <time.h>
+#include <unistd.h>
+
+// MARK: Bytes
+
+/// Bytes read, 0 at the end, -2 if there are none now.
+static inline long sys_read(int fd, void *__sized_by(n) p __noescape, long n) {
+    long r;
+    do r = read(fd, p, (size_t)n); while (r < 0 && errno == EINTR);
+    return r < 0 && errno == EAGAIN ? -2 : r;
+}
+/// Bytes written, -2 if there is no room now.
+static inline long sys_write(int fd, const void *__sized_by(n) p __noescape, long n) {
+    long r;
+    do r = write(fd, p, (size_t)n); while (r < 0 && errno == EINTR);
+    return r < 0 && errno == EAGAIN ? -2 : r;
+}
+
+// MARK: Files. Paths end with a zero.
+
+static inline bool sys_is_path(const char *__sized_by(n) path __noescape, long n) { return n > 0 && path[n - 1] == 0; }
+
+static inline int sys_open(const char *__sized_by(n) path __noescape, long n) {
+    return sys_is_path(path, n) ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+}
+static inline long sys_size(int fd) { struct stat s; return fstat(fd, &s) == 0 ? (long)s.st_size : -1; }
+static inline int sys_remove(const char *__sized_by(n) path __noescape, long n) { return sys_is_path(path, n) ? unlink(path) : -1; }
+/// What a link leads to. Returns its length.
+static inline long sys_link(const char *__sized_by(n) path __noescape, long n, void *__sized_by(room) p __noescape, long room) {
+    return sys_is_path(path, n) ? readlink(path, (char *)p, (size_t)room) : -1;
+}
+/// Makes a folder that only the user can look into, or makes sure that it is one.
+static inline int sys_make_private_folder(const char *__sized_by(n) path __noescape, long n) {
+    struct stat s;
+    if (!sys_is_path(path, n)) return -1;
+    if (mkdir(path, 0700) != 0 && errno != EEXIST) return -1;
+    if (lstat(path, &s) != 0 || !S_ISDIR(s.st_mode) || s.st_uid != getuid()) return -1;
+    return (s.st_mode & 077) == 0 ? 0 : chmod(path, 0700);
+}
+/// Writes the names of what is in a folder, each with a zero after it. Returns how many bytes that takes, also if there is less room.
+static inline long sys_names(const char *__sized_by(n) path __noescape, long n, void *__sized_by(room) p __noescape, long room) {
+    DIR *d = sys_is_path(path, n) ? opendir(path) : NULL;
+    if (!d) return -1;
+    long used = 0;
+    for (struct dirent *e; (e = readdir(d));) {
+        long k = (long)strlen(e->d_name) + 1;
+        if (used + k <= room) memcpy((char *)p + used, e->d_name, (size_t)k);
+        used += k;
+    }
+    closedir(d);
+    return used;
+}
+/// The folder of the user for files that needn't last, with a zero after it.
+static inline long sys_temporary_folder(void *__sized_by(room) p __noescape, long room) {
+    return (long)confstr(_CS_DARWIN_USER_TEMP_DIR, (char *)p, (size_t)room);
+}
+
+// MARK: Sockets between programs of one computer
+
+static inline int sys_ready(int fd) {
+    int one = 1;
+    if (fd < 0) return -1;
+    // Someone who has gone is no reason to end.
+    if (fcntl(fd, F_SETFD, FD_CLOEXEC) == 0 && setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one) == 0) return fd;
+    close(fd);
+    return -1;
+}
+static inline int sys_socket(const char *__sized_by(n) path __noescape, long n, bool listens) {
+    struct sockaddr_un a = {.sun_family = AF_UNIX};
+    if (!sys_is_path(path, n) || n > (long)sizeof a.sun_path) return -1;
+    memcpy(a.sun_path, path, (size_t)n);
+    int fd = sys_ready(socket(AF_UNIX, SOCK_STREAM, 0));
+    if (fd < 0) return -1;
+    if (!listens && connect(fd, (struct sockaddr *)&a, sizeof a) == 0) return fd;
+    if (listens && bind(fd, (struct sockaddr *)&a, sizeof a) == 0 && listen(fd, SOMAXCONN) == 0 && fcntl(fd, F_SETFL, O_NONBLOCK) == 0) {
+        // Programs with windows may have 256 files open, unless they ask for more.
+        struct rlimit l;
+        if (getrlimit(RLIMIT_NOFILE, &l) == 0 && l.rlim_cur < OPEN_MAX) {
+            l.rlim_cur = l.rlim_max < OPEN_MAX ? l.rlim_max : OPEN_MAX;
+            setrlimit(RLIMIT_NOFILE, &l);
+        }
+        return fd;
+    }
+    close(fd);
+    return -1;
+}
+static inline int sys_accept(int fd) {
+    int c = sys_ready(accept(fd, NULL, NULL));
+    if (c >= 0) fcntl(c, F_SETFL, O_NONBLOCK);
+    return c;
+}
+
+// MARK: Waiting for many
+
+typedef struct { int32_t fd; bool can_read, can_write, is_call; } sys_event;
+
+static inline int sys_queue(void) {
+    int q = kqueue();
+    struct kevent e;
+    EV_SET(&e, 0, EVFILT_USER, EV_ADD | EV_CLEAR, 0, 0, NULL);
+    if (q >= 0 && kevent(q, &e, 1, NULL, 0, NULL) != 0) { close(q); return -1; }
+    return q;
+}
+/// Tells when there is something to read, or once, when there is room to write.
+static inline int sys_watch(int q, int fd, bool writes) {
+    struct kevent e;
+    EV_SET(&e, (uintptr_t)fd, writes ? EVFILT_WRITE : EVFILT_READ, writes ? EV_ADD | EV_ONESHOT : EV_ADD, 0, 0, NULL);
+    return kevent(q, &e, 1, NULL, 0, NULL);
+}
+/// Wakes whoever waits. This may come from any thread.
+static inline int sys_call(int q) {
+    struct kevent e;
+    EV_SET(&e, 0, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
+    return kevent(q, &e, 1, NULL, 0, NULL);
+}
+/// Waits until something has happened. Returns how much.
+static inline int sys_wait(int q, sys_event *__counted_by(n) events __noescape, int n) {
+    struct kevent e[64];
+    int k;
+    do k = kevent(q, NULL, 0, e, n < 64 ? n : 64, NULL); while (k < 0 && errno == EINTR);
+    for (int i = 0; i < k; i++)
+        events[i] = (sys_event){(int32_t)e[i].ident, e[i].filter == EVFILT_READ, e[i].filter == EVFILT_WRITE, e[i].filter == EVFILT_USER};
+    return k;
+}
+
+// MARK: Time and programs
+
+/// Seconds since 1970.
+static inline double sys_now(void) { struct timespec t; clock_gettime(CLOCK_REALTIME, &t); return (double)t.tv_sec + (double)t.tv_nsec * 1e-9; }
+/// Seconds that this computer was awake. The time of frames is counted like this.
+static inline double sys_uptime(void) { return (double)clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-9; }
+/// Seconds the clock on the wall is ahead of Greenwich, without those of summer.
+static inline long sys_zone_offset(void) {
+    time_t now = time(NULL);
+    struct tm t;
+    return localtime_r(&now, &t) ? t.tm_gmtoff - (t.tm_isdst > 0 ? 3600 : 0) : 0;
+}
+static inline bool sys_is_running(int32_t id) { return kill(id, 0) == 0 || errno == EPERM; }
+static inline int sys_cores(void) { return (int)sysconf(_SC_NPROCESSORS_ONLN); }
+
+// MARK: Threads
+
+typedef struct { void (*body)(int32_t); int32_t number; } sys_start;
+static inline void *sys_run(void *p) { sys_start s = *(sys_start *)p; free(p); s.body(s.number); return NULL; }
+/// Runs a function in a thread of its own.
+static inline int sys_thread(void (*body)(int32_t), int32_t number) {
+    pthread_t t;
+    pthread_attr_t a;
+    sys_start *s = (sys_start *)malloc(sizeof *s);
+    if (!s) return -1;
+    *s = (sys_start){body, number};
+    pthread_attr_init(&a);
+    pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
+    pthread_attr_set_qos_class_np(&a, QOS_CLASS_USER_INITIATED, 0);
+    int r = pthread_create(&t, &a, sys_run, s);
+    pthread_attr_destroy(&a);
+    if (r != 0) free(s);
+    return r == 0 ? 0 : -1;
+}

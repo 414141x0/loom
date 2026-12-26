@@ -19,7 +19,7 @@ let all = core + ["LoomGPU", "LoomAgents", "LoomViews"] + font("FontCore", "Font
 let package = Package(
     name: "Loom",
     platforms: [.macOS("27.0"), .iOS("27.0"), .visionOS("27.0")],
-    products: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "Loom", "LoomGPU", "LoomAgents", "LoomViews", "LoomApple"].map {
+    products: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "LoomSystem", "Loom", "LoomGPU", "LoomAgents", "LoomViews", "LoomApple"].map {
         .library(name: $0, targets: [$0])
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
@@ -41,9 +41,15 @@ let package = Package(
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),
         .target(name: "LoomViews", dependencies: core, swiftSettings: main),
 
+        // The system, without Foundation. The header says how large everything is, so that Swift needs no pointers.
+        .systemLibrary(name: "CLoomSystem"),
+        .target(
+            name: "LoomSystem", dependencies: ["CLoomSystem", "LoomFoundation"],
+            swiftSettings: safe + [.enableExperimentalFeature("SafeInteropWrappers")]),
+
         // The platform.
-        .target(name: "LoomApple", dependencies: all, swiftSettings: main),
-        .executableTarget(name: "LoomTool", swiftSettings: safe),
+        .target(name: "LoomApple", dependencies: all + ["LoomSystem"], swiftSettings: main),
+        .executableTarget(name: "LoomTool", dependencies: ["LoomSystem"], swiftSettings: safe),
 
         .executableTarget(name: "Gallery", dependencies: ["LoomApple", "Loom", "LoomFlow"], swiftSettings: main),
         .executableTarget(name: "Notes", dependencies: ["LoomApple", "Loom", "LoomViews"], swiftSettings: main),

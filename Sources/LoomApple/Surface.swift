@@ -1,8 +1,6 @@
 // LoomApple/Surface.swift
 // An interface on a Metal layer: what all of Apple's platforms have in common.
 
-import Dispatch
-import Foundation
 import FontLayout
 import FontSystem
 import GPU
@@ -11,16 +9,19 @@ public import Loom
 import LoomFlow
 import LoomGPU
 import LoomLight
+import LoomSystem
 import Metal
 import QuartzCore
+import Synchronization
 
 @MainActor public final class Surface {
     public var ui: UI
     let layer = CAMetalLayer()
     private let gpu: MetalDevice, queue: any MTLCommandQueue
     private var renderer: Renderer<MetalDevice>
-    /// As many frames as the renderer has memory for.
-    private let slots = DispatchSemaphore(value: 3)
+    /// Frames that the GPU still draws. The renderer has memory for three.
+    private final class Frames: Sendable { let count = Atomic(0) }
+    private let frames = Frames()
     /// Asks for a frame.
     var wake: () -> Void = {}
     /// Called after what can be told about has changed.
@@ -66,7 +67,7 @@ import QuartzCore
 
     /// Lets the sky be that of now. The sun moves a quarter of a degree in a minute, which is as fine as anybody sees.
     func followSun() {
-        let now = Date().timeIntervalSince1970, shift = shift?.value ?? 0
+        let now = Clock.now, shift = shift?.value ?? 0
         if (now - lit.time).magnitude < 60, shift == lit.shift { return }
         let isFirst = lit.time < 0, wasDay = ui.daylight.isDay
         lit = (now, shift)
@@ -74,17 +75,8 @@ import QuartzCore
         if isFirst || ui.daylight.isDay != wasDay { turned(ui.daylight.isDay) }
     }
     /// About where this is, without asking anybody: the city that the time zone is named after.
-    static let place: Place = {
-        let zone = TimeZone.current
-        if let table = try? String(contentsOfFile: "/usr/share/zoneinfo/zone.tab", encoding: .utf8) {
-            for line in table.split(separator: "\n") where line.first != "#" {
-                let parts = line.split(separator: "\t")
-                if parts.count >= 3, parts[2] == zone.identifier, let p = Place(iso6709: parts[1]) { return p }
-            }
-        }
-        // Noon is when the sun is over the middle of the zone.
-        return Place(latitude: 40, longitude: (Double(zone.secondsFromGMT()) - zone.daylightSavingTimeOffset()) / 240)
-    }()
+    /// Without one, noon is when the sun is over the middle of the zone.
+    static let place = Zone.place.flatMap { Place(iso6709: $0) } ?? Place(latitude: 40, longitude: Zone.offset * 15)
 
     /// A length or place of the platform in the interface, and back.
     func inside(_ v: Double) -> Float { Float(v) / zoom }
@@ -107,19 +99,21 @@ import QuartzCore
     /// - Parameter time: When it will be seen.
     func draw(at time: Double) {
         guard width > 0, height > 0 else { return }
-        let start = CACurrentMediaTime()
+        let start = Clock.uptime
         followSun()
         // Nothing new: the last picture stays.
         guard update(at: time) || isPending else { return }
         isPending = false
-        slots.wait()
-        guard let drawable = layer.nextDrawable(), let commands = queue.makeCommandBuffer() else { slots.signal(); return }
-        let pass = MTLRenderPassDescriptor(), slots = slots
+        // The GPU is behind. Better the next frame than a thread that waits.
+        guard frames.count.load(ordering: .acquiring) < 3 else { isPending = true; return wake() }
+        guard let drawable = layer.nextDrawable(), let commands = queue.makeCommandBuffer() else { return }
+        let pass = MTLRenderPassDescriptor(), frames = frames
         pass.colorAttachments[0].texture = drawable.texture
         // The old picture isn't loaded into the tiles, and the sky covers all of them.
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
-        commands.addCompletedHandler { _ in slots.signal() }
+        frames.count.add(1, ordering: .relaxed)
+        commands.addCompletedHandler { _ in frames.count.subtract(1, ordering: .releasing) }
         var device = gpu
         if let frame = try? renderer.draw(&ui.display, width: drawable.texture.width, height: drawable.texture.height, with: &device) {
             try? device.encode(frame.before, into: commands)
@@ -128,7 +122,7 @@ import QuartzCore
                 encoder.endEncoding()
             }
         }
-        frameTime = CACurrentMediaTime() - start
+        frameTime = Clock.uptime - start
         if layer.presentsWithTransaction { commands.commit(); commands.waitUntilScheduled(); drawable.present() } else { commands.present(drawable); commands.commit() }
     }
 }
