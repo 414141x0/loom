@@ -24,7 +24,7 @@ let package = Package(
         .library(name: $0, targets: [$0])
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
-        .package(url: "https://github.com/414141x0/swift-font.git", from: "0.1.0"),
+        .package(url: "https://github.com/414141x0/swift-font.git", from: "0.2.0"),
         .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.2.1"),
         .package(url: "https://github.com/414141x0/swift-symbols.git", from: "0.2.0"),
     ],
@@ -52,13 +52,13 @@ let package = Package(
             swiftSettings: safe + [.enableExperimentalFeature("SafeInteropWrappers")]),
 
         // The platform.
-        .target(name: "LoomApple", dependencies: all + ["LoomSystem"], swiftSettings: main),
+        .target(name: "LoomApple", dependencies: all + ["LoomSystem"] + font("FontBuilding"), swiftSettings: main),
         .executableTarget(name: "LoomTool", dependencies: ["LoomSystem"], swiftSettings: safe),
 
         .target(name: "GalleryPages", dependencies: ["Loom", "LoomLight", "LoomViews", "LoomCharts"] + symbols, swiftSettings: main),
         .executableTarget(name: "Gallery", dependencies: ["GalleryPages", "LoomApple", "Loom", "LoomLight", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "Notes", dependencies: ["LoomApple", "Loom", "LoomViews"], swiftSettings: main),
-        .executableTarget(name: "LoomBench", dependencies: all + ["GalleryPages"], swiftSettings: safe),
+        .executableTarget(name: "LoomBench", dependencies: all + ["GalleryPages", "LoomApple"], swiftSettings: safe),
         .testTarget(name: "LoomTests", dependencies: all + ["LoomApple"], swiftSettings: safe),
     ]
 )

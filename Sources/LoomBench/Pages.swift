@@ -1,19 +1,10 @@
 // LoomBench/Pages.swift
 // Interfaces to measure and to look at.
 
-import FontLayout
-import FontSystem
 import GalleryPages
 import Loom
 import LoomFlow
 import LoomViews
-
-func systemFonts(_ t: Typeface) -> FontCascade {
-    let names = switch t.family { case .system: ["SF Pro", "Helvetica Neue"]; case .monospaced: ["SF Mono", "Menlo"]; case .serif: ["New York", "Times New Roman"] }
-    let q = FontQuery(weight: Float(t.weight), isItalic: t.isItalic)
-    guard let c = SystemFonts.shared.cascade(names, q) else { fatalError("no fonts") }
-    return c
-}
 
 struct Settings {
     let name = Cell("Ada Lovelace"), loud = Cell(true), size = Cell<Float>(0.4), count = Cell(0, undoable: true), open = Cell(false)

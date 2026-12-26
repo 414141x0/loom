@@ -111,6 +111,8 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     var manner = Manner()
     /// Whether it is in front of those after it, and how much smaller it is the farther it is from the middle of what it is scrolled in.
     var isRaised = false, recedes: Float = 0
+    /// Whether texts in it can be chosen.
+    var isSelectable = false
     /// Whether it takes all the room there is if something in it does.
     package var hugs = false
     /// Whether it is only there to hold something: glass in it is on the level of what is around it.
@@ -119,6 +121,9 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     public static let plain = Style()
 
     @inline(__always) func with(_ change: (inout Style) -> Void) -> Style { var s = self; change(&s); return s }
+
+    /// What a menu lies on.
+    public static let menu = Style.padding(6).radius(14).glass(.floating).transition(.menu)
 
     // MARK: - Room
 
@@ -184,6 +189,8 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     public func shadow(_ s: Shadow = Shadow()) -> Style { with { $0.look.shadow = s } }
     /// Doesn't let anything show outside of it.
     public func clipped() -> Style { with { $0.look.clips = true } }
+    /// Lets texts in it be chosen and copied, across all of them. In a list, that goes for rows that aren't in sight as well.
+    public func selectable(_ v: Bool = true) -> Style { with { $0.isSelectable = v } }
     public func opacity(_ v: Float) -> Style { with { $0.opacity = v } }
     /// Glides to where it belongs when that is somewhere else than before.
     public func moves(_ a: Animation = .smooth) -> Style { with { $0.motion = a } }

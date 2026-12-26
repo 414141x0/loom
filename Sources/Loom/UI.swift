@@ -38,6 +38,8 @@ public struct UI: ~Copyable {
     var setter: TextSetter
     /// Texts in other languages.
     public var catalog = Catalog()
+    /// What whoever has the window does for it.
+    public let services = Services()
     let currentLocale = Cell(Locale()), currentNarrow = Cell(false), help = Cell<Help?>(nil)
     package let currentDaylight = Cell(Daylight(sun: Sun(altitude: 30, azimuth: 200)))
 
@@ -47,6 +49,9 @@ public struct UI: ~Copyable {
     // Pointers and keys.
     var pointer = Pointer()
     var focus = NodeID.none
+    /// Texts that were chosen.
+    var choice: TextChoice?
+    let textMenu = Cell(TextMenu.closed)
 
     var outlined: Outline?
     /// What the last update did.
@@ -309,6 +314,7 @@ public struct UI: ~Copyable {
             tree.nodes[n].flags.set(.isRaised, style.isRaised); tree.hasRaised = true
             tree.markPath(tree.boxes[n].parent)
         }
+        if style.isSelectable != tree.scopes.has(n) { tree.scopes[n] = style.isSelectable ? () : nil }
         tree.nodes[n].motion = style.motion
         setManner(n, style.manner)
         setLook(n, style.look)

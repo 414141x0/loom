@@ -13,7 +13,7 @@ extension Boxes {
     mutating func wish(_ i: Int32, _ axis: Int) {
         let b = boxes[i], s = b.style
         var least = b.leastContent[axis], natural = b.content[axis], baseline: Float = -1
-        if b.first >= 0, s.arrangement != .free {
+        if b.first >= 0, s.arrangement != .free, s.arrangement != .leaf {
             least = 0; natural = 0
             let along = (s.arrangement == .row && axis == 0) || (s.arrangement == .column && axis == 1)
             if axis == 1, s.arrangement == .flow || s.arrangement == .grid {
@@ -58,7 +58,7 @@ extension Boxes {
         else if axis == 1, s.aspect > 0, l.kind == .fit { natural = b.size.x / s.aspect; least = natural }
         least = s.clamp(least, axis); natural = max(s.clamp(natural, axis), least)
         // That of a leaf comes with its height.
-        if axis == 1, b.first >= 0 { boxes[i].baseline = max(baseline, 0) + s.padding.top }
+        if axis == 1, !isLeaf(i) { boxes[i].baseline = max(baseline, 0) + s.padding.top }
         if least != b.least[axis] || natural != b.natural[axis] || (axis == 1 && boxes[i].baseline != b.baseline) {
             boxes[i].least[axis] = least; boxes[i].natural[axis] = natural
             if b.parent >= 0, !s.isDetached {
@@ -275,7 +275,7 @@ extension Boxes {
                 c = boxes[c].next
             }
         case .flow, .grid: extent = SIMD2(room.x, lines(i, places: true))
-        case .free:
+        case .free, .leaf:
             extent = b.content
             var c = b.first
             while c >= 0 {

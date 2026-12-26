@@ -198,6 +198,13 @@ public struct Boxes: ~Copyable {
         if boxes[i].parent >= 0, !boxes[i].style.isDetached { spill(boxes[i].parent) }
         noteMove(i)
     }
+    /// Says where a part of a `leaf` is, and how large.
+    public mutating func setFrame(_ i: Int32, _ origin: SIMD2<Float>, _ size: SIMD2<Float>) {
+        if boxes[i].origin == origin, boxes[i].size == size { return }
+        boxes[i].origin = origin; boxes[i].size = size
+        noteMove(i)
+    }
+    @inline(__always) func isLeaf(_ i: Int32) -> Bool { boxes[i].first < 0 || boxes[i].style.arrangement == .leaf }
     private mutating func noteMove(_ i: Int32) {
         if boxes[i].flags.contains(.moved) { return }
         boxes[i].flags.insert(.moved)
@@ -257,7 +264,7 @@ public struct Boxes: ~Copyable {
         while k < visited.count {
             let i = visited[k]
             k &+= 1
-            if boxes[i].first < 0 { measures.append(i); continue }
+            if isLeaf(i) { measures.append(i); continue }
             if boxes[i].needsPlacing { shareWidth(i) } else {
                 var c = boxes[i].firstDirty
                 let isSome = boxes[i].flags.contains(.some)
@@ -270,7 +277,7 @@ public struct Boxes: ~Copyable {
     /// The second half: how high everything is, and where.
     public mutating func solveHeights(of root: Int32, height: Float?, limit: Float = .infinity) {
         // Up. Parents come before their children in `visited`.
-        for i in visited.reversed() where boxes[i].first < 0 || boxes[i].needsPlacing { wish(i, 1) }
+        for i in visited.reversed() where isLeaf(i) || boxes[i].needsPlacing { wish(i, 1) }
         // Down.
         let r = Int(root), high = height ?? boxes[r].style.clamp(min(boxes[r].natural.y, limit), 1)
         if boxes[r].size.y != high { boxes[r].size.y = high; boxes[r].flags.insert(.place); noteMove(root) }
@@ -280,7 +287,11 @@ public struct Boxes: ~Copyable {
         while k < order.count {
             let i = order[k]
             k &+= 1
-            if boxes[i].first < 0, boxes[i].style.arrangement != .free { boxes[i].extent = .zero }
+            if isLeaf(i), boxes[i].style.arrangement != .free {
+                boxes[i].extent = .zero
+                var c = boxes[i].first
+                while c >= 0 { boxes[c].flags.subtract([.stale, .path, .place, .listed, .some]); c = boxes[c].next }
+            }
             else if boxes[i].needsPlacing { put(i) }
             else {
                 // All in it want what they wanted before. Only what is deeper is new.

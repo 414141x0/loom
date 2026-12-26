@@ -54,6 +54,8 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         surface = Surface(Program.appearance, body)
         super.init(frame: .zero)
         layer.addSublayer(surface.stage.layer)
+        surface.ui.services.copy = { UIPasteboard.general.string = $0 }
+        surface.ui.services.open = { if let u = URL(string: $0) { UIApplication.shared.open(u) } }
         if let l = NSLocale.preferredLanguages.first { surface.ui.setLocale(Locale(l)) }
         let pan = UIPanGestureRecognizer(target: self, action: #selector(scroll))
         pan.allowedScrollTypesMask = .all
@@ -103,9 +105,9 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
 
     // MARK: - Fingers and pointers
 
-    private func pass(_ phase: PointerPhase, _ p: CGPoint, clicks: Int = 1) {
+    private func pass(_ phase: PointerPhase, _ p: CGPoint, clicks: Int = 1, isFinger: Bool = true) {
         let p = inside(p)
-        surface.with { $0.pointer(phase, x: p.x, y: p.y, clicks: clicks) }
+        surface.with { $0.pointer(phase, x: p.x, y: p.y, clicks: clicks, isFinger: isFinger) }
         // The keyboard is there while something is written.
         let wantsKeys = surface.ui.withFocusedText { _ in true } == true
         if wantsKeys, !isFirstResponder { becomeFirstResponder() }
@@ -128,8 +130,8 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         finger = nil
         pass(.up, CGPoint(x: -1e4, y: -1e4)); pass(.left, .zero)
     }
-    /// What is dragged, such as a slider, doesn't scroll.
-    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { !(g is UIPanGestureRecognizer) || !surface.ui.isDragging }
+    /// What is dragged, such as a slider, doesn't scroll, nor does a finger that chooses a text.
+    override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { !(g is UIPanGestureRecognizer) || !(surface.ui.isDragging || surface.ui.isChoosing) }
     @objc private func scroll(_ g: UIPanGestureRecognizer) {
         let p = inside(g.location(in: self)), d = g.translation(in: self), dx = surface.inside(d.x), dy = surface.inside(d.y)
         g.setTranslation(.zero, in: self)
@@ -143,7 +145,7 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
     @objc private func hold(_ g: UILongPressGestureRecognizer) {
         if g.state == .began, !surface.ui.isDragging { pass(.menu, g.location(in: self)) }
     }
-    @objc private func hover(_ g: UIHoverGestureRecognizer) { pass(g.state == .ended ? .left : .moved, g.location(in: self)) }
+    @objc private func hover(_ g: UIHoverGestureRecognizer) { pass(g.state == .ended ? .left : .moved, g.location(in: self), isFinger: false) }
 
     // MARK: - Keys
 

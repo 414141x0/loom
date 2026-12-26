@@ -35,6 +35,8 @@ public enum Arrangement: UInt8, BitwiseCopyable, Sendable {
     case free
     /// Only the first that has the width it would like, or else the last. The others are there, and can't be seen.
     case first
+    /// Somebody else says how large it is and where those in it are, which are parts of what it shows: links in a text.
+    case leaf
 }
 
 /// Where children go in room that is left over.

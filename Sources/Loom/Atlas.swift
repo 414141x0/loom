@@ -31,11 +31,14 @@ struct Atlas: ~Copyable {
 
     /// Adds the glyphs of a text to a list. Returns whether some of it was too far away.
     mutating func write(
-        _ layout: TextLayout, at p: SIMD2<Int32>, _ color: Color, space: Int, scale: Float, into list: inout [Instance.Record]
+        _ layout: TextLayout, at p: SIMD2<Int32>, _ color: Color, space: Int, scale: Float, into list: inout [Instance.Record], ink: ((Int) -> Color)? = nil
     ) -> Bool {
-        let ink = color.components, limit = Float(DisplayList.reach)
-        var isPartial = false
-        let isDone = glyphs.forEachSprite(of: layout, at: LayoutPoint(x: Double(p.x), y: Double(p.y)), scale: scale, color: { _ in ink }) { s in
+        let limit = Float(DisplayList.reach)
+        var isPartial = false, color = color
+        let isDone = glyphs.forEachSprite(of: layout, at: LayoutPoint(x: Double(p.x), y: Double(p.y)), scale: scale, color: { tag in
+            if let ink { color = ink(tag) }
+            return color.components
+        }) { s in
             let f = s.frame
             if f.minX > limit || f.minY > limit || f.minX + f.width < -limit || f.minY + f.height < -limit { isPartial = true; return }
             list.append(Instance(s, color, space: space).record)

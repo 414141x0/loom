@@ -104,12 +104,12 @@ public struct Menu<Content: View>: View {
     public var body: some View {
         if isInMenu {
             MenuRow(title: title, symbol: symbol, isOpen: isOpen) { isOpen = true }
-                .presenting(title, $isOpen, .beside, Style.padding(6).radius(16).glass(.floating), { MenuItems(content: content, isOpen: $isOpen) })
+                .presenting(title, $isOpen, .beside, .menu, { MenuItems(content: content, isOpen: $isOpen) })
         } else {
             Button(title, action: { isOpen.toggle() }) {
                 if let symbol { Image(symbol) } else { HStack(spacing: 5) { Text(title).fontWeight(500); Image(.chevronDown).symbolStyle(.symbol(11).bold) } }
             }
-            .popover(title, isPresented: $isOpen) { MenuItems(content: content, isOpen: $isOpen) }
+            .presenting(title, $isOpen, .below, .menu) { MenuItems(content: content, isOpen: $isOpen) }
         }
     }
 }
@@ -130,7 +130,7 @@ struct ContextMenu<Content: View, Items: View>: View {
     let content: Content, items: Items
     var body: some View {
         content.accessibilityAction(named: "menu") { isOpen = true }
-            .popover("menu", isPresented: $isOpen) { MenuItems(content: items, isOpen: $isOpen) }
+            .presenting("menu", $isOpen, .pointer, .menu) { MenuItems(content: items, isOpen: $isOpen) }
     }
 }
 /// A button in a menu closes it, and all menus it is in.

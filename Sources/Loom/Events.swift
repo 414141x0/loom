@@ -36,6 +36,10 @@ struct Pointer {
     var start = SIMD2<Float>(0, 0), since = -10.0
     /// Whether what is pressed follows it.
     var isDragging = false
+    /// Whether it chooses texts.
+    var isChoosing = false
+    /// Whether it is a finger, which scrolls where a pointer chooses, and hides what it is on.
+    var isFinger = false
     /// Where it was before it moved, and what it will point at when it rests.
     var last = SIMD2<Float>(0, 0), next: (node: NodeID, time: Double)?
     /// When what is pressed has been held long enough.
@@ -51,13 +55,25 @@ extension UI {
 
     /// Whether what is pressed follows the pointer, as a slider does.
     public var isDragging: Bool { pointer.isDragging }
+    /// Whether what a pointer or finger does chooses texts.
+    public var isChoosing: Bool { pointer.isChoosing }
 
     /// Takes in what a pointer or a finger does, in points from the top left corner.
-    public mutating func pointer(_ phase: PointerPhase, x: Float, y: Float, clicks: Int = 1, modifiers: Modifiers = []) {
+    ///
+    /// A finger that is pulled over a text scrolls it. When it stays, it chooses a word, and more if it is pulled then.
+    public mutating func pointer(_ phase: PointerPhase, x: Float, y: Float, clicks: Int = 1, modifiers: Modifiers = [], isFinger: Bool = false) {
         let p = SIMD2(x, y)
+        pointer.isFinger = isFinger
         switch phase {
         case .moved:
             if pointer.isDragging, tree.isAlive(pointer.pressed) { return drag(.moved, p) }
+            if pointer.isChoosing {
+                let d = p - pointer.start
+                pointer.last = p
+                // A link that is pulled is part of what is chosen.
+                if tree.isAlive(pointer.pressed) { if (d * d).sum() < 16 { return }; letGo(); pointer.isChoosing = true }
+                return extendChoice(to: p)
+            }
             let n = target(at: p)
             point(n, p)
             if tree.isAlive(pointer.pressed) { setState(pointer.pressed.index, .pressed, n == pointer.pressed.index) }
@@ -66,6 +82,12 @@ extension UI {
             let n = target(at: p)
             pointer.start = p; pointer.since = time
             closeOverlay(ifOutside: p)
+            pointer.last = p
+            // Texts are chosen where there is nothing to use. A link can become either.
+            if n < 0 || tree.nodes[n].role == .link || tree.fields.has(n) {
+                if n >= 0, tree.fields.has(n) { choose(nil) }
+                else if !isFinger || clicks > 1 { beginChoice(at: p, clicks: clicks, isExtending: modifiers.contains(.shift)) }
+            }
             guard n >= 0, !tree.nodes[n].state.contains(.disabled) else { return focus(on: -1) }
             pointer.pressed = tree.id(n)
             pointer.held = tree.actions[n]?.hold.map { time + $0 }
@@ -77,6 +99,9 @@ extension UI {
             if tree.fields.has(n) { point(at: p, in: n, clicks: clicks, isExtending: modifiers.contains(.shift)) }
             else if pointer.isDragging { drag(.began, p) }
         case .up:
+            if pointer.isChoosing {
+                if choice?.isEmpty == true { choose(nil) } else if isFinger { showTextMenu() }
+            } else if isFinger, choice != nil, target(at: p) < 0 { choose(nil) }
             if pointer.isDragging, tree.isAlive(pointer.pressed) { drag(.ended, p) }
             // Who has to hold it and lets go has thought better of it.
             let isDone = pointer.isDragging || pointer.held != nil, n = letGo()
@@ -84,11 +109,15 @@ extension UI {
         case .menu:
             letGo()
             closeOverlay(ifOutside: p)
+            pointer.start = p; pointer.last = p
             var n = tree.deepest(at: p)
             while n >= 0 {
                 if let open = tree.actions[n]?[Actions.menu] { return edit(open) }
                 n = tree.nodes[n].flags.contains(.isOverlay) ? -1 : tree.boxes[n].parent
             }
+            // What was chosen stays if it is pressed. Otherwise it is the word there.
+            if hasSelectedText, !isFinger { return showTextMenu() }
+            if beginChoice(at: p, clicks: 2, isExtending: false), !isFinger { pointer.isChoosing = false; showTextMenu() }
         }
     }
 
@@ -96,7 +125,7 @@ extension UI {
     @discardableResult
     private mutating func letGo() -> Int32 {
         let id = pointer.pressed
-        pointer.pressed = .none; pointer.isDragging = false; pointer.held = nil
+        pointer.pressed = .none; pointer.isDragging = false; pointer.isChoosing = false; pointer.held = nil
         if !tree.isAlive(id) { return -1 }
         setState(id.index, .pressed, false)
         if let touch = tree.actions[id.index]?.touch { edit { touch(false, &$0) } }
@@ -176,6 +205,16 @@ extension UI {
     struct Help: Equatable { var text: String, at: NodeID, start: Double, isWarm: Bool }
     /// What the interface adds by itself, over all that the program has.
     mutating func extras() {
+        part(input: 1) { ui in
+            let menu = ui.textMenu
+            guard ui[menu] == .open else { return }
+            ui.popover("Text", .menu, at: .pointer, close: { $0[menu] = .closed }) { ui in
+                ui.column(Style.width(.fill).minimum(width: 150).gap(1)) { ui in
+                    ui.button("Copy", .borderless, fills: true) { $0[menu] = .copy }
+                    ui.button("Select All", .borderless, fills: true) { $0[menu] = .all }
+                }
+            }
+        }
         part(input: 0) { ui in
             guard let h = ui[ui.help], ui.tree.isAlive(h.at) else { return }
             ui.with(id: h.at) { ui in
@@ -195,6 +234,7 @@ extension UI {
         tree.nodes[n].state.set(s, isOn)
         let look = tree.nodes[n].look, isFocus = s.contains(.focused)
         if isFocus { tree.touch(n) }
+        if tree.nodes[n].role == .link, tree.boxes[n].parent >= 0 { tree.repaint(tree.boxes[n].parent) }
         if isFocus || look.hoverFill != nil || look.pressFill != nil || look.glass != nil { tree.repaint(n) }
     }
     private mutating func closeOverlay(ifOutside p: SIMD2<Float>? = nil) {
@@ -212,11 +252,23 @@ extension UI {
         var n = tree.deepest(at: p)
         while n >= 0 {
             if tree.fields.has(n) { return n }
+            // Around a link that goes over several lines there is other text.
+            if tree.nodes[n].role == .link, !isOnLink(n, p) { n = tree.boxes[n].parent; continue }
             if let a = tree.actions[n], a.press != nil || a.drag != nil || a.hover != nil || a.touch != nil { return n }
             if tree.nodes[n].flags.contains(.isOverlay) { return -1 }
             n = tree.boxes[n].parent
         }
         return -1
+    }
+
+    private func isOnLink(_ n: Int32, _ p: SIMD2<Float>) -> Bool {
+        let parent = tree.boxes[n].parent
+        guard parent >= 0, let t = tree.texts[parent] else { return true }
+        var i = 0, c = tree.boxes[n].previous
+        while c >= 0 { i &+= 1; c = tree.boxes[c].previous }
+        let f = tree.frame(of: parent), pad = tree.boxes[parent].style.padding, links = t.spans.links
+        let x = Double(p.x - f.x - (tree.boxes[parent].isMirrored ? pad.end : pad.start)), y = Double(p.y - f.y - pad.top)
+        return links.indices.contains(i) && t.layout.selection(links[i].range).contains { x >= $0.x && x < $0.maxX && y >= $0.y && y < $0.maxY }
     }
 
     // MARK: - Scrolling
@@ -327,6 +379,7 @@ extension UI {
     public mutating func key(_ k: KeyChord) -> Bool {
         if k.key == .tab { moveFocus(forward: !k.modifiers.contains(.shift)); return true }
         if k.key == .escape, tree.topOverlay != nil { closeOverlay(); return true }
+        if k.key == .escape, choice != nil { choose(nil); return true }
         if let n = shortcut(k) { press(n); return true }
         guard tree.isAlive(focus) else { return false }
         let n = focus.index

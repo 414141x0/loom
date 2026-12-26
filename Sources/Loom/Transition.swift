@@ -25,6 +25,10 @@ public struct Transition: Equatable, BitwiseCopyable, Sendable {
     var enter = Away(), leave = Away(), entering = Animation.smooth, leaving = Animation.snappy, isAlways = false
     private init(_ a: Away) { enter = a; leave = a }
 
+    /// There at once, and gone at once.
+    public static let identity = Transition(Away())
+    /// For menus. Whoever opens one wants what is in it, and doesn't wait for it. When it goes, it does so softly.
+    public static let menu = asymmetric(identity, opacity.animation(.spring(duration: 0.22)))
     public static let opacity = Transition(Away(fades: true))
     /// Grows from a part of its size.
     public static func scale(_ s: Float = 0.9) -> Transition { Transition(Away(scale: s)) }

@@ -2,7 +2,6 @@
 // An interface in a window: what all of Apple's platforms have in common.
 
 import FontLayout
-import FontSystem
 public import Loom
 import LoomFlow
 import LoomLight
@@ -35,21 +34,9 @@ import QuartzCore
 
     init(_ appearance: Cell<Appearance>, _ body: @escaping (inout UI) -> Void) {
         self.appearance = appearance
-        ui = UI(fonts: Self.fonts) { ui in _ = ui[appearance]; body(&ui) }
+        ui = UI(fonts: systemFonts) { ui in _ = ui[appearance]; body(&ui) }
         ui.flow.wake = { [weak self] in MainActor.assumeIsolated { self?.wake() } }
         ui.advance(to: Clock.uptime)
-    }
-
-    static func fonts(_ t: Typeface) -> FontCascade {
-        let names = switch t.family {
-        case .system: ["SF Pro", "Helvetica Neue"]
-        case .monospaced: ["SF Mono", "Menlo"]
-        case .serif: ["New York", "Times New Roman"]
-        }
-        guard let c = SystemFonts.shared.cascade(names, FontQuery(weight: Float(t.weight), isItalic: t.isItalic)) else {
-            fatalError("This system has no fonts")
-        }
-        return c
     }
 
     // MARK: - The window

@@ -29,6 +29,9 @@ extension UI {
         display.view = Viewport(width: width, height: height, scale: scale, time: time)
         if !tree.leaving.isEmpty { sweep() }
         attend()
+        attendToTextMenu()
+        if !tree.lists.isEmpty { prepareLists() }
+        if isChoosingOutside { scrollWhileChoosing(since: old.time) }
         if scale != old.scale { tree.repaintAll() }
         if width != old.width || height != old.height {
             // The canvas is as large as the window.
@@ -46,6 +49,8 @@ extension UI {
         for g in tree.goals where tree.isAlive(g.node) { tree.go(g.node.index, to: g.child, glides: g.glides, at: time) }
         tree.goals.removeAll(keepingCapacity: true)
         turn()
+        // Rows have come or texts have changed.
+        if choice != nil, work.parts > 0 { showChoice() }
         placeOverlays()
         let isOther = display.update(&tree)
         work.painted = display.painted; work.copied = display.copied
@@ -60,7 +65,7 @@ extension UI {
     }
     /// Whether something happens by itself for which an update is needed with every frame: rows have to be made for a list that glides,
     /// or something ends. Everything else that moves needs nobody but the renderer.
-    public var needsTicks: Bool { !tree.leaving.isEmpty || isWaiting || display.isGliding }
+    public var needsTicks: Bool { !tree.leaving.isEmpty || isWaiting || display.isGliding || isChoosingOutside || tree.isMeasuring }
 
     // MARK: - Layout
 
@@ -72,7 +77,7 @@ extension UI {
         }
     }
     /// - Parameter width: The width it has, or `nil` for as wide as it would like to be, as long as it fits into the window.
-    private mutating func arrange(_ n: Int32, width: Float?, height: Float?) {
+    mutating func arrange(_ n: Int32, width: Float?, height: Float?) {
         tree.boxes.solveWidths(of: n, width: width, limit: max(self.width - 16, 0))
         measure()
         tree.boxes.solveHeights(of: n, height: height, limit: max(self.height - 16, 0))
@@ -86,6 +91,7 @@ extension UI {
             if let f = tree.fields[n] { tree.boxes.setHeight(n, fit(f, width: width)); continue }
             guard let size = setter.fit(&tree.texts[n], width: width) else { continue }
             tree.boxes.setHeight(n, size.height, baseline: size.baseline)
+            placeLinks(of: n)
             work.texts &+= 1
         }
     }
@@ -116,12 +122,13 @@ extension UI {
     private mutating func placeOverlays() {
         for o in tree.overlays where !tree.nodes[o].flags.contains(.isLeaving) {
             let around = tree.anchors[o].flatMap { tree.isAlive($0) ? $0.index : nil } ?? tree.boxes[o].parent, flags = tree.nodes[o].flags
-            let anchor = tree.frame(of: around), size = tree.boxes[o].size, isMirrored = tree.boxes[o].isMirrored
+            let point = tree.points[o], anchor = point.map { Frame(x: $0.x, y: $0.y - 2, width: 0, height: 0) } ?? tree.frame(of: around), size = tree.boxes[o].size, isMirrored = tree.boxes[o].isMirrored
             var x = isMirrored ? anchor.x + anchor.width - size.x : anchor.x, y = anchor.y + anchor.height + 4, edge: Float = 8
             if flags.contains(.isGhost) { x = anchor.x + (anchor.width - size.x) / 2; y += 2 }
             if flags.contains(.isBeside) {
                 let after = anchor.x + anchor.width - 2, before = anchor.x - size.x + 2, isAfter = isMirrored ? before < 8 : after + size.x <= width - 8
                 x = isAfter ? after : before; y = anchor.y - 6
+            } else if point != nil, pointer.isFinger, anchor.y - size.y - 24 >= 8 { x -= size.x / 2; y = anchor.y - size.y - 24
             } else if y + size.y > height - 8, anchor.y - size.y - 4 >= 8 { y = anchor.y - size.y - 4 }
             if flags.contains(.isCentered) { x = (width - size.x) / 2; y = (height - size.y) * 0.4 }
             if flags.contains(.isBelow) { x = (width - size.x) / 2; y = height - size.y; edge = 0 }

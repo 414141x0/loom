@@ -13,6 +13,8 @@ public enum OverlayPlace: Sendable {
     case below, beside
     /// In the middle of the window, or at one of its edges.
     case center, bottom, trailing
+    /// Where the pointer was pressed, or above the finger, which would hide it.
+    case pointer
 }
 
 extension UI {
@@ -171,8 +173,9 @@ extension UI {
         close: @escaping Action, _ body: (inout UI) -> Void
     ) {
         // What asks for an answer puts everything else out of focus.
-        if place != .below, place != .beside { veil(line, column) }
+        if place == .center || place == .bottom || place == .trailing { veil(line, column) }
         let n = element(.popover, line, column)
+        if place == .pointer, !tree.points.has(n) { tree.points[n] = pointer.start }
         var s = style
         if s.look == Look() { s = s.padding(6).radius(16).glass(.floating) }
         s.box.isDetached = true
@@ -221,16 +224,16 @@ extension UI {
         setText(element(.none, line, column), string, look, style, isWhole: true)
     }
 
-    private mutating func setText(_ n: Int32, _ string: String, _ look: TextLook, _ style: Style, isWhole: Bool = false) {
+    mutating func setText(_ n: Int32, _ string: String, _ look: TextLook, _ style: Style, _ spans: TextSpans = TextSpans(), isWhole: Bool = false) {
         apply(style, to: n)
         var look = look
         look.color = look.color ?? (look.isSecondary ? theme.secondary : theme.text)
         look.alignment = side(look.alignment)
-        if let old = tree.texts[n], old.string == string, old.look.isSet(like: look), old.language == setter.language {
-            if old.look.color != look.color { tree.texts[n]?.look.color = look.color; tree.repaint(n) }
+        if let old = tree.texts[n], old.string == string, old.look.isSet(like: look), old.language == setter.language, old.spans.isSet(like: spans) {
+            if old.look.color != look.color || old.spans != spans { tree.texts[n]?.look.color = look.color; tree.texts[n]?.spans = spans; tree.repaint(n) }
             return
         }
-        let block = setter.block(string, look)
+        let block = setter.block(string, look, spans)
         tree.texts[n] = block
         tree.boxes.setWidths(n, least: isWhole && look.lines == 1 ? block.natural : block.least, natural: block.natural)
         tree.repaint(n)

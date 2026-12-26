@@ -17,7 +17,7 @@ extension DisplayList {
         paintBox(n, at: p, size, space: space, tree)
         let pad = tree.boxes[n].style.padding, isMirrored = tree.boxes[n].isMirrored
         let from = p &+ view.pixels(SIMD2(isMirrored ? pad.end : pad.start, pad.top))
-        if let t = tree.texts[n] { return atlas.write(t.layout, at: from, t.look.color ?? .black, space: space, scale: view.scale, into: &next) }
+        if let t = tree.texts[n] { return paintText(t, of: n, at: from, space: space, tree) }
         if tree.fields.has(n) { return paintField(n, at: from, space: space, tree) }
         if let a = tree.arts[n] {
             let to = p &+ size &- view.pixels(SIMD2(isMirrored ? pad.start : pad.end, pad.bottom))
@@ -96,6 +96,39 @@ extension DisplayList {
         add(Instance(.box, quarters(.zero, size), tree.theme(at: n).text.opacity(0.4), space: space, radius: view.quarters(3)))
     }
     static func barLength(_ seen: Float, of all: Float) -> Float { max(seen * seen / max(all, 1), 24) }
+
+    /// Adds a text, with what is behind and across its letters.
+    private mutating func paintText(_ t: TextBlock, of n: Int32, at p: SIMD2<Int32>, space: Int, _ tree: borrowing Tree) -> Bool {
+        let theme = tree.theme(at: n), ink = t.look.color ?? theme.text, view = view
+        func box(_ r: LayoutRect, _ c: Color, wider: Float = 0, thick: Bool = false, radius: UInt16 = 0) -> Instance {
+            let a = p &+ view.pixels(SIMD2(Float(r.x) - wider, Float(r.y))), b = p &+ view.pixels(SIMD2(Float(r.maxX) + wider, Float(r.maxY)))
+            return Instance(.box, SIMD4<Int16>(clamping: SIMD4(a.x, a.y, b.x, thick ? max(b.y, a.y &+ 1) : b.y) &* 4), c, space: space, radius: radius)
+        }
+        for part in t.spans.parts where part.span.traits.contains(.code) && t.look.face.family != .monospaced {
+            for var r in t.layout.selection(part.range) {
+                // As high as its letters need, however far the lines are from each other.
+                let high = Double(t.look.size) * 1.32, less = max(r.height - high, 0)
+                r.y += less / 2; r.height -= less
+                add(box(r, theme.text.opacity(0.08), radius: view.quarters(4)))
+            }
+        }
+        if let chosen = tree.chosen[n] { for r in t.layout.selection(chosen) { add(box(r, theme.accent.opacity(0.28))) } }
+        let isPartial = atlas.write(t.layout, at: p, ink, space: space, scale: view.scale, into: &next) { tag in
+            t.spans.parts.indices.contains(tag - 1) ? t.spans.parts[tag - 1].color ?? ink : ink
+        }
+        var link = tree.boxes[n].first
+        for (range, _) in t.spans.links {
+            // It is always there, so that showing the pointer takes nothing but another colour.
+            let isHot = link >= 0 && !tree.nodes[link].state.isDisjoint(with: [.hovered, .pressed])
+            for d in t.layout.decoration(.underline, range) { add(box(d.frame, theme.accentText.opacity(isHot ? 1 : 0.35), thick: true)) }
+            if link >= 0 { link = tree.boxes[link].next }
+        }
+        for part in t.spans.parts {
+            if part.span.traits.contains(.struck) { for d in t.layout.decoration(.strikethrough, part.range) { add(box(d.frame, part.color ?? ink, thick: true)) } }
+            if part.span.traits.contains(.underlined), part.span.link == nil { for d in t.layout.decoration(.underline, part.range) { add(box(d.frame, part.color ?? ink, thick: true)) } }
+        }
+        return isPartial
+    }
 
     /// Adds a field's selection, text and caret.
     private mutating func paintField(_ n: Int32, at p: SIMD2<Int32>, space: Int, _ tree: borrowing Tree) -> Bool {

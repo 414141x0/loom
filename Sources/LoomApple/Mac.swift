@@ -106,6 +106,8 @@ final class HostView: NSView, @MainActor NSTextInputClient {
         super.init(frame: .zero)
         wantsLayer = true
         layer = surface.stage.layer
+        surface.ui.services.copy = { s in NSPasteboard.general.clearContents(); NSPasteboard.general.setString(s, forType: .string) }
+        surface.ui.services.open = { if let u = URL(string: $0) { NSWorkspace.shared.open(u) } }
         listen()
         if let l = NSLocale.preferredLanguages.first { surface.ui.setLocale(Locale(l)) }
     }
@@ -152,7 +154,7 @@ final class HostView: NSView, @MainActor NSTextInputClient {
 
     override func updateTrackingAreas() {
         for a in trackingAreas { removeTrackingArea(a) }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .cursorUpdate, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
         super.updateTrackingAreas()
     }
     private func pass(_ phase: PointerPhase, _ e: NSEvent) {
@@ -160,7 +162,10 @@ final class HostView: NSView, @MainActor NSTextInputClient {
         if phase == .down, hasMarkedText() { inputContext?.discardMarkedText(); unmarkText() }
         let x = surface.inside(p.x), y = surface.inside(p.y)
         surface.with { $0.pointer(phase, x: x, y: y, clicks: phase == .down ? e.clickCount : 1, modifiers: modifiers(e)) }
+        shape.set()
     }
+    private var shape: NSCursor { switch surface.ui.pointerShape { case .arrow: .arrow; case .text: .iBeam; case .link: .pointingHand } }
+    override func cursorUpdate(with e: NSEvent) { shape.set() }
     override func mouseMoved(with e: NSEvent) { pass(.moved, e) }
     override func mouseDragged(with e: NSEvent) { pass(.moved, e) }
     override func mouseDown(with e: NSEvent) { pass(e.modifierFlags.contains(.control) ? .menu : .down, e) }
@@ -264,7 +269,7 @@ final class HostView: NSView, @MainActor NSTextInputClient {
         default: break
         }
     }
-    override func selectAll(_ sender: Any?) { edit { $0.selectAll() } }
+    override func selectAll(_ sender: Any?) { if isEditing { edit { $0.selectAll() } } else if !surface.with({ $0.selectAllText() }) { NSSound.beep() } }
     @objc func undo(_ sender: Any?) { change({ $0.undo() }, { $0.undo() }) }
     @objc func redo(_ sender: Any?) { change({ $0.redo() }, { $0.redo() }) }
     /// The text that has the keys goes first, then the program.
@@ -274,9 +279,8 @@ final class HostView: NSView, @MainActor NSTextInputClient {
         if !isDone { NSSound.beep() }
     }
     @objc func copy(_ sender: Any?) {
-        guard let s = surface.ui.withFocusedText({ $0.selectedText.string }), !s.isEmpty else { return NSSound.beep() }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s, forType: .string)
+        guard let s = surface.ui.withFocusedText({ $0.selectedText.string }) ?? surface.ui.selectedText(), !s.isEmpty else { return NSSound.beep() }
+        surface.ui.services.copy(s)
     }
     @objc func cut(_ sender: Any?) { copy(sender); if surface.ui.withFocusedText({ !$0.selection.isEmpty }) == true { edit { $0.delete() } } }
     @objc func paste(_ sender: Any?) { if let s = NSPasteboard.general.string(forType: .string) { edit { $0.insert(s) } } }

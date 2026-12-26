@@ -14,6 +14,7 @@ import GPU
 import GPUMetal
 import Loom
 import LoomFlow
+import LoomApple
 import LoomGPU
 import LoomLight
 import LoomViews

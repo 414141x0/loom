@@ -8,6 +8,7 @@ import GPUMetal
 import Loom
 import LoomAgents
 import LoomFlow
+import LoomApple
 import LoomGPU
 import LoomLight
 import LoomViews

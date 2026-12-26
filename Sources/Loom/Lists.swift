@@ -5,63 +5,26 @@ import LoomFlow
 import LoomFoundation
 import LoomLayout
 
-/// How high rows are, and where. Sums of blocks make both quick to find.
-struct RowHeights {
-    private(set) var count = 0
-    private(set) var estimate: Float = 0
-    /// Empty while all rows are as high as was guessed.
-    private var heights: [Float] = [], sums: [Double] = []
-    private static let block = 256
-
-    subscript(i: Int) -> Float {
-        get { heights.isEmpty ? estimate : heights[i] }
-        set {
-            if self[i] == newValue { return }
-            if heights.isEmpty { heights = Array(repeating: estimate, count: count); sum() }
-            sums[i / Self.block] += Double(newValue) - Double(heights[i])
-            heights[i] = newValue
-        }
-    }
-    mutating func reset(_ count: Int, estimate: Float) {
-        if count == self.count, estimate == self.estimate { return }
-        if !heights.isEmpty {
-            if count < heights.count { heights.removeLast(heights.count &- count) }
-            else { heights.append(contentsOf: repeatElement(estimate, count: count &- heights.count)) }
-            sum()
-        }
-        self.count = count; self.estimate = estimate
-    }
-    private mutating func sum() {
-        sums = stride(from: 0, to: heights.count, by: Self.block).map { i in
-            heights[i..<min(i &+ Self.block, heights.count)].reduce(0) { $0 + Double($1) }
-        }
-    }
-
-    var total: Double { heights.isEmpty ? Double(estimate) * Double(count) : sums.reduce(0, +) }
-    /// Where a row begins.
-    func top(_ i: Int) -> Double {
-        if heights.isEmpty { return Double(estimate) * Double(i) }
-        let b = i / Self.block
-        return heights[b &* Self.block..<i].reduce(sums[..<b].reduce(0, +)) { $0 + Double($1) }
-    }
-    /// The row at a height.
-    func row(at y: Double) -> Int {
-        if count == 0 { return 0 }
-        if heights.isEmpty { return min(max(Int(y / Double(max(estimate, 1))), 0), count &- 1) }
-        var at = 0.0, b = 0
-        while b < sums.count &- 1, at + sums[b] <= y { at += sums[b]; b &+= 1 }
-        var i = b &* Self.block
-        while i < count &- 1, at + Double(heights[i]) <= y { at += Double(heights[i]); i &+= 1 }
-        return i
-    }
-    /// The rows between two heights.
-    func rows(from a: Double, to b: Double) -> Range<Int> { count == 0 ? 0..<0 : row(at: a)..<min(row(at: b) &+ 1, count) }
+/// What a list does beyond showing its rows.
+public struct ListOptions: OptionSet, Hashable, BitwiseCopyable, Sendable {
+    public let rawValue: UInt8
+    public init(rawValue: UInt8) { self.rawValue = rawValue }
+    /// It begins at its end and stays there while something is added, as long as nobody scrolls up. For conversations.
+    public static let staysAtEnd = ListOptions(rawValue: 1)
+    /// Finds out how high all rows are, a few with every frame, so that the bar at the side says how long the list really is and never jumps. For lists
+    /// whose rows are of very different heights, and of which there aren't more than some ten thousand.
+    public static let measuresRows = ListOptions(rawValue: 2)
 }
 
 struct List {
+    var options: ListOptions = []
     var heights = RowHeights()
-    /// Rows that exist.
-    var built = 0..<0
+    /// Rows that exist, and what tells them apart.
+    var built = 0..<0, ids: [Identity] = []
+    /// Rows whose heights are no guess, for a width.
+    var known = 0..<0, width: Float = 0
+    /// Whether the end was in sight when the last update began.
+    var isAtEnd = true
     /// How high the list was when they were made.
     var height: Float = 0
     /// How far down the box of the rows begins. Rows are counted from there, so that their places stay exact however many there are.
@@ -78,33 +41,36 @@ extension UI {
     ///
     /// - Parameters:
     ///   - rowHeight: About how high a row is. It doesn't have to be right.
-    ///   - id: What tells rows apart. Without it, they are their numbers.
+    ///   - id: What tells rows apart. Without it, they are their numbers. When some are added before those in sight, these stay where they are.
     public mutating func list<ID: Hashable>(
-        _ name: String, count: Int, rowHeight: Float, id: @escaping (Int) -> ID, _ style: Style = .fills(),
+        _ name: String, count: Int, rowHeight: Float, id: @escaping (Int) -> ID, _ style: Style = .fills(), options: ListOptions = [],
         line: UInt32 = #line, column: UInt32 = #column, _ row: @escaping (inout UI, Int) -> Void
     ) {
         var s = style.arranged(.free)
         s.box.scrolls = .vertical
         let n = element(.list, line, column)
         if tree.lists.has(n) { tree.lists[n]?.row = row } else { tree.lists[n] = List(row: row) }
+        tree.lists[n]?.options = options
         tree.lists[n]?.heights.reset(count, estimate: rowHeight)
         part(n, s, nil) { ui in ui.makeRows(of: n) { Identity(id($0)) } }
         describe(n, label: name, value: "\(count)")
     }
     public mutating func list(
-        _ name: String, count: Int, rowHeight: Float, _ style: Style = .fills(), line: UInt32 = #line, column: UInt32 = #column,
+        _ name: String, count: Int, rowHeight: Float, _ style: Style = .fills(), options: ListOptions = [], line: UInt32 = #line, column: UInt32 = #column,
         _ row: @escaping (inout UI, Int) -> Void
     ) {
-        list(name, count: count, rowHeight: rowHeight, id: { $0 }, style, line: line, column: column, row)
+        list(name, count: count, rowHeight: rowHeight, id: { $0 }, style, options: options, line: line, column: column, row)
     }
 
     /// Makes the rows that can be seen, and half as many before and after.
     private mutating func makeRows(of n: Int32, _ id: (Int) -> Identity) {
+        follow(n, id)
         guard let l = tree.lists[n] else { return }
         let height = Double(max(tree.boxes[n].size.y, 100)), y = tree.scroll(of: n).y
         let range = l.heights.rows(from: y - height / 2, to: y + height * 1.5)
         let start = l.heights.top(range.lowerBound), base = (start / 262_144).rounded(.down) * 262_144
         tree.lists[n]?.built = range; tree.lists[n]?.height = tree.boxes[n].size.y; tree.lists[n]?.base = base
+        tree.lists[n]?.ids = range.map(id)
         let content = element(.none, #line, #column)
         var s = Style.width(.fill).height(.points(Float(l.heights.total - base))).place(0, Float(base))
         s.box.arrangement = .free
@@ -124,7 +90,28 @@ extension UI {
             ui.tree.isQuiet = outer
         }
     }
-    private mutating func makeRow(_ i: Int, _ style: Style, _ row: (inout UI, Int) -> Void) {
+    /// Lets what is in sight stay where it is when rows were added or removed before it.
+    private mutating func follow(_ n: Int32, _ id: (Int) -> Identity) {
+        guard let l = tree.lists[n], !l.ids.isEmpty else { return }
+        let count = l.heights.count, y = tree.scroll(of: n).y, seen = l.heights.row(at: y)
+        // At its beginning, a list shows what is new.
+        guard y > 0 || l.options.contains(.staysAtEnd), l.built.contains(seen), seen >= count || id(seen) != l.ids[seen - l.built.lowerBound] else { return }
+        let wanted = l.ids[seen - l.built.lowerBound]
+        for k in 1...1024 {
+            for shift in [k, -k] where (0..<count).contains(seen + shift) && id(seen + shift) == wanted {
+                let way = tree.lists[n]?.heights.shift(by: shift) ?? 0
+                tree.spaces[n]?.place.scroll.y += way; tree.needsSpaces = true
+                tree.lists[n]?.known = max(l.known.lowerBound + shift, 0)..<max(l.known.upperBound + shift, 0)
+                if var c = choice, c.scope == tree.id(n) {
+                    func moved(_ p: TextPlace) -> TextPlace { var p = p; p.row += shift; return p }
+                    c.anchor = moved(c.anchor.lowerBound)..<moved(c.anchor.upperBound); c.head = moved(c.head)
+                    choice = c
+                }
+                return
+            }
+        }
+    }
+    mutating func makeRow(_ i: Int, _ style: Style, _ row: (inout UI, Int) -> Void) {
         let r = element(.row, #line, #column)
         apply(style, to: r)
         describe(r, label: "", value: "\(i &+ 1)")
@@ -150,6 +137,14 @@ extension UI {
             }
         }
         if isMore { return true }
+        for slot in tree.lists.allSlots {
+            let n = tree.lists.element(at: slot)
+            guard n >= 0, let l = tree.lists[n], l.options.contains(.staysAtEnd), l.isAtEnd, l.wanted == nil else { continue }
+            let far = tree.longestScroll(of: n).y, now = tree.scroll(of: n).y
+            // A new line pushes the others up. Where there is more than fits, there is nothing to follow with the eyes.
+            let glides = now > 0 && far - now < Double(tree.boxes[n].size.y) * 0.6 && !display.isCalm
+            if far > now + 0.5, tree.scroll(n, to: SIMD2(0, far), glides: glides, at: display.view.time) { isMore = true }
+        }
         // Now that all heights are known, those that were asked for can be shown.
         for slot in tree.lists.allSlots {
             let n = tree.lists.element(at: slot)
@@ -158,6 +153,37 @@ extension UI {
             tree.lists[n]?.wanted = nil
         }
         return isMore
+    }
+
+    /// Looks which lists are at their end, before something is added to them, and finds out how high a few more rows are.
+    mutating func prepareLists() {
+        tree.isMeasuring = false
+        for slot in tree.lists.allSlots {
+            let n = tree.lists.element(at: slot)
+            guard n >= 0, let l = tree.lists[n], tree.boxes[n].first >= 0, tree.boxes[n].size.y > 0 else { continue }
+            let isAtEnd = tree.scroll(of: n).y >= tree.longestScroll(of: n).y - 2
+            tree.lists[n]?.isAtEnd = isAtEnd
+            let count = l.heights.count, width = tree.boxes[tree.boxes[n].first].size.x
+            guard l.options.contains(.measuresRows), width > 0, tree.isShown(n) else { continue }
+            let isNew = l.width != width || l.known.upperBound > count, known = isNew ? l.built.clamped(to: 0..<count) : l.known
+            if isNew { tree.lists[n]?.width = width; tree.lists[n]?.known = known }
+            if known.count >= count { continue }
+            let new = max(known.lowerBound - 12, 0)..<min(known.upperBound + 12, count), first = l.heights.row(at: tree.scroll(of: n).y)
+            var other = aside(), rows: [Int] = [], above = 0.0
+            for i in new where !known.contains(i) { rows.append(i) }
+            other.fill(other.tree.root) { ui in for i in rows { ui.with(id: i) { $0.makeRow(i, .width(.fill), l.row) } } }
+            other.arrange(other.tree.root, width: width, height: nil)
+            var c = other.tree.boxes[other.tree.root].first
+            for i in rows where c >= 0 {
+                let high = other.tree.boxes[c].natural.y
+                if i < first { above += Double(high - l.heights[i]) }
+                tree.lists[n]?.heights[i] = high
+                c = other.tree.boxes[c].next
+            }
+            tree.lists[n]?.known = new
+            tree.putRows(of: n, above: above)
+            if new.count < count { tree.isMeasuring = true }
+        }
     }
 
     /// Brings a row into sight. Returns whether it wasn't there already.
@@ -171,15 +197,20 @@ extension UI {
         return bottom > now.y + height && tree.scroll(n, to: SIMD2(0, bottom - height), at: display.view.time)
     }
 
-    /// Describes rows of a list without showing them.
-    public mutating func describe(rows: Range<Int>, of list: NodeID) -> Outline? {
-        guard tree.isAlive(list), let l = tree.lists[list.index] else { return nil }
+    /// An interface with nothing in it that is like this one, to make something in that nobody sees.
+    mutating func aside() -> UI {
         var other = UI(fonts: setter.fonts) { _ in }
-        // What is only described doesn't have to run again.
+        // What is made there doesn't have to run again.
         other.flow.isRecording = false
         other.surroundings = tree.parts[tree.root]?.surroundings ?? Surroundings()
         other.setter.language = setter.language
-        other.currentLocale.set(currentLocale.value); other.catalog = catalog
+        other.currentLocale.set(currentLocale.value); other.currentNarrow.set(currentNarrow.value); other.catalog = catalog
+        return other
+    }
+    /// Describes rows of a list without showing them.
+    public mutating func describe(rows: Range<Int>, of list: NodeID) -> Outline? {
+        guard tree.isAlive(list), let l = tree.lists[list.index] else { return nil }
+        var other = aside()
         other.fill(other.tree.root) { ui in
             for i in rows.clamped(to: 0..<l.heights.count) { ui.with(id: i) { $0.makeRow(i, .plain, l.row) } }
         }
@@ -199,9 +230,17 @@ extension Tree {
             if new != old { if i < first { above += Double(new - old) }; lists[n]?.heights[i] = new; isOther = true }
             i &+= 1; c = boxes[c].next
         }
-        guard isOther, let l = lists[n] else { return false }
+        if let l = lists[n], l.known.isEmpty || l.known.overlaps(l.built) { lists[n]?.known = min(l.known.isEmpty ? .max : l.known.lowerBound, l.built.lowerBound)..<max(l.known.upperBound, l.built.upperBound) }
+        if isOther { putRows(of: n, above: above) }
+        return isOther
+    }
+    /// Puts the rows that there are where they belong.
+    /// - Parameter above: How much higher those before the first one in sight are than before.
+    fileprivate mutating func putRows(of n: Int32, above: Double) {
+        guard let l = lists[n], boxes[n].first >= 0 else { return }
+        let content = boxes[n].first, built = l.built
         var y = l.heights.top(built.lowerBound) - l.base
-        c = boxes[content].first; i = built.lowerBound
+        var c = boxes[content].first, i = built.lowerBound
         while c >= 0, i < built.upperBound {
             boxes.setOrigin(c, SIMD2(0, Float(y)))
             y += Double(l.heights[i])
@@ -212,6 +251,5 @@ extension Tree {
         var s = boxes[content].style
         s.height = .points(Float(l.heights.total - l.base))
         boxes.setStyle(content, s, mirrored: boxes[content].isMirrored)
-        return true
     }
 }

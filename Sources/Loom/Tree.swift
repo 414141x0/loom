@@ -17,10 +17,16 @@ struct Tree: ~Copyable {
 
     // What some elements have.
     var parts = Attached<Part>(), actions = Attached<Actions>(), spaces = Attached<Space>()
+    /// Which part of a text is chosen, and texts in which one can choose.
+    var chosen = Attached<Range<Int>>(), scopes = Attached<Void>()
+    /// What is copied before a text.
+    var marks = Attached<String>()
     var texts = Attached<TextBlock>(), arts = Attached<Art>(), fields = Attached<Field>(), lists = Attached<List>()
     var manners = Attached<Manner>()
     /// What an overlay is next to, if that isn't what it was made in.
     var anchors = Attached<NodeID>()
+    /// Where an overlay is, if it isn't next to an element.
+    var points = Attached<SIMD2<Float>>()
     /// Values that programs keep for as long as an element is there.
     var kept = Attached<[Kept]>()
     /// What elements do after a while.
@@ -28,6 +34,8 @@ struct Tree: ~Copyable {
     /// Those who want to know how large an element is.
     var readers = Attached<Cell<SIMD2<Float>>>()
 
+    /// Whether some list still finds out how high its rows are.
+    var isMeasuring = false
     /// Whether something has ever been in front of those after it.
     var hasRaised = false
     /// Elements over all others, the last one on top.
@@ -86,7 +94,7 @@ struct Tree: ~Copyable {
     mutating func release(_ n: Int32) {
         if spaces.has(n) || nodes[n].look.glass != nil { needsSpaces = true }
         parts[n] = nil; actions[n] = nil; spaces[n] = nil; texts[n] = nil; arts[n] = nil; fields[n] = nil; lists[n] = nil
-        kept[n] = nil; alarms[n] = nil; readers[n] = nil; manners[n] = nil; anchors[n] = nil
+        kept[n] = nil; alarms[n] = nil; readers[n] = nil; manners[n] = nil; anchors[n] = nil; points[n] = nil; chosen[n] = nil; scopes[n] = nil; marks[n] = nil
         if nodes[n].flags.contains(.isLeaving) { leaving.removeAll { $0 == n } }
         if nodes[n].flags.contains(.floats) { floats.removeAll { $0 == n } }
         if nodes[n].flags.contains(.isOverlay) { overlays.removeAll { $0 == n }; needsPaint = true }
