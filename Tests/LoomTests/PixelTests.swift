@@ -44,6 +44,38 @@ import Testing
         #expect(middle.z > 230 && middle.x < canvas.x - 90)
     }
 
+    /// The curve of `RoundedRectangle(style: .continuous)`, in radii from the corner. The first half goes along the side that is `room` long.
+    @Test(arguments: [(SIMD2<Int>(300, 100), 40), (SIMD2(240, 240), 60), (SIMD2(200, 90), 45), (SIMD2(130, 110), 50)]) func `corners are those of Apple's shapes`(_ size: SIMD2<Int>, _ r: Int) throws {
+        var screen = try Screen(300, 300)
+        var ui = UI(fonts: fonts) { ui in ui.column(Style.size(Float(size.x), Float(size.y)).fill(Color(0, 0, 0)).radius(Float(r))) { _ in } }
+        ui.update(width: 300, height: 300, scale: 1, time: 0)
+        let p = try screen.draw(&ui), canvas = Double(screen.at(p, 299, 299).x)
+        func half(_ side: Int) -> [SIMD2<Double>] {
+            let start = min(Double(side) / 2 / Double(r), 1.52866), k = (start - 1) / 0.52866
+            let c = [SIMD2(start, 0), SIMD2(0.96 + 0.12849 * k, 0), SIMD2(0.82 + 0.04841 * k, 0), SIMD2(0.63149, 0.07491)], m = [c[3], SIMD2(0.37282, 0.16906), SIMD2(0.16906, 0.37282), SIMD2(0.07491, 0.63149)]
+            func at(_ b: [SIMD2<Double>], _ t: Double) -> SIMD2<Double> {
+                let u = 1 - t, near = b[0] * (u * u * u) + b[1] * (3 * u * u * t), far = b[2] * (3 * u * t * t) + b[3] * (t * t * t)
+                return near + far
+            }
+            return (0...100).map { at(c, Double($0) / 100) } + (1...50).map { at(m, Double($0) / 100) }
+        }
+        let edge = (half(size.x) + half(size.y).reversed().map { SIMD2($0.y, $0.x) }).map { $0 * Double(r) }
+        // How high the edge is at a place across.
+        func height(_ x: Double) -> Double {
+            guard let i = edge.firstIndex(where: { $0.x <= x }), i > 0 else { return 0 }
+            let a = edge[i - 1], b = edge[i]
+            return a.x == b.x ? a.y : a.y + (b.y - a.y) * (a.x - x) / (a.x - b.x)
+        }
+        var worst = 0.0
+        for y in 0..<min(size.y / 2, r * 2) { for x in 0..<min(size.x / 2, r * 2) {
+            var cover = 0.0
+            for i in 0..<16 { cover += min(max(Double(y + 1) - height(Double(x) + (Double(i) + 0.5) / 16), 0), 1) / 16 }
+            worst = max(worst, abs(1 - Double(screen.at(p, x, y).x) / canvas - cover))
+        } }
+        // An edge that goes through a pixel at an angle covers up to a tenth more or less of it than its distance says.
+        #expect(worst < 0.11, "\(worst)")
+    }
+
     @Test func `what is outside of a clip isn't painted`() throws {
         var screen = try Screen(100, 100)
         var ui = UI(fonts: fonts) { ui in ui.scroll("s", .width(.points(50)).height(.points(50))) { ui in ui.column(.width(.points(90)).height(300).fill(Color(0, 0, 0))) { _ in } } }

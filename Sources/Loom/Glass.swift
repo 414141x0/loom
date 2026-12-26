@@ -8,38 +8,43 @@ import LoomLight
 /// Keeps the tables for glass: the light, the kinds of glass there are, and the pieces that run together.
 struct Glazier: ~Copyable {
     /// The light everything is seen in.
-    var lighting = Lighting.light { didSet { if lighting != oldValue { isStale = true } } }
+    var lighting = Lighting.light {
+        didSet {
+            if lighting != oldValue { isStale = true }
+            if lighting.isDark != oldValue.isDark { inks = [:]; last = nil }
+        }
+    }
     /// Glass that may run together with other glass. The shader knows each piece by its slot.
     var panes = Attached<Void>()
     /// Whether something in the tables is other than when this was cleared.
     var isStale = true
 
-    private struct Kind: Hashable { var glass: Glass, isLight: Bool }
+    private struct Kind: Hashable { var glass: Glass, isLight: Bool, isDark: Bool }
     private var numbers: [Kind: UInt16] = [:]
     private(set) var materials: [SIMD4<Float>] = []
-    /// Which ink kinds of glass have in daylight, and the kind that was asked for last. Every button asks, and finding it out takes a microsecond.
+    /// Which ink kinds of glass have in this light, and the kind that was asked for last. Every button asks, and finding it out takes a microsecond.
     private var inks: [Glass: Bool] = [:], last: (glass: Glass, isLight: Bool)?
 
     init() {}
 
-    /// Whether what is written on a kind of glass is written in light ink. In the dark, everything is.
+    /// Whether what is written on a kind of glass is written in light ink. In the dark it is, unless the glass has a bright colour.
     mutating func hasLightInk(_ g: Glass) -> Bool {
-        if lighting.isDark { return true }
+        if lighting.isDark && g.lamp == 0 { return true }
         if let last, last.glass == g { return last.isLight }
-        let v = inks[g] ?? g.hasLightInkByDay
+        let v = inks[g] ?? g.hasLightInk(inTheDark: lighting.isDark)
         inks[g] = v; last = (g, v)
         return v
     }
 
     /// The number of a kind of glass.
     mutating func material(_ g: Glass) -> UInt16 {
-        let isLight = hasLightInk(g), k = Kind(glass: g, isLight: isLight)
+        let isLight = hasLightInk(g), k = Kind(glass: g, isLight: isLight, isDark: lighting.isDark)
         if let n = numbers[k] { return n }
         let n = UInt16(truncatingIfNeeded: numbers.count), p = g.pigment
         numbers[k] = n
         // By day, frost is what light falls on. In the dark, a white sheet would be the brightest thing there is.
         let scattering = isLight && g.color == .white ? p.scattering * 0.2 : p.scattering
-        materials += [p.absorption.bands.lowHalf, p.absorption.bands.highHalf, SIMD4(scattering, isLight ? 1 : 0, 0, 0)]
+        materials += [p.absorption.bands.lowHalf, p.absorption.bands.highHalf, SIMD4(scattering, isLight ? 1 : 0, lighting.isDark ? g.lamp : 0, 0)]
         isStale = true
         return n
     }

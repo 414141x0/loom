@@ -95,9 +95,45 @@ enum Shader {
         return c;
     }
 
-    static float rounded(float2 p, float2 extent, float r) {
-        float2 d = abs(p) - extent + r;
-        return length(max(d, 0)) + min(max(d.x, d.y), 0.0) - r;
+    // How far a point is outside of a box, and which way its edge faces there.
+    struct Edge { float d; float2 n; };
+
+    // Corners as Apple draws them. A circle meets a straight line with a jump: all at once the edge is bent, and light that
+    // runs along it stops there. This one bends slowly. It begins 1.53 radii before the corner, or later if there is no room, for each
+    // side on its own, and lies up to 1.4 % of the radius inside of the circle. Up to a few millionths of the radius it is the
+    // curve of `RoundedRectangle(style: .continuous)`: the middle as a polynomial, and the way there as the cubic it is, in two steps
+    // of Newton's method. Farther inside than `depth`, nobody asks.
+    static Edge edge(float2 p, float2 extent, float r, float depth) {
+        float2 a = abs(p) - extent, q = a + r, side = select(float2(-1), float2(1), p >= 0);
+        float d = length(max(q, 0)) + min(max(q.x, q.y), 0.0) - r;
+        float2 n = max(q.x, q.y) > 0 ? normalize(max(q, 1e-4)) : q.x > q.y ? float2(1, 0) : float2(0, 1);
+        if (r <= 0 || d < -depth || max(q.x, q.y) <= 0) { return { d, n * side }; }
+        bool isSteep = q.x > q.y;
+        float2 rooms = saturate((extent / r - 1) / 0.52866), u = (isSteep ? q.yx : q) / r;
+        float room = isSteep ? rooms.y : rooms.x;
+        if (u.x <= -0.52866 * room) { return { d, n * side }; }
+        float2 h = normalize(float2(max(u.x, 0.0), u.y)), m;
+        float w = (h.y - h.x) * 0.70710678, e;
+        if (w < 0.39549) {
+            float w2 = w * w, turn = (0.07562172 + 0.04472888 * w2) * w * (h.x + h.y) * -0.70710678;
+            e = -0.00196382 + (0.03781086 + 0.01118222 * w2) * w2;
+            m = h + turn * float2(h.y, -h.x);
+        } else {
+            float start = 1 + 0.52866 * room, b1 = 0.96 + 0.12849 * room, b2 = 0.82 + 0.04841 * room, off = min(u.x, 0.0);
+            float3 k = float3(3 * (b1 - start), 3 * (start - 2 * b1 + b2), 0.63149 - start + 3 * (b1 - b2));
+            float t = saturate((start - 1 + (u.x < 0 ? u.x : h.x)) / (start - 0.63149)), x, y, dx, dy;
+            for (int i = 0; i < 3; i++) {
+                x = start + t * (k.x + t * (k.y + t * k.z)); y = 0.07491 * t * t * t;
+                dx = k.x + t * (2 * k.y + 3 * k.z * t); dy = 0.22473 * t * t;
+                if (i < 2) { t = saturate(t - ((1 - x) * h.y - (1 - y) * h.x - off) / (-dx * h.y + dy * h.x)); }
+            }
+            e = u.x < 0 ? y : 1 - length(1 - float2(x, y));
+            m = normalize(float2(dy, -dx));
+        }
+        // What is as round as it can be on all sides is a circle.
+        float share = saturate(max(rooms.x, rooms.y) * 20);
+        m = mix(n, isSteep ? m.yx : m, share);
+        return { d + e * r * share, m * side };
     }
 
     // How much of a blurred step is on one side.
@@ -135,6 +171,17 @@ enum Shader {
     static Light light(float3 c) { return { ofRed0 * c.r + ofGreen0 * c.g + ofBlue0 * c.b, ofRed1 * c.r + ofGreen1 * c.g + ofBlue1 * c.b }; }
     static float3 seen(Light l) { return float3(dot(l.a, red0) + dot(l.b, red1), dot(l.a, green0) + dot(l.b, green1), dot(l.a, blue0) + dot(l.b, blue1)); }
     static float bright(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+    // Lightness, and two axes of colour, as eyes have them (OKLab).
+    static float3 lab(float3 c) {
+        c = max(c, 0);
+        float3 q = pow(float3(dot(c, float3(0.4122215, 0.5363325, 0.0514460)), dot(c, float3(0.2119035, 0.6806995, 0.1073970)), dot(c, float3(0.0883025, 0.2817188, 0.6299787))), 1.0 / 3);
+        return float3(dot(q, float3(0.2104543, 0.7936178, -0.0040720)), dot(q, float3(1.9779985, -2.4285922, 0.4505937)), dot(q, float3(0.0259040, 0.7827718, -0.8086758)));
+    }
+    static float3 unlab(float3 c) {
+        float3 q = float3(c.x + 0.3963378 * c.y + 0.2158038 * c.z, c.x - 0.1055613 * c.y - 0.0638542 * c.z, c.x - 0.0894842 * c.y - 1.2914855 * c.z);
+        q = q * q * q;
+        return float3(dot(q, float3(4.0767417, -3.3077116, 0.2309699)), dot(q, float3(-1.2684380, 2.6097574, -0.3413194)), dot(q, float3(-0.0041961, -0.7034186, 1.7076147)));
+    }
     static float3 opened(float3 c) { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
     static float3 closed(float3 c) { c = saturate(c); return select(1.055 * pow(c, 1 / 2.4) - 0.055, c * 12.92, c <= 0.0031308); }
 
@@ -213,21 +260,25 @@ enum Shader {
     static float3 readable(float3 c, bool isLight, const device float4* l) {
         float y = bright(c), least = l[2].x, most = l[2].y;
         if (isLight) { return y > most ? c * (most / y) : c; }
+        if (y >= least) { return c; }
+        // More of the same light, and white only when a screen has no more of it: so yellow stays yellow.
+        c *= min(least / max(y, 1e-4), max(1 / max(max(c.r, max(c.g, c.b)), 1e-4), 1.0)); y = bright(c);
         return y < least ? c + (1 - c) * ((least - y) / (1 - y)) : c;
     }
 
-    struct Edge { float d; float2 n; };
-    static Edge edge(float2 p, float2 extent, float r) {
-        float2 q = abs(p) - extent + r, s = select(float2(-1), float2(1), p >= 0);
-        float2 n = max(q.x, q.y) > 0 ? normalize(max(q, 1e-4)) : q.x > q.y ? float2(1, 0) : float2(0, 1);
-        return { length(max(q, 0)) + min(max(q.x, q.y), 0.0) - r, n * s };
+    // What glass looks like with nothing but the canvas behind it.
+    static float3 bare(float4 k0, float4 k1, float s, float lamp, const device float4* light0) {
+        float4 pass0, pass1, back0, back1;
+        sheet(k0, s, pass0, back0); sheet(k1, s, pass1, back1);
+        Light l = light(light0[5].rgb + lamp * saturate(1 - bright(light0[5].rgb) * 4));
+        return seen({ pass0 * l.a + back0 * light0[3], pass1 * l.b + back1 * light0[4] });
     }
 
-    struct Body { Edge edge; float4 k0, k1; float s, ink; bool isMine; };
+    struct Body { Edge edge; float4 k0, k1; float s, ink, lamp; bool isMine; float2 clean; };
 
     // Glass that runs together. How near each one is, on a scale that falls off by `e`, says three things at once: where the
     // common edge is, which way it faces, and how much of whose pigment is there.
-    static Body body(float2 at, uint me, const device float4* panes, const device float4* materials) {
+    static Body body(float2 at, uint me, const device float4* panes, const device float4* materials, const device float4* light0) {
         const device float4* own = panes + me * 5;
         int count = own[1].w;
         float d[9]; float2 n[9]; uint which[9];
@@ -235,27 +286,41 @@ enum Shader {
         for (int i = 0; i <= count; i++) {
             uint k = i == 0 ? me : uint(i <= 4 ? own[3][i - 1] : own[4][i - 5]);
             const device float4* p = panes + k * 5;
-            Edge e = edge(at - (p[0].xy + p[0].zw) / 2, (p[0].zw - p[0].xy) / 2, p[1].x);
+            Edge e = edge(at - (p[0].xy + p[0].zw) / 2, (p[0].zw - p[0].xy) / 2, p[1].x, 40);
             d[i] = e.d; n[i] = e.n; which[i] = uint(p[1].z);
             least = min(least, e.d);
             // Each pixel belongs to the nearest, so that none is painted twice.
             if (i > 0 && (e.d < d[0] || (e.d == d[0] && k < me))) { isMine = false; }
         }
         float soft = max(own[1].y / 1.386, 0.01), sum = 0, share = 0;
-        Body b = { { 0, 0 }, 0, 0, 0, 0, isMine };
+        Body b = { { 0, 0 }, 0, 0, 0, 0, 0, isMine, 1 };
+        float2 look = 0; float most = 0; bool isMixed = false;
         if (!isMine) { return b; }
         for (int i = 0; i <= count; i++) {
             // Like exp(-x), and 0 from 2.5 on: who is far away doesn't pull at the edge.
             float w = pow(saturate(1 - (d[i] - least) / (2.5 * soft)), 2.5), c = pow(w, 0.6);
             const device float4* m = materials + which[i] * 3;
             sum += w; b.edge.n += w * n[i];
-            share += c; b.k0 += c * m[0]; b.k1 += c * m[1]; b.s += c * m[2].x; b.ink += c * m[2].y;
+            share += c; b.k0 += c * m[0]; b.k1 += c * m[1]; b.s += c * m[2].x; b.ink += c * m[2].y; b.lamp += c * m[2].z;
+            if (i > 0 && c > 0 && which[i] != which[0]) { isMixed = true; }
         }
         b.edge.d = least - soft * log(sum);
         b.edge.n = length(b.edge.n) > 1e-3 ? normalize(b.edge.n) : 0;
-        b.k0 /= share; b.k1 /= share; b.s /= share; b.ink /= share;
+        b.k0 /= share; b.k1 /= share; b.s /= share; b.ink /= share; b.lamp /= share;
+        if (isMixed) {
+            // Paint gets darker and greyer than what it is mixed of. The hue is that of paint; how light and how colourful it is stays between both.
+            for (int i = 0; i <= count; i++) {
+                float c = pow(saturate(1 - (d[i] - least) / (2.5 * soft)), 1.5);
+                if (c <= 0) { continue; }
+                const device float4* m = materials + which[i] * 3;
+                float3 l = lab(bare(m[0], m[1], m[2].x, m[2].z, light0));
+                look += c * float2(l.x, length(l.yz)); most = max(most, c);
+            }
+            float3 l = lab(bare(b.k0, b.k1, b.s, b.lamp, light0));
+            b.clean = clamp(look * float2(1, 0.8 + 0.2 * most / share) / share / max(float2(l.x, length(l.yz)), 1e-3), 0.5, float2(2, 2.5));
+        }
         // Where they lie side by side, their edge stays straight.
-        Edge hull = edge(at - (own[2].xy + own[2].zw) / 2, (own[2].zw - own[2].xy) / 2, own[1].x);
+        Edge hull = edge(at - (own[2].xy + own[2].zw) / 2, (own[2].zw - own[2].xy) / 2, own[1].x, 40);
         if (hull.d > b.edge.d) { b.edge = hull; }
         return b;
     }
@@ -300,7 +365,7 @@ enum Shader {
             float3 light = blended(u, m) + m[1].rgb * (0.5 * exp(-far * 14) + 0.16 * exp(-far * 4));
             // A lamp never makes what is written there hard to read.
             if (any(m[1].rgb > 0)) { light = readable(light, a.light[0].z == 0, a.light); }
-            float cover = c.shape.x > 0 ? saturate(0.5 - rounded(c.at, c.extent, c.shape.x) * c.shape.z / a.grain) : 1;
+            float cover = c.shape.x > 0 ? saturate(0.5 - edge(c.at, c.extent, c.shape.x, 2 / c.shape.z).d * c.shape.z / a.grain) : 1;
             out = half4(half3(closed(light) + noise(at) / 255), 1) * half(cover) * c.color.a;
             break;
         }
@@ -315,10 +380,10 @@ enum Shader {
             const device float4* own = materials + c.pane.x * 3;
             Body b;
             if (c.pane.y) {
-                b = body(at, c.pane.y - 1, a.light + a.panes, materials);
+                b = body(at, c.pane.y - 1, a.light + a.panes, materials, light0);
                 if (!b.isMine) { discard_fragment(); return 0; }
             } else {
-                b = { edge(c.at, c.extent, c.shape.x), own[0], own[1], own[2].x, own[2].y, true };
+                b = { edge(c.at, c.extent, c.shape.x, 40 / c.shape.z), own[0], own[1], own[2].x, own[2].y, own[2].z, true, 1 };
                 b.edge.d *= c.shape.z;
             }
             bool isHollow = c.which.y & 8, isLight = b.ink > 0.5, isDay = light0[0].z > 0;
@@ -351,8 +416,10 @@ enum Shader {
                     s += busy * 5 + 0.15;
                 }
                 sheet(b.k0, s, pass0, back0); sheet(b.k1, s, pass1, back1);
-                Light l = light(from);
+                // The lamp behind it is seen where nothing brighter is.
+                Light l = light(from + b.lamp * saturate(1 - bright(from) * 4));
                 float3 lit = seen({ pass0 * l.a + back0 * light0[3], pass1 * l.b + back1 * light0[4] });
+                if (any(b.clean != 1)) { lit = max(unlab(lab(lit) * b.clean.xyy), 0); }
                 if (c.which.y & 2) { lit += isLight ? 0.05 : 0.06; }
                 if (c.which.y & 4) { lit *= 0.86; }
                 // Its edge faces the light on one side and not on the other. In a hollow, it is the other way round.
@@ -375,7 +442,7 @@ enum Shader {
             break;
         }
         default: {
-            float d = rounded(c.at, c.extent, c.shape.x) * c.shape.z;
+            float d = edge(c.at, c.extent, c.shape.x, c.shape.y + 2 / c.shape.z).d * c.shape.z;
             half4 fill = c.color;
             if (c.which.x == gradient) { fill = mix(c.color, c.other, half(saturate(c.at.y / (2 * c.extent.y) + 0.5))); }
             else if (c.shape.y > 0) {
@@ -389,7 +456,7 @@ enum Shader {
         if (c.which.x == glass) { out *= c.color.a; }
         if (c.shape.w > 0) {
             float4 k = a.spaces[c.space].clip;
-            out *= half(saturate(0.5 - rounded(at - (k.xy + k.zw) / 2, (k.zw - k.xy) / 2, c.shape.w) / a.grain));
+            out *= half(saturate(0.5 - edge(at - (k.xy + k.zw) / 2, (k.zw - k.xy) / 2, c.shape.w, 2).d / a.grain));
         }
         return out;
     #else
@@ -397,7 +464,7 @@ enum Shader {
         if (c.which.x == glass) { half o = c.color.a; out = half4(mix(under.rgb, out.rgb, o), 1); }
         if (c.shape.w > 0) {
             float4 k = a.spaces[c.space].clip;
-            half inside = half(saturate(0.5 - rounded(at - (k.xy + k.zw) / 2, (k.zw - k.xy) / 2, c.shape.w) / a.grain));
+            half inside = half(saturate(0.5 - edge(at - (k.xy + k.zw) / 2, (k.zw - k.xy) / 2, c.shape.w, 2).d / a.grain));
             if (c.which.x == glass) { return half4(mix(under.rgb, out.rgb, inside), 1); }
             out *= inside;
         }

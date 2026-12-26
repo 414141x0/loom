@@ -78,8 +78,17 @@ public struct Glass: Equatable, Hashable, BitwiseCopyable, Sendable {
         let p = Pigment(masstone: color.linear)
         return Pigment(absorption: p.absorption * max(depth, 0), scattering: max(frost, 0))
     }
-    /// Whether it is so dark that by day, what is written on it is written in light ink.
-    var hasLightInkByDay: Bool { Sheet(pigment).seen(over: Spectrum(repeating: 0.5), in: Spectrum(repeating: 0.93)).luminance < 0.19 }
+    /// How much light is in it at night. A colour that only throws back what little light there is turns to mud: yellow becomes olive. So coloured
+    /// glass is lit from behind in the dark, like a church window from outside, the more colour it has.
+    var lamp: Float {
+        let c = color.linear, most = c.max()
+        return most > 0 ? (most - c.min()) / most * 0.85 : 0
+    }
+    /// Whether it is so dark that what is written on it is written in light ink.
+    func hasLightInk(inTheDark: Bool) -> Bool {
+        let behind = Spectrum(repeating: inTheDark ? 0.01 + lamp : 0.5), light = Spectrum(repeating: inTheDark ? 0.42 : 0.93)
+        return Sheet(pigment).seen(over: behind, in: light).luminance < (inTheDark ? 0.15 : 0.19)
+    }
 }
 
 /// What is drawn for an element itself.
