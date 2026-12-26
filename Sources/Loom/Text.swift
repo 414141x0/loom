@@ -1,0 +1,87 @@
+// Loom/Text.swift
+// Texts, their fonts and their sizes.
+
+import FontCore
+public import FontLayout
+import FontShaper
+
+/// Which font a text is in.
+public struct Typeface: Hashable, Sendable {
+    public enum Family: UInt8, Sendable { case system, monospaced, serif }
+    public var family: Family, weight: UInt16, isItalic: Bool
+    public init(_ family: Family = .system, weight: UInt16 = 400, isItalic: Bool = false) { self.family = family; self.weight = weight; self.isItalic = isItalic }
+}
+
+/// How a text is written.
+public struct TextLook: Hashable, Sendable {
+    public var face: Typeface
+    public var size: Float
+    /// The theme's, if it is `nil`.
+    public var color: Color?
+    public var isSecondary = false
+    public var alignment = TextAlignment.start
+    /// 0 is as many as it takes. The last one ends with an ellipsis if there is more.
+    public var lines = 0
+
+    public init(_ size: Float, _ face: Typeface = Typeface()) { self.size = size; self.face = face }
+    public static let body = TextLook(13), caption = TextLook(11), heading = TextLook(15, Typeface(weight: 600))
+    public static let title = TextLook(24, Typeface(weight: 700)), code = TextLook(12, Typeface(.monospaced))
+
+    private func with(_ change: (inout TextLook) -> Void) -> TextLook { var l = self; change(&l); return l }
+    public func color(_ c: Color) -> TextLook { with { $0.color = c } }
+    public var secondary: TextLook { with { $0.isSecondary = true } }
+    public var bold: TextLook { with { $0.face.weight = 600 } }
+    public var italic: TextLook { with { $0.face.isItalic = true } }
+    public func size(_ v: Float) -> TextLook { with { $0.size = v } }
+    public func aligned(_ a: TextAlignment) -> TextLook { with { $0.alignment = a } }
+    public func lines(_ n: Int) -> TextLook { with { $0.lines = n } }
+
+    /// Whether it is set the same, whatever its colour.
+    func isSet(like o: TextLook) -> Bool { face == o.face && size == o.size && alignment == o.alignment && lines == o.lines }
+}
+
+/// A text in the tree.
+struct TextBlock {
+    var string: String
+    var look: TextLook
+    var language: LanguageTag
+    var layout: TextLayout
+    var least: Float, natural: Float
+    /// The width it was broken for.
+    var fitted = Float.infinity
+}
+
+/// Sets texts, and remembers the styles that are in use.
+struct TextSetter: ~Copyable {
+    var shaper = TextShaper()
+    let fonts: (Typeface) -> FontCascade
+    private var styles: [(face: Typeface, size: Float, language: LanguageTag, style: TextStyle)] = []
+    var language = LanguageTag.none
+
+    init(fonts: @escaping (Typeface) -> FontCascade) { self.fonts = fonts }
+
+    mutating func style(_ look: TextLook) -> TextStyle {
+        for s in styles where s.size == look.size && s.face == look.face && s.language == language { return s.style }
+        var s = TextStyle(fonts(look.face), size: look.size)
+        s.language = language
+        if styles.count > 64 { styles.removeAll() }
+        styles.append((look.face, look.size, language, s))
+        return s
+    }
+
+    mutating func block(_ string: String, _ look: TextLook) -> TextBlock {
+        var paragraph = ParagraphStyle(look.alignment), options = LayoutOptions()
+        if look.lines > 0 { options.maximumLines = look.lines; options.truncation = .end; paragraph.breaksLongWords = look.lines > 1 }
+        var layout = TextLayout(StyledText(string, style(look), paragraph: paragraph), width: .infinity, options: options, shaper: &shaper)
+        let w = layout.naturalWidths(shaper: &shaper)
+        // A little more, so that rounding never breaks a line.
+        let natural = (w.maximum * 4 + 0.5).rounded(.up) / 4
+        return TextBlock(string: string, look: look, language: language, layout: layout, least: look.lines == 1 ? 0 : min(w.minimum, natural), natural: natural)
+    }
+
+    /// Breaks a text into lines for a width. Returns its height and where its first line is.
+    mutating func fit(_ block: inout TextBlock, width: Float) -> (height: Float, baseline: Float) {
+        if block.fitted != width { block.layout.resize(to: width, shaper: &shaper); block.fitted = width }
+        return (Float(block.layout.height).rounded(.up), block.layout.lines.first.map { Float($0.baseline) } ?? 0)
+    }
+}

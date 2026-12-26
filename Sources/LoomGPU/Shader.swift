@@ -1,0 +1,390 @@
+// LoomGPU/Shader.swift
+// The one shader, and one that blurs.
+
+enum Shader {
+    /// Places for pages of the atlas, of each kind.
+    static let pages = 8, colorPages = 12
+
+    /// Corners are cut off at the clip before there are any pixels, so that clips cost nothing and never split the draw.
+    /// Distances are computed in pixels of the screen, so that edges are one pixel soft at any scale.
+    ///
+    /// What is painted already is read from the tile that is being worked on. So glass takes the light from behind it as it is,
+    /// in eight bands, and nothing has to be copied. Only floating glass looks at a small, blurred picture of what is behind it.
+    ///
+    /// Textures are found by their addresses. Where there are none, as in simulators, they are bound: those with masks first.
+    static func metal(isBound: Bool) -> String { (isBound ? "#define BOUND\n" : "") + source }
+
+    private static let source: String = """
+    #include <metal_stdlib>
+    using namespace metal;
+
+    enum { box, gradient, shadow, mask, distances, picture, glass, sky };
+
+    struct Instance {
+        short4 frame;          // left, top, right, bottom, in quarters of a pixel
+        uchar4 color, other;
+        ushort4 source;        // in the atlas: x, y, width, height
+        ushort space;
+        uchar kind, detail;
+        ushort radius, blur;
+    };
+    struct Space { float2 offset; float scale, opacity; float4 clip; float radius, frost; float unused[2]; };
+
+    struct Arguments {
+        const device Instance* instances;
+        const device Space* spaces;
+        const device float4* light;      // the hour, kinds of glass, and glass that runs together
+        float2 size;
+        float grain;                     // pixels of the screen in one that is drawn
+        uint materials, panes, unused;
+    #ifndef BOUND
+        texture2d<half> masks[8];
+        texture2d<half> colors[12];
+        texture2d<half> frosts[3];
+    #endif
+    };
+
+    struct Corner {
+        float4 position [[position]];
+        float2 at;                       // from the middle of a box, or in the atlas
+        half4 color [[flat]];            // premultiplied
+        half4 other [[flat]];
+        float2 extent [[flat]];          // half of its size
+        float4 shape [[flat]];           // radius, border or blur or height, scale, radius of the clip
+        ushort2 which [[flat]];          // kind and page
+        ushort space [[flat]];
+        uint2 pane [[flat]];             // kind of glass, and its place among those that run together, from 1
+    };
+
+    // The shadow of glass: how far it reaches, and where it is, for a height.
+    static float2 fall(float height, const device float4* light) { return -light[0].xy * height * 0.7; }
+
+    vertex Corner loom_vertex(uint v [[vertex_id]], uint n [[instance_id]], constant Arguments& a [[buffer(0)]]) {
+        const device Instance& i = a.instances[n];
+        const device Space& s = a.spaces[i.space];
+        float4 f = float4(i.frame) / 4;
+        float2 unit = float2(v & 1, v >> 1), size = f.zw - f.xy;
+        float blur = float(i.blur) / 4, grow = i.kind == shadow ? blur * 3 : i.kind <= gradient ? 0.5 / s.scale : 0;
+        uint other4 = as_type<uint>(i.other);
+        if (i.kind == glass) {
+            grow = i.detail & 8 ? 0.5 / s.scale : blur * 2.6 + 1;
+            if (other4 >> 16) { grow = max(grow, a.light[a.panes + ((other4 >> 16) - 1) * 5 + 1].y / s.scale + 1); }
+        }
+        float2 p = s.offset + (f.xy + unit * size + (unit * 2 - 1) * grow) * s.scale;
+        p = clamp(p, s.clip.xy, max(s.clip.zw, s.clip.xy));
+
+        Corner c;
+        c.position = float4(p.x / a.size.x * 2 - 1, 1 - p.y / a.size.y * 2, 0, 1);
+        float2 inside = (p - s.offset) / s.scale - f.xy;
+        c.extent = size / 2;
+        c.at = i.kind >= mask && i.kind <= picture ? float2(i.source.xy) + inside * float2(i.source.zw) / max(size, 0.01) : inside - c.extent;
+        half4 color = half4(i.color) / 255, other = half4(i.other) / 255;
+        half opacity = s.opacity;
+        c.color = half4(color.rgb * color.a, color.a) * opacity;
+        c.other = half4(other.rgb * other.a, other.a) * opacity;
+        float range = i.kind == distances ? as_type<float>(i.other) * s.scale : 0;
+        c.shape = float4(min(float(i.radius) / 4, min(c.extent.x, c.extent.y)), i.kind == shadow || i.kind == glass ? blur : i.kind == distances ? range : float(i.detail) / 4, s.scale, s.radius);
+        c.which = ushort2(i.kind, i.kind >= mask ? i.detail : 0);
+        c.pane = uint2(other4 & 0xFFFF, other4 >> 16);
+        c.space = i.space;
+        if (s.opacity <= 0) { c.position = float4(2, 2, 0, 1); }
+        return c;
+    }
+
+    static float rounded(float2 p, float2 extent, float r) {
+        float2 d = abs(p) - extent + r;
+        return length(max(d, 0)) + min(max(d.x, d.y), 0.0) - r;
+    }
+
+    // How much of a blurred step is on one side.
+    static float2 steps(float2 x) {
+        float2 s = sign(x), a = abs(x);
+        x = 1 + (0.278393 + (0.230389 + 0.078108 * (a * a)) * a) * a;
+        x *= x;
+        return s - s / (x * x);
+    }
+    static float gauss(float x, float sigma) { return exp(-(x * x) / (2 * sigma * sigma)) / (2.50662827 * sigma); }
+
+    // A row of the shadow is exact. The rows are added up in four steps.
+    static float blurred(float2 p, float2 extent, float r, float sigma) {
+        sigma = max(sigma, 0.25);
+        float low = p.y - extent.y, high = p.y + extent.y;
+        float start = clamp(-3 * sigma, low, high), end = clamp(3 * sigma, low, high), h = (end - start) / 4, y = start + h / 2, sum = 0;
+        for (int i = 0; i < 4; i++) {
+            float d = min(extent.y - r - abs(p.y - y), 0.0), wide = extent.x - r + sqrt(max(0.0, r * r - d * d));
+            float2 part = 0.5 + 0.5 * steps((p.x + float2(-wide, wide)) * (0.70710678 / sigma));
+            sum += (part.y - part.x) * gauss(y, sigma) * h;
+            y += h;
+        }
+        return sum;
+    }
+
+    // Light in eight bands, as `Spectrum` has it.
+    constant float4 red0 = float4(0.071546, -0.050098, -0.193851, -0.227322), red1 = float4(0.116366, 0.329446, 0.601943, 0.35197);
+    constant float4 green0 = float4(-0.081427, 0.025924, 0.198313, 0.423909), green1 = float4(0.359939, 0.103115, 0.001338, -0.031111);
+    constant float4 blue0 = float4(0.799622, 0.239053, 0.076119, -0.033791), blue1 = float4(-0.046062, -0.019395, -0.012297, -0.003249);
+    constant float4 ofRed0 = float4(0.05616, -0.042194, -0.131971, -0.101876), ofRed1 = float4(0.143053, 0.482872, 0.765458, 0.876889);
+    constant float4 ofGreen0 = float4(-0.061264, 0.334074, 0.78568, 1.05326), ofGreen1 = float4(0.916326, 0.536932, 0.188804, 0.044564);
+    constant float4 ofBlue0 = float4(1.005104, 0.70812, 0.346291, 0.048616), ofBlue1 = float4(-0.059379, -0.019804, 0.045738, 0.078547);
+
+    struct Light { float4 a, b; };
+    static Light light(float3 c) { return { ofRed0 * c.r + ofGreen0 * c.g + ofBlue0 * c.b, ofRed1 * c.r + ofGreen1 * c.g + ofBlue1 * c.b }; }
+    static float3 seen(Light l) { return float3(dot(l.a, red0) + dot(l.b, red1), dot(l.a, green0) + dot(l.b, green1), dot(l.a, blue0) + dot(l.b, blue1)); }
+    static float bright(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
+    static float3 opened(float3 c) { return select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045); }
+    static float3 closed(float3 c) { c = saturate(c); return select(1.055 * pow(c, 1 / 2.4) - 0.055, c * 12.92, c <= 0.0031308); }
+
+    // What a sheet does in four bands: how much passes, and how much comes back. The same as `Sheet`.
+    static void sheet(float4 k, float s, thread float4& passes, thread float4& returns) {
+        float4 a = k + s, b = max(sqrt(k * (k + 2 * s)), 1e-3), x = exp(-b), e = x * x, whole = a * (1 - e) + b * (1 + e);
+        passes = 2 * x * b / whole; returns = s * (1 - e) / whole;
+    }
+
+    // Hides the steps between 8-bit colours.
+    static float noise(float2 p) { return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))) - 0.5; }
+
+    enum { columns = 5, rows = 14 };
+    // The sky at a place, 0 to 1. Between its few colours goes a curve without corners.
+    static float3 heaven(float2 u, const device float4* l) {
+        float2 p = saturate(u) * float2(columns - 1, rows - 1), i = floor(p), f = p - i, g = 1 - f;
+        float2 w[4] = { g * g * g / 6, (3 * f * f * f - 6 * f * f + 4) / 6, (3 * g * g * g - 6 * g * g + 4) / 6, f * f * f / 6 };
+        float3 sum = 0;
+        for (int y = 0; y < 4; y++) {
+            float3 row = 0;
+            int r = clamp(int(i.y) + y - 1, 0, rows - 1) * columns;
+            for (int x = 0; x < 4; x++) { row += w[x].x * l[5 + r + clamp(int(i.x) + x - 1, 0, columns - 1)].rgb; }
+            sum += w[y].y * row;
+        }
+        return sum;
+    }
+    // Makes sure that the ink of the hour, or of a glass, can be read.
+    static float3 readable(float3 c, bool isLight, const device float4* l) {
+        float y = bright(c), least = l[2].z, most = l[2].w;
+        if (isLight) { return y > most ? c * (most / y) : c; }
+        return y < least ? c + (1 - c) * ((least - y) / (1 - y)) : c;
+    }
+
+    // The sky with the sun in it, as it is painted.
+    static float3 air(float2 at, float2 size, const device float4* l) {
+        float2 u = at / size;
+        float far = length((u - l[2].xy) * size / max(size.x, size.y));
+        return readable(heaven(u, l) + l[1].rgb * (0.5 * exp(-far * 14) + 0.16 * exp(-far * 4)), l[0].z == 0, l);
+    }
+
+    struct Edge { float d; float2 n; };
+    static Edge edge(float2 p, float2 extent, float r) {
+        float2 q = abs(p) - extent + r, s = select(float2(-1), float2(1), p >= 0);
+        float2 n = max(q.x, q.y) > 0 ? normalize(max(q, 1e-4)) : q.x > q.y ? float2(1, 0) : float2(0, 1);
+        return { length(max(q, 0)) + min(max(q.x, q.y), 0.0) - r, n * s };
+    }
+
+    struct Body { Edge edge; float4 k0, k1; float s, ink; bool isMine; };
+
+    // Glass that runs together. How near each one is, on a scale that falls off by `e`, says three things at once: where the
+    // common edge is, which way it faces, and how much of whose pigment is there.
+    static Body body(float2 at, uint me, const device float4* panes, const device float4* materials) {
+        const device float4* own = panes + me * 5;
+        int count = own[1].w;
+        float d[9]; float2 n[9]; uint which[9];
+        float least = 1e9; bool isMine = true;
+        for (int i = 0; i <= count; i++) {
+            uint k = i == 0 ? me : uint(i <= 4 ? own[3][i - 1] : own[4][i - 5]);
+            const device float4* p = panes + k * 5;
+            Edge e = edge(at - (p[0].xy + p[0].zw) / 2, (p[0].zw - p[0].xy) / 2, p[1].x);
+            d[i] = e.d; n[i] = e.n; which[i] = uint(p[1].z);
+            least = min(least, e.d);
+            // Each pixel belongs to the nearest, so that none is painted twice.
+            if (i > 0 && (e.d < d[0] || (e.d == d[0] && k < me))) { isMine = false; }
+        }
+        float soft = max(own[1].y / 1.386, 0.01), sum = 0, share = 0;
+        Body b = { { 0, 0 }, 0, 0, 0, 0, isMine };
+        if (!isMine) { return b; }
+        for (int i = 0; i <= count; i++) {
+            // Like exp(-x), and 0 from 2.5 on: who is far away doesn't pull at the edge.
+            float w = pow(saturate(1 - (d[i] - least) / (2.5 * soft)), 2.5), c = pow(w, 0.6);
+            const device float4* m = materials + which[i] * 3;
+            sum += w; b.edge.n += w * n[i];
+            share += c; b.k0 += c * m[0]; b.k1 += c * m[1]; b.s += c * m[2].x; b.ink += c * m[2].y;
+        }
+        b.edge.d = least - soft * log(sum);
+        b.edge.n = length(b.edge.n) > 1e-3 ? normalize(b.edge.n) : 0;
+        b.k0 /= share; b.k1 /= share; b.s /= share; b.ink /= share;
+        // Where they lie side by side, their edge stays straight.
+        Edge hull = edge(at - (own[2].xy + own[2].zw) / 2, (own[2].zw - own[2].xy) / 2, own[1].x);
+        if (hull.d > b.edge.d) { b.edge = hull; }
+        return b;
+    }
+
+    #ifdef BOUND
+    // Simulators can't read what is painted already. There, glass at rest takes the light of the sky, whatever is behind it.
+    #define UNDER
+    #define TEXTURES , array<texture2d<half>, 8> masks [[texture(0)]], array<texture2d<half>, 12> colors [[texture(8)]], array<texture2d<half>, 3> frosts [[texture(20)]]
+    #else
+    #define UNDER , half4 under [[color(0)]]
+    #define TEXTURES
+    #endif
+    fragment half4 loom_fragment(Corner c [[stage_in]] UNDER, constant Arguments& a [[buffer(0)]] TEXTURES) {
+    #ifndef BOUND
+        constant auto& masks = a.masks;
+        constant auto& colors = a.colors;
+        constant auto& frosts = a.frosts;
+    #endif
+        constexpr sampler smooth(coord::pixel, filter::linear, address::clamp_to_edge);
+        constexpr sampler wide(coord::normalized, filter::linear, address::clamp_to_edge);
+        half4 out;
+        float2 at = c.position.xy * a.grain;
+    #ifdef BOUND
+        half4 under = 0;
+        if (c.which.x == glass) { under = half4(half3(closed(air(at, a.size, a.light))), 1); }
+    #endif
+        switch (c.which.x) {
+        case mask: {
+            // Four looks between pixels see all sixteen that a small pixel covers.
+            half m = a.grain == 1 ? masks[c.which.y].sample(smooth, c.at).r
+                : (masks[c.which.y].sample(smooth, c.at + float2(-1, -1)).r + masks[c.which.y].sample(smooth, c.at + float2(1, -1)).r + masks[c.which.y].sample(smooth, c.at + float2(-1, 1)).r + masks[c.which.y].sample(smooth, c.at + 1).r) / 4;
+            out = c.color * m;
+            break;
+        }
+        case picture: out = colors[c.which.y].sample(smooth, c.at) * c.color.a; break;
+        case distances: out = c.color * half(saturate((float(masks[c.which.y].sample(smooth, c.at).r) * 255 - 128) / 127 * c.shape.y / a.grain + 0.5)); break;
+        case shadow: out = c.color * half(blurred(c.at, c.extent, c.shape.x, c.shape.y)); break;
+        case sky: {
+            out = half4(half3(closed(air(at, a.size, a.light)) + noise(at) / 255), 1);
+            break;
+        }
+        case glass: {
+            const device float4* light0 = a.light;
+            const device float4* materials = a.light + a.materials;
+            const device float4* own = materials + c.pane.x * 3;
+            Body b;
+            if (c.pane.y) {
+                b = body(at, c.pane.y - 1, a.light + a.panes, materials);
+                if (!b.isMine) { discard_fragment(); return 0; }
+            } else {
+                b = { edge(c.at, c.extent, c.shape.x), own[0], own[1], own[2].x, own[2].y, true };
+                b.edge.d *= c.shape.z;
+            }
+            bool isHollow = c.which.y & 8, isLight = b.ink > 0.5, isDay = light0[0].z > 0;
+            float d = b.edge.d, height = c.shape.y * c.shape.z, cover = saturate(0.5 - d / a.grain);
+            float2 sun = light0[0].xy;
+            float3 behind = opened(float3(under.rgb));
+
+            // Its shadow lies away from the sun, and has some of the colour that comes through.
+            float4 pass0, pass1, back0, back1;
+            float dark = 0;
+            if (cover < 1 && !isHollow) {
+                sheet(b.k0, b.s, pass0, back0); sheet(b.k1, b.s, pass1, back1);
+                float3 tint = max(seen({ pass0, pass1 }), 0);
+                float2 q = fall(height, light0);
+                float far = d + dot(b.edge.n, -q), wide = height * 0.85 + 0.5;
+                dark = (isDay ? 0.34 : 0.5) * (1 - smoothstep(-wide, wide, far)) + 0.12 * (1 - smoothstep(-1.0, wide * 0.4, d));
+                behind *= 1 - dark * (1 - tint / max(max(tint.r, max(tint.g, tint.b)), 1e-3) * 0.35);
+            }
+            float3 result = behind;
+            if (cover > 0) {
+                float3 from = opened(float3(under.rgb));
+                float s = b.s, bevel = clamp(height * 0.9, 1.5, 9.0 * max(c.shape.z, 1.0) * 2), rim = saturate(1 + d / bevel), bend = rim * rim * rim;
+                uint frost = uint(a.spaces[c.space].frost);
+                if ((c.which.y & 1) && frost > 0) {
+                    // Bent at the rim, as by a drop.
+                    float4 f = float4(frosts[frost - 1].sample(wide, (at - b.edge.n * bend * bevel * 1.6) / a.size));
+                    from = f.rgb;
+                    // The more there is going on behind it, the milkier it gets.
+                    float busy = sqrt(max(f.a - bright(from) * bright(from), 0.0));
+                    s += busy * 5 + 0.15;
+                } else if (bend > 0 && !isHollow) {
+                    // Behind it is mostly sky, and what that is elsewhere is known.
+                    float2 u = at / a.size;
+                    from = max(from + heaven(u - b.edge.n * bend * 0.12, light0) - heaven(u, light0), 0);
+                }
+                sheet(b.k0, s, pass0, back0); sheet(b.k1, s, pass1, back1);
+                Light l = light(from);
+                float3 lit = seen({ pass0 * l.a + back0 * light0[3], pass1 * l.b + back1 * light0[4] });
+                if (c.which.y & 2) { lit += isLight ? 0.05 : 0.06; }
+                if (c.which.y & 4) { lit *= 0.86; }
+                // Its edge faces the light on one side and not on the other. In a hollow, it is the other way round.
+                float facing = dot(b.edge.n, sun) * (isHollow || (c.which.y & 4) ? -1 : 1);
+                float3 shine = mix(float3(isDay ? 1.0 : 0.55), light0[1].rgb, 0.5 * saturate(max(light0[1].r, light0[1].b)));
+                lit += shine * bend * max(facing, 0.0) * (isDay ? 0.22 : 0.07);
+                lit *= 1 - bend * max(-facing, 0.0) * (isHollow ? 0.35 : 0.2);
+                lit = max(lit, 0);
+                lit = mix(readable(lit, false, light0), readable(lit, true, light0), b.ink);
+                // A thin line of light runs along it, brightest towards the sun, and weaker where it leaves on the other side.
+                float line = smoothstep(-2.2, -0.6, d) * (isHollow ? 0.35 : 1);
+                float glint = 0.16 + 0.6 * pow(max(facing, 0.0), 2.0) + 0.22 * pow(max(-facing, 0.0), 2.0);
+                lit = mix(lit, max(lit, shine * (isDay ? 1.0 : 0.75)), line * glint * (isLight && isDay ? 0.7 : 1));
+                result = mix(behind, lit, cover);
+            }
+            out = half4(half3(closed(result) + noise(at) / 255), 1);
+    #ifdef BOUND
+            out = half4(out.rgb * half(cover), half(cover + dark * (1 - cover)));
+    #endif
+            break;
+        }
+        default: {
+            float d = rounded(c.at, c.extent, c.shape.x) * c.shape.z;
+            half4 fill = c.color;
+            if (c.which.x == gradient) { fill = mix(c.color, c.other, half(saturate(c.at.y / (2 * c.extent.y) + 0.5))); }
+            else if (c.shape.y > 0) {
+                half edge = saturate(d + c.shape.y * c.shape.z + 0.5);
+                fill = fill * (1 - c.other.a * edge) + c.other * edge;
+            }
+            out = fill * half(saturate(0.5 - d / a.grain));
+        }
+        }
+    #ifdef BOUND
+        if (c.which.x == glass) { out *= c.color.a; }
+        if (c.shape.w > 0) {
+            float4 k = a.spaces[c.space].clip;
+            out *= half(saturate(0.5 - rounded(at - (k.xy + k.zw) / 2, (k.zw - k.xy) / 2, c.shape.w) / a.grain));
+        }
+        return out;
+    #else
+        // Glass knows what it is over. It shows as much as its space does.
+        if (c.which.x == glass) { half o = c.color.a; out = half4(mix(under.rgb, out.rgb, o), 1); }
+        if (c.shape.w > 0) {
+            float4 k = a.spaces[c.space].clip;
+            half inside = half(saturate(0.5 - rounded(at - (k.xy + k.zw) / 2, (k.zw - k.xy) / 2, c.shape.w) / a.grain));
+            if (c.which.x == glass) { return half4(mix(under.rgb, out.rgb, inside), 1); }
+            out *= inside;
+        }
+        return out + under * (1 - out.a);
+    #endif
+    }
+
+    // MARK: - Frost
+
+    struct BlurArguments {
+        float2 step;                     // from one pixel to the next, along the way in which it is blurred
+        float sigma; uint isFirst;
+    #ifndef BOUND
+        texture2d<half> from;
+    #endif
+    };
+    struct Whole { float4 position [[position]]; float2 at; };
+    vertex Whole loom_whole(uint v [[vertex_id]]) {
+        float2 u = float2(v & 1, v >> 1);
+        return { float4(u.x * 2 - 1, 1 - u.y * 2, 0, 1), u };
+    }
+    // Colours become light on the way. Next to them is the square of how bright it is: its mean, less the square of the mean, tells how much is going on there.
+    fragment half4 loom_blur(Whole c [[stage_in]], constant BlurArguments& a [[buffer(0)]]
+    #ifdef BOUND
+        , texture2d<half> from [[texture(0)]]
+    #endif
+    ) {
+    #ifndef BOUND
+        texture2d<half> from = a.from;
+    #endif
+        constexpr sampler wide(coord::normalized, filter::linear, address::clamp_to_edge);
+        float4 sum = 0; float all = 0;
+        int n = min(int(ceil(a.sigma * 1.4)), 14);
+        for (int i = -n; i <= n; i++) {
+            float x = i * 2 + 0.5, w = exp(-x * x / (2 * a.sigma * a.sigma));
+            float4 t = float4(from.sample(wide, c.at + a.step * x));
+            if (a.isFirst) { t.rgb = opened(t.rgb); float y = bright(t.rgb); t.a = y * y; }
+            sum += t * w; all += w;
+        }
+        return half4(sum / all);
+    }
+    """
+}

@@ -1,0 +1,154 @@
+# Design
+
+Loom is one way to write a user interface for the Mac, iPhone, iPad and Vision Pro, for people and for programs that act for them. "Loom" is a working name.
+
+## One tree, five readers
+
+There is one tree of elements. Data flow, layout, drawing, accessibility and agents all read the same nodes. Nothing is described twice, so what an agent sees can't differ from what is on the screen.
+
+    state ──► parts ──► tree ──► boxes ──► instances ──► one draw
+                         │
+                         └──► outline ──► VoiceOver, agents, tests
+
+Each arrow is an incremental computation. What it costs is measured in what has changed, not in what there is.
+
+| Step | What has changed | Cost |
+|---|---|---|
+| State to parts | cells that were written, unless the value is the same | edges to who has read them |
+| Parts to tree | parts that read one of these | elements in these parts |
+| Tree to boxes | boxes with other content or style, up to where sizes are as before | their siblings and ancestors |
+| Boxes to instances | what looks different or has moved | copies, without asking the text again |
+| Instances to the GPU | the range that was touched | bytes |
+
+## Written like immediate mode, kept like retained mode
+
+An element is a call, not a value:
+
+    ui.column(.gap(8)) { ui in
+        ui.text("\(ui[count])")
+        if ui[count] > 9 { ui.text("That's a lot") }
+        ui.button("Add") { edit in edit[count] += 1 }
+    }
+
+- `if`, `for`, `guard` and functions are those of Swift. Views with a body are a layer on top, see below.
+- An element is known by where it is called (line and column), and in loops also by an `id`. An `if` that comes true doesn't give the elements after it another identity.
+- Calls go along the children there are, with a cursor. Where nothing was added or removed, finding a node is one comparison. There is no tree to build and none to compare.
+- A `part` is what runs again by itself. It remembers which cells it has read.
+
+## Views
+
+`LoomViews` is written as SwiftUI is, and does something else. A `View` makes calls like the ones above: its body is asked for, its elements are made or found, and the value is thrown away. No tree of views is kept, and none is compared.
+
+- Each view with a body is a part. What its body reads is noted, so a change runs that body and no other. A view that is `Hashable` and the same as before is skipped when what is around it runs. State is never a difference, and a binding only if it leads elsewhere.
+- `@State` is a cell that is kept at the view's element. The property finds it before the body is asked for. In a `Hashable` view, no reflection is needed for that: the compiler has written a function that visits each property, the one that hashes them, and state answers when it is visited.
+- A tab, or a page under another one, stays as it is while it isn't shown. It has its state, and is neither laid out, painted nor told to anybody.
+- What is written in an action is one edit. It is seen at once and undone at once.
+- Modifiers share one element as long as they fit into it: `.padding().glass()` is one box, `.glass().padding()` two.
+- Whether something wants all the room is handed up as far as needed, without running anybody.
+
+## Light
+
+There is one light: that of the sky at this moment. The place is that of the time zone's city, so nobody is asked for permission. From the sun's height, a model of the atmosphere (air, haze and ozone, in eight bands of wavelength) gives 70 colours of the sky, the light that lies on things, and where it comes from. The GPU draws a smooth sky from these. A minute later it is another one, for which no element is made again.
+
+How bright the sky is isn't physics. It is held where ink can be read: by day it is never darker than 0.40, else never brighter than 0.104. The day begins when the sun is one degree up.
+
+**Glass is a pigment.** It has an absorption for each band and a scattering. From these follows what a sheet lets through and what it throws back (Kubelka and Munk, 1931):
+
+    seen = passes · behind + returns · ambient
+
+- *One over the other*: the light goes through both. Cyan on yellow is green, since only green gets through.
+- *On one level* (`merges`, `GlassGroup`): pieces that are near are one body. How near each is says at once where the common edge is, which way it faces, and how much of whose pigment is there. Pigments are mixed before the light is, so blue and yellow make green, and not grey. To split and to merge takes no animation: it follows from where things are.
+- *Eight bands* are enough: against 38, mixtures are off by 0.26 on average (OKLab, times 100), layers by 0.19. Mixing red, green and blue directly is off by 10.
+
+**Frost.** Glass that lies on the page reads what is behind it from the tile that is being painted. That costs no copy. Only glass that floats over something with edges looks at a picture of what is behind, a quarter as wide and high and blurred. The picture also holds the mean of the squared brightness, which tells how busy it is there. The busier, the milkier the glass.
+
+**Contrast.** Every pixel of glass goes through a last step that holds it to the limits above, so ink on it is always readable. It is tested with random glass over black and white texts, at eleven heights of the sun, against 4.5 to 1 for the faintest ink there is.
+
+**Edges.** They catch light on the side of the sun and lose it on the other. The shadow falls away from the sun, and has some of the glass's colour.
+
+## State
+
+`Cell` is a value that others depend on, `Rule` one that is computed from others. Writes go through an `Edit`: all of a change is seen at once, by everybody. An edit knows who made it, and can be undone.
+
+Any number of windows can read a cell. Each has a graph of its own; a change that is made in one is put into the mailbox of the others.
+
+Writing marks what may be out of date. Reading finds out whether it is: a rule with the same result as before stops the change there.
+
+## Layout
+
+Four sweeps over the tree, always: how wide things want to be (up), how wide they are (down), how high they want to be (up), how high and where they are (down). No element is asked twice, so nested stacks don't take longer than flat ones. There are no equations to solve. Rooms are shared by *levelling*: the largest give way first, and the smallest grow first.
+
+Each box keeps a list of the children in which something has changed. A sweep follows these lists, so one row among 10,000 is found without looking at the others, and the list ends where a size comes out as before.
+
+A choice between layouts (`first`, `ViewThatFits`) is made in the second sweep: the first alternative whose natural width fits is taken, or else the last. Solvers for such either-or constraints search, since anything may depend on anything there. Here a choice depends only on a width that is known by then, so there is nothing to search. All alternatives are there; going from one to another makes no element.
+
+What is laid out goes by the room there is: `ui.isNarrow` says whether there is room for only one thing at a time. No program has to ask for the platform.
+
+Texts are measured in one batch between the second and the third sweep.
+
+## Drawing
+
+Everything is an instance of 32 bytes, in the order in which it is painted, and all of it is one draw. Apple's GPUs sort triangles into tiles and keep a tile's pixels on the chip; one pass with no switches of state is what suits them. Shaders blend by themselves, as they can read what is there.
+
+An instance is in a *space*: an offset, a scale, an opacity and a clip, in a table of its own. To scroll or to animate is to write 48 bytes. The instances stay as they are.
+
+Instances are kept from frame to frame. A node knows which are its own, relative to its parent, so that a part of the list can be copied or moved without visiting the nodes in it.
+
+Places in a space have 16 bits. What scrolls far is counted from another corner before they run out, and rows of a list from a box that is near them, so that the millionth row is as sharp as the first.
+
+Photos and drawings are in the atlas too, on pages of their own. A photo is kept in the size nearest to the one it is shown in, a drawing as a list of strokes, so that one that is the same as before isn't painted again. Boxes, circles and capsules need no picture: the shader knows their shape.
+
+Glyphs are found in an atlas by the address of its textures. Devices that have no such addresses, which are the simulators, get a variant of the shader with bound textures. They can't read what is painted either: there, glass at rest takes the light of the sky.
+
+## Motion
+
+A motion is a function of time: a spring that began somewhere with some speed. A frame that is late shows where things are by then, and nothing is simulated step by step. Without anything to do there are no frames.
+
+## Who draws
+
+The program draws its own window, into one layer. The system's window server puts that on the screen with the others. There is no server of our own: it would need a second tree and messages between the two, and the drawing of a frame costs the program some microseconds.
+
+What a server of its own is good for is that things go on moving while the program is busy. Here they don't yet: frames are made on the main thread. The way there is short, as motions are functions of time and an animation touches nothing but the table of spaces: a second thread could be given that table, the motions, and the last instances, and draw from them until there is news. It would only be awake while something moves.
+
+## What it stands on
+
+Of others, only what the system alone can do: windows, events, input methods and accessibility (AppKit, UIKit), the GPU (Metal), and the layer that is shown (QuartzCore). Text, pictures, paths, layout, drawing, light and data flow are our own.
+
+Three more could be replaced and aren't. Foundation tells the time, the time zone and the languages, and AppKit brings it along in any case. Network and Dispatch are the socket for agents. In plain C calls that socket would need unsafe pointers, and with these it needs none.
+
+## Agents
+
+An outline is an immutable picture of the tree at an epoch. All who read share it, on any thread, without a lock on the interface. Each node knows the epoch in which it or something in it last changed: "what is new since 41?" costs as much as the answer is long.
+
+Commands name a node and an action. They are put in one order, and applied together in a frame. A command may say up to which epoch its sender has read; it is refused if the node has changed since. What can't be taken back asks for a confirmation.
+
+An outline discloses step by step: windows, then what is in them, then more of that. A list with a million rows tells how many there are, and describes the ones asked for without showing them.
+
+## Modules
+
+| | |
+|---|---|
+| `LoomFlow` | cells, rules, edits |
+| `LoomLayout` | boxes |
+| `LoomLight` | the sun, the sky, spectra, pigments |
+| `Loom` | elements, text, events, spaces, the outline |
+| `LoomGPU` | the shader and what goes to it |
+| `LoomAgents` | outlines and commands as text |
+| `LoomViews` | views with a body, state and bindings |
+| `LoomApple` | windows, input, accessibility, a socket for agents |
+
+All but the last two are Embedded Swift. Views need a main actor, which that doesn't have. Only the last one knows a platform, and has unsafe code: five calls into AppKit and UIKit.
+
+## How it is tested
+
+What is kept has to be as good as new. The main test makes random changes to an interface, and after each compares it with one that was made from nothing: every instance and every element of the outline. The same is done for layouts, for rules, for finding what is under the pointer, and for pixels from the GPU.
+
+Everything else is said in the language of agents, without a window.
+
+## What was tried otherwise
+
+- *Constraints*, as in Cassowary: more general, and the time depends on how they are connected. What interfaces need can be said with rows, columns, grids and weights, in four sweeps.
+- *Comparing trees of values*: needs an allocation or a type for each element, and a second tree. Here the calls are the comparison.
+- *A copy of the screen behind each piece of glass*: is what makes glass expensive. Reading the tile gives the same for all that lies flat.
+- *Modes for light and dark*: two designs, neither of which fits the room one is in.
+- *Layout on the GPU*: a frame's worth of changes is a few boxes. Sending them there and waiting takes longer than doing them.

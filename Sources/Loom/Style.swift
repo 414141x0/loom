@@ -1,0 +1,204 @@
+// Loom/Style.swift
+// What an element looks like, and how much room it takes.
+
+import LoomLight
+public import LoomLayout
+
+/// A colour in sRGB with its opacity, in four bytes.
+public struct Color: Equatable, Hashable, BitwiseCopyable, Sendable {
+    /// Red in the lowest byte, then green, blue and opacity.
+    public var bits: UInt32
+    public init(bits: UInt32) { self.bits = bits }
+    public init(_ red: Float, _ green: Float, _ blue: Float, _ opacity: Float = 1) {
+        func byte(_ v: Float) -> UInt32 { UInt32(min(max(v, 0), 1) * 255 + 0.5) }
+        bits = byte(red) | byte(green) &<< 8 | byte(blue) &<< 16 | byte(opacity) &<< 24
+    }
+    /// 0xRRGGBB
+    public init(_ hex: UInt32) { bits = (hex &>> 16 & 0xFF) | (hex & 0xFF00) | (hex & 0xFF) &<< 16 | 0xFF00_0000 }
+    public static let clear = Color(bits: 0), black = Color(0), white = Color(0xFFFFFF)
+
+    public var opacity: Float { Float(bits &>> 24) / 255 }
+    /// In linear sRGB.
+    var linear: SIMD3<Float> { SIMD3(LoomLight.linear(fromSRGB: Float(bits & 255) / 255), LoomLight.linear(fromSRGB: Float(bits &>> 8 & 255) / 255), LoomLight.linear(fromSRGB: Float(bits &>> 16 & 255) / 255)) }
+    public var isClear: Bool { bits &>> 24 == 0 }
+    public func opacity(_ v: Float) -> Color { Color(bits: bits & 0xFF_FFFF | UInt32(min(max(opacity * v, 0), 1) * 255 + 0.5) &<< 24) }
+}
+
+public struct Shadow: Equatable, BitwiseCopyable, Sendable {
+    public var color: Color, blur: Float, y: Float
+    public init(_ color: Color = Color(0, 0, 0, 0.2), blur: Float = 12, y: Float = 4) { self.color = color; self.blur = blur; self.y = y }
+}
+
+/// A sheet of coloured glass: what lets the light of the hour through, throws some of it back, and has an edge that catches it.
+///
+/// Over other glass, both colour what is behind. Over texts and pictures it frosts by itself, the more the busier it is there.
+/// Whatever is behind it, the ink on it can be read: that is seen to for each pixel.
+public struct Glass: Equatable, Hashable, BitwiseCopyable, Sendable {
+    /// What it would look like if it were very thick.
+    public var color: Color
+    /// How much colour there is in it. 0 is window glass.
+    public var depth: Float
+    /// How milky it is. 0 is clear, 2 hides nearly everything.
+    public var frost: Float
+    /// How far it stands out, in points. Less than 0 is a hollow.
+    public var height: Float
+    public init(_ color: Color = .white, depth: Float = 1, frost: Float = 0.5, height: Float = 4) { self.color = color; self.depth = depth; self.frost = frost; self.height = height }
+
+    /// For things to lie on.
+    public static let sheet = Glass(frost: 0.35, height: 5)
+    /// For things that float over others.
+    public static let floating = Glass(frost: 0.7, height: 14)
+    /// For what is filled in.
+    public static let hollow = Glass(frost: 0.12, height: -2)
+    /// For what is taken by a finger.
+    static let knob = Glass(frost: 1.6, height: 4)
+    /// The same in a colour.
+    public static func tinted(_ c: Color) -> Glass { Glass(c, depth: 1.3, frost: 1, height: 4) }
+    public func height(_ v: Float) -> Glass { var g = self; g.height = v; return g }
+    public func frost(_ v: Float) -> Glass { var g = self; g.frost = v; return g }
+
+    var pigment: Pigment {
+        let p = Pigment(masstone: color.linear)
+        return Pigment(absorption: p.absorption * max(depth, 0), scattering: max(frost, 0))
+    }
+    /// Whether what is written on it is written in light ink. By night, everything is. By day, what is on dark glass.
+    func hasLightInk(isDay: Bool) -> Bool { !isDay || Sheet(pigment).seen(over: Spectrum(repeating: 0.5), in: Spectrum(repeating: 0.93)).luminance < 0.19 }
+}
+
+/// What is drawn for an element itself.
+struct Look: Equatable, BitwiseCopyable, Sendable {
+    var fill = Color.clear, fillBelow: Color?
+    /// While the pointer is over it, and while it is pressed.
+    var hoverFill: Color?, pressFill: Color?
+    var border = Color.clear, borderWidth: Float = 0
+    var radius: Float = 0
+    /// Only as large as the largest circle in it.
+    var isCircle = false
+    var shadow: Shadow?
+    var clips = false
+    var glass: Glass?
+    /// How near glass in it has to be to run together, in points.
+    var reach: Float = 0
+}
+
+/// How an element is arranged and drawn. Styles are written as a chain:
+///
+///     ui.row(.gap(8).padding(12).fill(ui.theme.surface).radius(10)) { ui in … }
+public struct Style: Equatable, BitwiseCopyable, Sendable {
+    public var box = BoxStyle()
+    var look = Look()
+    /// How it moves when its place changes.
+    var motion: Spring?
+    var opacity: Float = 1
+    /// Whether it takes all the room there is if something in it does.
+    package var hugs = false
+    /// Whether it is only there to hold something: glass in it is on the level of what is around it.
+    package var isWrapper = false
+    /// Whether children are in a row or so was said here, not by the element.
+    public init() {}
+    public static let plain = Style()
+
+    @inline(__always) private func with(_ change: (inout Style) -> Void) -> Style { var s = self; change(&s); return s }
+
+    // MARK: - Room
+
+    /// Between children, and between lines of them.
+    public func gap(_ v: Float) -> Style { with { $0.box.gap = v; $0.box.lineGap = v } }
+    public func gap(_ v: Float, lines: Float) -> Style { with { $0.box.gap = v; $0.box.lineGap = lines } }
+    public func padding(_ v: Float) -> Style { with { $0.box.padding = Edges(v) } }
+    public func padding(_ x: Float, _ y: Float) -> Style { with { $0.box.padding = Edges(across: x, along: y) } }
+    public func padding(_ e: Edges) -> Style { with { $0.box.padding = e } }
+    public func width(_ v: Length) -> Style { with { $0.box.width = v } }
+    public func width(_ v: Float) -> Style { width(.points(v)) }
+    public func height(_ v: Length) -> Style { with { $0.box.height = v } }
+    public func height(_ v: Float) -> Style { height(.points(v)) }
+    public func size(_ w: Float, _ h: Float) -> Style { width(w).height(h) }
+    /// Takes all the room that there is.
+    public func fills() -> Style { width(.fill).height(.fill) }
+    public func minimum(width: Float = 0, height: Float = 0) -> Style { with { $0.box.minimum = SIMD2(width, height) } }
+    public func maximum(width: Float = .infinity, height: Float = .infinity) -> Style { with { $0.box.maximum = SIMD2(width, height) } }
+    /// Width by height.
+    public func aspect(_ v: Float) -> Style { with { $0.box.aspect = v } }
+
+    /// Where children go along the arrangement if there is room left.
+    public func justify(_ a: Alignment) -> Style { with { $0.box.justify = a } }
+    /// Where children go across the arrangement.
+    public func align(_ a: Alignment) -> Style { with { $0.box.align = a } }
+    /// In a parent with a `free` arrangement.
+    public func place(_ x: Float, _ y: Float) -> Style { with { $0.box.place = SIMD2(x, y) } }
+
+    /// Moves it from where it belongs. The others don't make room for it.
+    public func shift(_ x: Float, _ y: Float) -> Style { with { $0.box.shift = SIMD2(x, y) } }
+
+    // MARK: - Look
+
+    public func fill(_ c: Color) -> Style { with { $0.look.fill = c } }
+    /// From one colour at the top to another at the bottom.
+    public func fill(_ top: Color, _ bottom: Color) -> Style { with { $0.look.fill = top; $0.look.fillBelow = bottom } }
+    public func hover(_ c: Color) -> Style { with { $0.look.hoverFill = c } }
+    public func pressed(_ c: Color) -> Style { with { $0.look.pressFill = c } }
+    /// Makes it a sheet of glass.
+    public func glass(_ g: Glass = .sheet) -> Style { with { $0.look.glass = g } }
+    /// Glass directly in it is of one liquid: where two are nearer than this, they run together, and their colours mix as paint does.
+    public func merges(_ reach: Float = 10) -> Style { with { $0.look.reach = reach } }
+    public func border(_ c: Color, _ width: Float = 1) -> Style { with { $0.look.border = c; $0.look.borderWidth = width } }
+    public func radius(_ v: Float) -> Style { with { $0.look.radius = v } }
+    /// The largest circle for which there is room, whatever the box.
+    public func circle() -> Style { with { $0.look.isCircle = true; $0.look.radius = 1e4 } }
+    public func shadow(_ s: Shadow = Shadow()) -> Style { with { $0.look.shadow = s } }
+    /// Doesn't let anything show outside of it.
+    public func clipped() -> Style { with { $0.look.clips = true } }
+    public func opacity(_ v: Float) -> Style { with { $0.opacity = v } }
+    /// Glides to where it belongs when that is somewhere else than before.
+    public func moves(_ s: Spring = .smooth) -> Style { with { $0.motion = s } }
+
+    func arranged(_ a: Arrangement, justify: Alignment? = nil, align: Alignment? = nil) -> Style {
+        with { s in
+            s.box.arrangement = a
+            if let justify, s.box.justify == .start { s.box.justify = justify }
+            if let align, s.box.align == .start { s.box.align = align }
+        }
+    }
+}
+
+// The same, to start a chain with.
+extension Style {
+    public static func gap(_ v: Float) -> Style { plain.gap(v) }
+    public static func padding(_ v: Float) -> Style { plain.padding(v) }
+    public static func padding(_ x: Float, _ y: Float) -> Style { plain.padding(x, y) }
+    public static func width(_ v: Length) -> Style { plain.width(v) }
+    public static func width(_ v: Float) -> Style { plain.width(v) }
+    public static func height(_ v: Length) -> Style { plain.height(v) }
+    public static func height(_ v: Float) -> Style { plain.height(v) }
+    public static func size(_ w: Float, _ h: Float) -> Style { plain.size(w, h) }
+    public static func fills() -> Style { plain.fills() }
+    public static func minimum(width: Float = 0, height: Float = 0) -> Style { plain.minimum(width: width, height: height) }
+    public static func maximum(width: Float = .infinity, height: Float = .infinity) -> Style { plain.maximum(width: width, height: height) }
+    public static func justify(_ a: Alignment) -> Style { plain.justify(a) }
+    public static func align(_ a: Alignment) -> Style { plain.align(a) }
+    public static func place(_ x: Float, _ y: Float) -> Style { plain.place(x, y) }
+    public static func fill(_ c: Color) -> Style { plain.fill(c) }
+    public static func fill(_ top: Color, _ bottom: Color) -> Style { plain.fill(top, bottom) }
+    public static func border(_ c: Color, _ width: Float = 1) -> Style { plain.border(c, width) }
+    public static func glass(_ g: Glass = .sheet) -> Style { plain.glass(g) }
+    public static func merges(_ reach: Float = 10) -> Style { plain.merges(reach) }
+    public static func radius(_ v: Float) -> Style { plain.radius(v) }
+    public static func opacity(_ v: Float) -> Style { plain.opacity(v) }
+    public static func moves(_ s: Spring = .smooth) -> Style { plain.moves(s) }
+}
+
+/// The colours of an interface. Those of texts and lines follow from the glass they are on and the hour.
+public struct Theme: Equatable, BitwiseCopyable, Sendable {
+    /// Whether ink is light here.
+    public private(set) var isLight: Bool
+    public var accent = Color(0x2F6FED), danger = Color(0xD1343A)
+    init(isLight: Bool, accent: Color, danger: Color) { self.isLight = isLight; self.accent = accent; self.danger = danger }
+
+    public var text: Color { isLight ? Color(0xF7F8FA) : Color(0x12141A) }
+    /// As faint as it may be to be read everywhere.
+    public var secondary: Color { text.opacity(isLight ? 0.84 : 0.76) }
+    public var separator: Color { text.opacity(0.14) }
+    /// What lies under the pointer, and what is pressed.
+    public var hover: Color { text.opacity(0.08) }
+    public var press: Color { text.opacity(0.16) }
+}
