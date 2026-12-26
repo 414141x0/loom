@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <crt_externs.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -160,6 +161,14 @@ static inline long sys_zone_offset(void) {
     time_t now = time(NULL);
     struct tm t;
     return localtime_r(&now, &t) ? t.tm_gmtoff - (t.tm_isdst > 0 ? 3600 : 0) : 0;
+}
+/// A word this program was started with. Returns its length, or -1 after the last.
+static inline long sys_argument(int i, void *__sized_by(room) p __noescape, long room) {
+    if (i >= *_NSGetArgc()) return -1;
+    const char *word = (*_NSGetArgv())[i];
+    long n = (long)strlen(word);
+    memcpy(p, word, (size_t)(n < room ? n : room));
+    return n;
 }
 static inline bool sys_is_running(int32_t id) { return kill(id, 0) == 0 || errno == EPERM; }
 static inline int sys_cores(void) { return (int)sysconf(_SC_NPROCESSORS_ONLN); }

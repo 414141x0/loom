@@ -24,6 +24,16 @@ func ask(_ line: String, _ program: Meeting.Program, _ client: inout LineClient)
     Process.fail("\(program.name) has ended")
 }
 
+/// Asks each line of the input.
+func answerInput(_ program: Meeting.Program, _ client: inout LineClient) {
+    var input = Lines(.input)
+    while let line = input.next() {
+        if line.isEmpty { continue }
+        _ = ask(line, program, &client)
+        Descriptor.output.write("\n")
+    }
+}
+
 /// Puts quotes around what a shell has taken them from.
 func quoted(_ word: String) -> String {
     guard word.isEmpty || word.utf8.contains(where: { $0 == 0x20 || $0 == 0x22 || $0 == 0x0A }) else { return word }
@@ -38,7 +48,7 @@ func quoted(_ word: String) -> String {
     return s + "\""
 }
 
-let words = Array(CommandLine.arguments.dropFirst()), programs = Meeting.programs
+let words = Array(Process.arguments.dropFirst()), programs = Meeting.programs
 guard let name = words.first else {
     if programs.isEmpty { print("No program lets agents in. One that uses Loom does with Program.run(…, agents: .allowed).") }
     for p in programs { print("\(p.name) (\(p.id))") }
@@ -53,8 +63,4 @@ let wanted = name.lowercased()
 let program = programs.first { $0.name.lowercased() == wanted || String($0.id) == wanted } ?? programs.first { $0.name.lowercased().hasPrefix(wanted) }
 guard let program, var client = LineClient(program.path) else { Process.fail("\(name) doesn't run, or doesn't let agents in") }
 if words.count > 1 { Process.end(ask(words.dropFirst().map(quoted).joined(separator: " "), program, &client)) }
-while let line = readLine() {
-    if line.isEmpty { continue }
-    _ = ask(line, program, &client)
-    Descriptor.output.write("\n")
-}
+answerInput(program, &client)

@@ -76,12 +76,22 @@ public enum Files {
         return bytes.prefix(max(n, 0)).split(separator: 0).map { String(decoding: $0, as: UTF8.self) }.filter { $0 != "." && $0 != ".." }.sorted()
     }
     /// The folder for files that needn't last, with a `/` at its end.
-    public static var temporaryFolder: String { text { max(sys_temporary_folder(&$0) - 1, 0) } ?? "/tmp/" }
+    public static var temporaryFolder: String {
+        guard let folder = text({ sys_temporary_folder(&$0) - 1 }), !folder.isEmpty else { return "/tmp/" }
+        return folder
+    }
 
-    private static func text(_ fill: (inout MutableRawSpan) -> Int) -> String? {
-        var bytes = [UInt8](repeating: 0, count: 1024), s = bytes.mutableSpan
+}
+
+/// A text that the system writes into the room it is given. It says how long it is, which may be more than that.
+func text(_ fill: (inout MutableRawSpan) -> Int) -> String? {
+    var bytes = [UInt8](repeating: 0, count: 256)
+    while true {
+        var s = bytes.mutableSpan
         var b = s.mutableBytes
         let n = fill(&b)
-        return n > 0 && n <= bytes.count ? String(decoding: bytes.prefix(n), as: UTF8.self) : nil
+        if n < 0 { return nil }
+        if n < bytes.count { return String(decoding: bytes.prefix(n), as: UTF8.self) }
+        bytes = [UInt8](repeating: 0, count: max(n + 1, bytes.count * 2))
     }
 }

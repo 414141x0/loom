@@ -49,4 +49,9 @@ public struct LineReader: Sendable {
         }
         return rest.count <= limit
     }
+    /// What has come after the last line, once there is no more.
+    public mutating func finish() -> String? {
+        defer { rest = [] }
+        return rest.isEmpty ? nil : String(decoding: rest, as: UTF8.self)
+    }
 }

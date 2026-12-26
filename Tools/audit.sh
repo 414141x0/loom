@@ -1,27 +1,33 @@
 #!/bin/zsh
-# Compiles every module that doesn't know a platform as Embedded Swift, with strict memory safety and warnings as errors,
-# and checks that none of them says `unsafe`. Usage: Tools/audit.sh [path to swiftc]. Run `swift build` first: it gets the packages.
+# Compiles everything but the platform as Embedded Swift, with strict memory safety and warnings as errors, checks that none of it says
+# `unsafe`, and runs two programs made of it: one with views, and `loom`. They need nothing but libSystem.
+# Usage: Tools/audit.sh [path to swiftc]. Run `swift build` first: it gets the packages.
 set -e
 root=${0:A:h:h}
 swiftc=${1:-swiftc}
 out=$root/.build/embedded
 mkdir -p $out
 export SDKROOT=${SDKROOT:-$(xcrun --show-sdk-path)}
-flags=(-O -wmo -parse-as-library -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -strict-memory-safety -I $out)
-own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault)
+flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -strict-memory-safety -I $out)
+own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault -enable-experimental-feature SafeInteropWrappers -I $root/Sources/CLoomSystem)
 failed=0
+
 # What these stand on has its own audit. Here it only has to be there.
-for m in SIMDKit GPU Raster CG FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing; do
-    sources=($root/.build/checkouts/*/Sources/$m(N))
+packages=(SIMDKit GPU Raster CG FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing)
+for m in $packages; do
+    sources=($root/.build/checkouts/*/Sources/$m(N) $root/ref/_local/*/Sources/$m(N))
     # It takes minutes and hardly ever changes.
-    [[ $out/$m.swiftmodule -nt $sources[1] && $out/$m.swiftmodule -nt $swiftc ]] && continue
-    $swiftc $flags -suppress-warnings -package-name SwiftFont -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule $sources[1]/**/*.swift 2> $out/log || { print "$m: FAILED"; head -20 $out/log; exit 1 }
+    [[ $out/$m.o -nt $sources[1] && $out/$m.o -nt $swiftc ]] && continue
+    $swiftc $flags -parse-as-library -suppress-warnings -package-name SwiftFont -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule \
+        -emit-object -o $out/$m.o $sources[1]/**/*.swift 2> $out/log || { print "$m: FAILED"; head -20 $out/log; exit 1 }
 done
-for m in LoomFoundation LoomFlow LoomLayout LoomLight Loom LoomGPU LoomAgents LoomViews; do
+
+for m in LoomFoundation LoomFlow LoomLayout LoomLight Loom LoomGPU LoomAgents LoomViews LoomSystem; do
     # Views belong to the main actor, which `swift build` checks. Embedded Swift 6.4 has none, and nothing here to keep apart from it.
     mode=(); [ $m = LoomViews ] && mode=(-swift-version 5)
-    if $swiftc $flags $own $mode -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule -emit-object -o $out/$m.o $root/Sources/$m/**/*.swift 2> $out/log; then
-        print "$m: ok ($(stat -f %z $out/$m.o) bytes)"
+    if $swiftc $flags $own $mode -parse-as-library -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule \
+        -emit-object -o $out/$m.o $root/Sources/$m/**/*.swift 2> $out/log; then
+        print "$m: ok"
     else
         print "$m: FAILED"; grep -E "error:|warning:|Stack dump" -A3 $out/log | head -40 || tail -20 $out/log; failed=1
     fi
@@ -30,4 +36,11 @@ for m in LoomFoundation LoomFlow LoomLayout LoomLight Loom LoomGPU LoomAgents Lo
         print "$m: contains unsafe code"; failed=1
     fi
 done
-exit $failed
+(( failed )) && exit 1
+
+link=(-Xlinker -dead_strip ${swiftc:A:h:h}/lib/swift/embedded/arm64-apple-macos/libswift{UnicodeDataTables,_Concurrency,_ConcurrencyDefaultExecutor}.a)
+$swiftc $flags $own $link -module-name LoomTool $root/Sources/LoomTool/main.swift $out/{LoomSystem,LoomFoundation}.o -o $out/loom
+$out/loom > /dev/null
+$swiftc $flags $own $link -parse-as-library -module-name Example $root/Tests/Embedded/Main.swift $out/*.o -o $out/example
+$out/example /System/Library/Fonts/Supplemental/Arial.ttf
+for p in loom example; do print "$p: $(stat -f %z $out/$p) bytes, needs $(otool -L $out/$p | tail -n +2 | awk '{print $1}' | xargs)"; done

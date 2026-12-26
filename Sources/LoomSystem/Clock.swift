@@ -34,6 +34,12 @@ public enum Zone {
 
 /// This program, and others.
 public enum Process {
+    /// The words it was started with. The first is its own name.
+    public static var arguments: [String] {
+        var all: [String] = []
+        while let word = text({ sys_argument(Int32(all.count), &$0) }) { all.append(word) }
+        return all
+    }
     public static var id: Int32 { getpid() }
     /// The one that has started this one, such as a shell.
     public static var parent: Int32 { getppid() }

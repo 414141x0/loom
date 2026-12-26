@@ -7,26 +7,36 @@ import LoomFoundation
 import Synchronization
 #endif
 
+/// Lines from a file, a terminal or another program, one after another.
+public struct Lines: ~Copyable {
+    fileprivate let source: Descriptor
+    private var reader = LineReader(), lines: [String] = [], first = 0, buffer = [UInt8](repeating: 0, count: 1 << 16)
+    public init(_ d: consuming Descriptor) { source = d }
+
+    /// Waits for a line. There is none any more at the end.
+    public mutating func next() -> String? {
+        while first == lines.count {
+            lines.removeAll(keepingCapacity: true); first = 0
+            let n = source.read(into: &buffer)
+            if n == 0 { return reader.finish() }
+            if !reader.take(buffer.span.extracting(first: n), { lines.append($0) }) { return nil }
+        }
+        defer { first += 1 }
+        return lines[first]
+    }
+}
+
 /// A connection to a program that listens.
 public struct LineClient: ~Copyable {
-    private let socket: Descriptor
-    private var reader = LineReader(), lines: [String] = [], next = 0, buffer = [UInt8](repeating: 0, count: 1 << 16)
+    private var lines: Lines
     /// - Parameter path: Where the program listens. `nil` comes back if nobody does.
     public init?(_ path: String) {
         guard let s = Descriptor(path.withPath { sys_socket($0, false) }) else { return nil }
-        socket = s
+        lines = Lines(s)
     }
-    public func send(_ line: String) -> Bool { socket.write(line + "\n") }
+    public func send(_ line: String) -> Bool { lines.source.write(line + "\n") }
     /// Waits for a line. There is none any more when the other one has ended.
-    public mutating func receive() -> String? {
-        while next == lines.count {
-            lines.removeAll(keepingCapacity: true); next = 0
-            let n = socket.read(into: &buffer)
-            if n == 0 || !reader.take(buffer.span.extracting(first: n), { lines.append($0) }) { return nil }
-        }
-        defer { next += 1 }
-        return lines[next]
-    }
+    public mutating func receive() -> String? { lines.next() }
 }
 
 // There is no `Mutex` in Embedded Swift 6.4, though there will be. Without threads, there is no server.
