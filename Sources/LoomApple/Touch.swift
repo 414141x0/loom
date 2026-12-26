@@ -69,6 +69,7 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (v: HostView, _) in v.setNeedsLayout() }
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitAccessibilityContrast.self]) { (v: HostView, _) in v.heed() }
         NotificationCenter.default.addObserver(self, selector: #selector(heed), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(heedPower), name: .NSProcessInfoPowerStateDidChange, object: nil)
     }
     required init?(coder: NSCoder) { nil }
 
@@ -80,11 +81,13 @@ final class HostView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         surface.show(with: CADisplayLink(target: surface.stage, selector: #selector(Stage.frame)))
         heed()
     }
+    /// It comes from any thread. Who saves power wants less to move.
+    @objc private nonisolated func heedPower() { Task { await self.heed() } }
     /// Takes in what the person has told the system about colours, motion and contrast.
     @objc private func heed() {
         if window?.overrideUserInterfaceStyle == .unspecified { surface.isSystemDark = traitCollection.userInterfaceStyle == .dark }
         let isStrong = traitCollection.accessibilityContrast == .high
-        surface.with { $0.setNeeds(lessMotion: UIAccessibility.isReduceMotionEnabled, moreContrast: isStrong) }
+        surface.with { $0.setNeeds(lessMotion: UIAccessibility.isReduceMotionEnabled || ProcessInfo.processInfo.isLowPowerModeEnabled, moreContrast: isStrong) }
     }
     override func layoutSubviews() {
         super.layoutSubviews()

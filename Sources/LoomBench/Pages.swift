@@ -15,6 +15,7 @@ struct Settings {
 @MainActor let gallery: [String: (inout UI) -> Void] = {
     var all: [String: (inout UI) -> Void] = ["everything": everything(Settings()), "basics": { ui in ui.show { Basics() } }, "gallery": { ui in ui.show { GalleryView() } }]
     for p in Page.allCases { all["\(p)"] = { ui in ui.show { p.view } } }
+    all["tabs"] = { ui in ui.show { Tabs() } }
     let d = Document(manual)
     all["manual"] = { ui in ui.document(d) }
     return all
@@ -76,6 +77,16 @@ struct Settings {
             for n in ["Rename", "Duplicate", "Share"] { ui.with(id: n) { ui in ui.button(n, .borderless) { e in e[s.open] = false } } }
         }
         ui.command("New document", key: .command("n")) { _ in }
+    }
+}
+
+struct Tabs: View {
+    var body: some View {
+        TabView {
+            Tab("Things", symbol: .grid) { Page.things.view }
+            Tab("News", symbol: .bell, badge: 3) { Page.answers.view }
+            Tab("Rows", symbol: .list) { Page.rows.view }
+        }
     }
 }
 

@@ -115,7 +115,7 @@ private struct Lifted<Content: View>: Primitive {
     let isHeld: Bool, away: Float, content: Content
     func _make(_ box: Box, _ ui: inout UI) {
         // It is where the finger is, at once. Back to its place it glides.
-        var s = box.holder.width(.fill).align(.stretch).offset(0, away).moves(isHeld ? .none : .smooth).raised(isHeld).radius(14)
+        var s = box.holder.width(.fill).align(.stretch).offset(0, away).moves(isHeld ? .none : .smooth).raised(isHeld).radius(.card)
         if isHeld { s = s.shadow(Shadow(Color(0, 0, 0, 0.3), blur: 18, y: 8)) }
         ui.container(s) { ui in
             ui.container(Style.width(.fill).align(.stretch).scale(isHeld ? 1.03 : 1).moves(.snappy)) { content.make(in: &$0) }
@@ -149,7 +149,7 @@ public struct SearchField: View {
                 Button("Clear", symbol: .cross) { text = "" }.titles(false).buttonStyle(.borderless).transition(.scale(0.6).combined(with: .opacity))
             }
         }
-        .padding(.horizontal, 10).frame(minHeight: 32).glass(.hollow, radius: 16)
+        .padding(.horizontal, 10).frame(minHeight: 32).glass(.hollow, radius: .control)
     }
 }
 
@@ -167,7 +167,7 @@ public struct TokenField: View {
                     Button("Remove \(t)", symbol: .cross) { tokens.removeAll { $0 == t } }.titles(false).buttonStyle(.bare).symbolStyle(.symbol(11).bold)
                 }
                 .padding(.leading, 9).padding(.trailing, 5).padding(.vertical, 3)
-                .glass(radius: 12).animation(.snappy).transition(.scale(0.7).combined(with: .opacity))
+                .glass(radius: .control).animation(.snappy).transition(.scale(0.7).combined(with: .opacity))
             }
             TextField(title, text: $text).plain()
                 .onSubmit {
@@ -178,7 +178,7 @@ public struct TokenField: View {
                 .onDeleteBackward { _ = tokens.popLast() }
                 .frame(width: 120, height: 24)
         }
-        .padding(7).frame(maxWidth: .infinity, alignment: .leading).glass(.hollow, radius: 14)
+        .padding(7).frame(maxWidth: .infinity, alignment: .leading).glass(.hollow, radius: .card)
     }
 }
 
@@ -213,15 +213,19 @@ public struct TableColumn<Row> {
 /// Rows with several texts each. A press on a title puts them in order by it, and the lines between titles can be moved.
 public struct Table<Row: Identifiable>: View {
     let name: String, rows: [Row], columns: [TableColumn<Row>]
-    @Binding var selection: Row.ID?
+    private let one: Binding<Row.ID?>?, many: Binding<Set<Row.ID>>?, open: ((Row) -> Void)?
     @State private var order: Order?
     @State private var widths: [Float] = []
     /// How wide a column was when its edge was taken.
     @State private var before: Float = 0
     @Environment({ $0.theme }) private var theme
     private struct Order: Hashable { var column: Int, isDown: Bool }
-    public init(_ name: String, rows: [Row], selection: Binding<Row.ID?>, columns: [TableColumn<Row>]) {
-        self.name = name; self.rows = rows; _selection = selection; self.columns = columns
+    /// - Parameter onOpen: What a double click on a row does, and the enter key.
+    public init(_ name: String, rows: [Row], selection: Binding<Row.ID?>, columns: [TableColumn<Row>], onOpen: ((Row) -> Void)? = nil) {
+        self.name = name; self.rows = rows; one = selection; many = nil; self.columns = columns; open = onOpen
+    }
+    public init(_ name: String, rows: [Row], selection: Binding<Set<Row.ID>>, columns: [TableColumn<Row>], onOpen: ((Row) -> Void)? = nil) {
+        self.name = name; self.rows = rows; one = nil; many = selection; self.columns = columns; open = onOpen
     }
     private func width(_ i: Int) -> Float { widths.indices.contains(i) ? widths[i] : columns[i].width }
     private func resize(_ i: Int, _ d: Drag) {
@@ -254,21 +258,24 @@ public struct Table<Row: Identifiable>: View {
         VStack(spacing: 0) {
             HStack(spacing: 0) { ForEach(columns.indices) { head($0) }; Spacer() }.padding(.horizontal, 10).padding(.vertical, 6)
             Divider()
-            // Every other row is a little darker, so that the eye stays in one.
-            List(rows.indices, id: { rows[$0].id }, name: name, rowHeight: 28) { (i: Int) in
-                let isOn = selection == rows[i].id
-                HStack(spacing: 0) {
-                    ForEach(columns.indices) { c in
-                        Text(columns[c].text(rows[i])).cell(isNumber: columns[c].isNumber).padding(.trailing, 9).frame(width: width(c), alignment: columns[c].isNumber ? .trailing : .leading)
-                    }
-                    Spacer()
-                }
-                .padding(.horizontal, 6).padding(.vertical, 5)
-                .background(isOn ? theme.accent.opacity(0.22) : i % 2 == 1 ? theme.text.opacity(0.045) : .clear, radius: 7)
-                .onTapGesture { selection = rows[i].id }
-            }
-            .listRowInsets(4, 1)
+            if let one { list(rows, List(rows.indices, id: { rows[$0].id }, selection: one, name: name, rowHeight: 28) { row(rows[$0], $0) }) }
+            else if let many { list(rows, List(rows.indices, id: { rows[$0].id }, selection: many, name: name, rowHeight: 28) { row(rows[$0], $0) }) }
         }
+    }
+    private func list(_ rows: [Row], _ l: List<Range<Int>, Row.ID, some View>) -> some View {
+        var l = l.named { i in columns.first?.text(rows[i]) ?? "" }
+        if let open { l = l.onOpen { open(rows[$0]) } }
+        return l.listRowInsets(4, 1)
+    }
+    private func row(_ row: Row, _ i: Int) -> some View {
+        HStack(spacing: 0) {
+            ForEach(columns.indices) { c in
+                Text(columns[c].text(row)).cell(isNumber: columns[c].isNumber).padding(.trailing, 9).frame(width: width(c), alignment: columns[c].isNumber ? .trailing : .leading)
+            }
+            Spacer()
+        }
+        // Every other row is a little darker, so that the eye stays in one.
+        .padding(.horizontal, 6).padding(.vertical, 5).background(i % 2 == 1 ? theme.text.opacity(0.045) : .clear, radius: .control)
     }
 }
 extension Text { fileprivate func cell(isNumber: Bool) -> Text { isNumber ? lineLimit(1).monospacedDigit() : lineLimit(1) } }

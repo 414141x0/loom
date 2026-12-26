@@ -29,7 +29,7 @@ extension UI {
         display.view = Viewport(width: width, height: height, scale: scale, time: time)
         if !tree.leaving.isEmpty { sweep() }
         attend()
-        attendToTextMenu()
+        attendToTextMenu(); attendToNotes()
         if !tree.lists.isEmpty { prepareLists() }
         if isChoosingOutside { scrollWhileChoosing(since: old.time) }
         if scale != old.scale { tree.repaintAll() }

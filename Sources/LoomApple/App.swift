@@ -51,6 +51,8 @@ import UIKit
     public static func run(_ name: String, agents: Agents = .none, _ body: (Program) -> Void) -> Never {
         let app = Program(name, agents)
         shared = app
+        Storage.shared.read = { UserDefaults.standard.string(forKey: $0) }
+        Storage.shared.write = { UserDefaults.standard.set($1, forKey: $0) }
         body(app)
         app.main()
     }

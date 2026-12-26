@@ -27,6 +27,8 @@ struct Tree: ~Copyable {
     var anchors = Attached<NodeID>()
     /// Where an overlay is, if it isn't next to an element.
     var points = Attached<SIMD2<Float>>()
+    /// What somebody has said about elements.
+    var notes = Attached<String>()
     /// Values that programs keep for as long as an element is there.
     var kept = Attached<[Kept]>()
     /// What elements do after a while.
@@ -94,7 +96,7 @@ struct Tree: ~Copyable {
     mutating func release(_ n: Int32) {
         if spaces.has(n) || nodes[n].look.glass != nil { needsSpaces = true }
         parts[n] = nil; actions[n] = nil; spaces[n] = nil; texts[n] = nil; arts[n] = nil; fields[n] = nil; lists[n] = nil
-        kept[n] = nil; alarms[n] = nil; readers[n] = nil; manners[n] = nil; anchors[n] = nil; points[n] = nil; chosen[n] = nil; scopes[n] = nil; marks[n] = nil
+        kept[n] = nil; alarms[n] = nil; readers[n] = nil; manners[n] = nil; anchors[n] = nil; points[n] = nil; notes[n] = nil; chosen[n] = nil; scopes[n] = nil; marks[n] = nil
         if nodes[n].flags.contains(.isLeaving) { leaving.removeAll { $0 == n } }
         if nodes[n].flags.contains(.floats) { floats.removeAll { $0 == n } }
         if nodes[n].flags.contains(.isOverlay) { overlays.removeAll { $0 == n }; needsPaint = true }
@@ -146,6 +148,12 @@ struct Tree: ~Copyable {
         return true
     }
     /// Whether an element itself is there without being seen.
+    /// How much farther than its box the ground of an element goes, to the left, up, to the right and down.
+    func bleeding(_ n: Int32) -> Edges {
+        let f = frame(of: n), all = boxes[root], pad = all.style.padding, left = all.isMirrored ? pad.end : pad.start, right = all.isMirrored ? pad.start : pad.end
+        func out(_ way: Float, _ inset: Float) -> Float { way < inset + 0.5 ? way + 8 : 0 }
+        return Edges(start: out(f.x, left), top: out(f.y, pad.top), end: out(all.size.x - f.x - f.width, right), bottom: out(all.size.y - f.y - f.height, pad.bottom))
+    }
     @inline(__always) func isAside(_ n: Int32) -> Bool { boxes[n].isSkipped || nodes[n].flags.contains(.isOut) }
 
     func depth(of n: Int32) -> Int {

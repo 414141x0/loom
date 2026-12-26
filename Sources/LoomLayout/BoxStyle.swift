@@ -33,6 +33,9 @@ public enum Arrangement: UInt8, BitwiseCopyable, Sendable {
     case grid
     /// In `columns` columns, each as wide as what is in it wants to be. Where there isn't room for that, the widest give way.
     case table
+    /// In columns of the same width, as in a grid. Each goes below the one that ends first, so that pictures of different heights leave no gaps. Where
+    /// several end at about the same height, it is the first of them: who reads from one to the next, or goes there with keys, doesn't jump around.
+    case lanes
     /// Each at its own `place`.
     case free
     /// Only the first that has the width it would like, or else the last. The others are there, and can't be seen.

@@ -54,6 +54,9 @@ public struct UI: ~Copyable {
     /// Texts that were chosen.
     var choice: TextChoice?
     let textMenu = Cell(TextMenu.closed)
+    /// What a note is being written about, and what was written. See ``beginNote()``.
+    let noteAbout = Cell<NodeID?>(nil), noteSaid = Cell<String?>(nil)
+    var isNoting = false, marked = NodeID.none
 
     var outlined: Outline?
     /// What the last update did.

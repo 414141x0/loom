@@ -72,7 +72,7 @@ final class Menus: NSObject, NSMenuDelegate {
             ("Undo", "undo:", "z"), ("Redo", "redo:", "Z"), ("", "", ""),
             ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a"),
         ])
-        _ = menu("View", [("Larger", "zoomIn:", "+"), ("Smaller", "zoomOut:", "-"), ("Actual Size", "zoomReset:", "0")])
+        _ = menu("View", [("Larger", "zoomIn:", "+"), ("Smaller", "zoomOut:", "-"), ("Actual Size", "zoomReset:", "0"), ("", "", ""), ("Leave a Note…", "leaveNote:", "")])
         menu("Commands", []).delegate = shared
         NSApplication.shared.windowsMenu = menu("Window", [("Minimize", "performMiniaturize:", "m"), ("Zoom", "performZoom:", "")])
         return all
@@ -140,12 +140,16 @@ final class HostView: NSView, @MainActor NSTextInputClient {
     private func listen() {
         heed()
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(heed), name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(heedPower), name: .NSProcessInfoPowerStateDidChange, object: nil)
     }
+    /// It comes from any thread.
+    @objc private nonisolated func heedPower() { Task { await self.heed() } }
     @objc private func heed() {
         let w = NSWorkspace.shared
-        surface.with { $0.setNeeds(lessMotion: w.accessibilityDisplayShouldReduceMotion, moreContrast: w.accessibilityDisplayShouldIncreaseContrast) }
+        surface.with { $0.setNeeds(lessMotion: w.accessibilityDisplayShouldReduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled, moreContrast: w.accessibilityDisplayShouldIncreaseContrast) }
     }
 
+    @objc func leaveNote(_ sender: Any?) { surface.with { $0.beginNote() } }
     @objc func zoomIn(_ sender: Any?) { zoom = min(zoom * 1.1, 3) }
     @objc func zoomOut(_ sender: Any?) { zoom = max(zoom / 1.1, 0.5) }
     @objc func zoomReset(_ sender: Any?) { zoom = 1 }

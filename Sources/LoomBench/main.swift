@@ -16,6 +16,7 @@ import Loom
 import LoomFlow
 import LoomApple
 import LoomGPU
+import LoomLayout
 import LoomLight
 import LoomViews
 
@@ -52,7 +53,9 @@ case "picture":
         ui.setDaylight(d); ui.setLighting(Lighting(d))
     }
     if words.contains("rtl") { ui.setLocale(Locale("ar")) }
-    let isPhone = words.contains("narrow"), wide = isPhone ? 390 : 900, high = option("high").compactMap { Int($0) }.first ?? (isPhone ? 844 : 700)
+    let isPhone = words.contains("narrow") || words.contains("phone"), wide = isPhone ? 390 : 900, high = option("high").compactMap { Int($0) }.first ?? (isPhone ? 844 : 700)
+    // The camera above, and the line below.
+    if words.contains("phone") { ui.setInsets(Edges(top: 59, bottom: 34)) }
     var easel = try Easel(wide * 2, high * 2), time = 0.0
     func frame(_ t: Double) { time = t; ui.update(width: Float(wide), height: Float(high), scale: 2, time: t) }
     for t in 0...3 { frame(Double(t)) }

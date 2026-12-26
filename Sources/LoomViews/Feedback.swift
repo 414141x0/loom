@@ -111,7 +111,7 @@ private struct Toasts: View {
                 }
                 .padding(.horizontal, 14)
                 .frame(minHeight: 40)
-                .glass(.floating, radius: 20)
+                .glass(.floating, radius: .sheet)
                 .offset(y: Float(isOpen ? -46 * k : -9 * k))
                 .scaleEffect(isOpen ? 1 : 1 - 0.05 * k)
                 .opacity(depth < (isOpen ? 8 : 3) ? 1 : 0)

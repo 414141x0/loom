@@ -170,7 +170,7 @@ public struct Picker<Value: Hashable>: View {
         self.title = title; _selection = selection; self.options = options; self.name = name
     }
     public var body: some View {
-        Choices(options.map { Choices.Option(name: name($0)) }, selected: options.firstIndex(of: selection), padding: 3, radius: 14, glass: .hollow) { selection = options[$0] }
+        Choices(options.map { Choices.Option(name: name($0)) }, selected: options.firstIndex(of: selection), padding: 3, radius: 10, glass: .hollow) { selection = options[$0] }
             .accessibilityLabel(title)
     }
 }
@@ -188,8 +188,8 @@ struct Choices: Primitive {
     }
     func _make(_ box: Box, _ ui: inout UI) {
         ui.apart(box) { ui in
-            ui.container(Style.padding(padding).radius(radius).glass(glass).arranged(.stack, justify: .start, align: .center)) { ui in
-                if let selected {
+            ui.container((radius > 0 ? Style.radius(radius) : Style.width(.fill).bleeds()).padding(padding).glass(glass).arranged(.stack, justify: .start, align: .center)) { ui in
+                if let selected, !isTall {
                     var under = Style.fills().arranged(.row, align: .stretch)
                     under.box.isExtra = true
                     ui.container(under) { ui in
@@ -206,14 +206,24 @@ struct Choices: Primitive {
     }
     private func option(_ o: Option, isOn: Bool, _ i: Int, _ ui: inout UI) {
         let t = ui.theme
-        var s = Style.width(.fill).padding(isTall ? 14 : 12, isTall ? 6 : 5).gap(isTall ? 2 : 6).radius(.concentric).arranged(isTall ? .column : .row, justify: .center, align: .center)
+        var s = Style.width(.fill).padding(isTall ? 14 : 12, isTall ? 6 : 5).gap(isTall ? 2 : 6).radius(radius > 0 ? .concentric : .card - padding).arranged(isTall ? .column : .row, justify: .center, align: .center)
         if !isOn { s = s.hover(t.hover).pressed(t.press) }
         ui.pressable(o.name, s, isSelected: isOn, { ui in
-            // On the accent, ink is light whatever the hour is.
-            let ink = isOn ? Color.white : nil
-            if let symbol = o.symbol { ui.symbol(symbol, SymbolLook.symbol(isTall ? 20 : 16).color(ink).weight(isOn ? 650 : 500).reaction(.bounce, on: isOn)) }
+            // On the accent, ink is light whatever the hour is. In a bar at the bottom, the ink itself is the accent, so that the bar stays quiet.
+            let ink = isOn ? isTall ? t.accentText : Color.white : isTall ? t.secondary : nil
+            if let symbol = o.symbol {
+                ui.stack { ui in
+                    ui.symbol(symbol, SymbolLook.symbol(isTall ? 22 : 16).color(ink).weight(isOn ? 650 : 500).reaction(.bounce, on: isOn))
+                    if isTall, o.badge > 0 {
+                        // Beside the symbol, where it takes no room from the others.
+                        var beside = Style.fills().shift(18, -4).arranged(.stack, justify: .center, align: .start)
+                        beside.box.isExtra = true
+                        ui.container(beside) { $0.badge("\(o.badge)") }
+                    }
+                }
+            }
             ui.text(o.name, isTall ? TextLook.caption.bold.lines(1).color(ink) : TextLook(13, Typeface(weight: 500)).lines(1).color(ink))
-            if o.badge > 0 { ui.badge("\(o.badge)") }
+            if o.badge > 0, !isTall || o.symbol == nil { ui.badge("\(o.badge)") }
         }, action: Scope.action { choose(i) })
     }
 }

@@ -22,7 +22,7 @@ extension Boxes {
             }
             let along = (s.arrangement == .row && axis == 0) || (s.arrangement == .column && axis == 1)
             if s.arrangement == .table, axis == 0 {
-            } else if axis == 1, s.arrangement == .flow || s.arrangement == .grid || s.arrangement == .table {
+            } else if axis == 1, s.arrangement == .flow || s.arrangement == .grid || s.arrangement == .table || s.arrangement == .lanes {
                 natural = lines(i, places: false); least = natural; baseline = firstLine(b)
             } else {
                 var n: Float = 0, c = b.first, widest = SIMD2<Float>(0, 0)
@@ -51,7 +51,7 @@ extension Boxes {
                     natural += (n - 1) * s.gap
                     if along { least += (n - 1) * s.gap }
                 }
-                if axis == 0, s.arrangement == .grid { least = min(least, s.columnWidth) }
+                if axis == 0, s.arrangement == .grid || s.arrangement == .lanes { least = min(least, s.columnWidth) }
             }
         } else if axis == 1, s.arrangement == .free, b.first >= 0, natural == 0 {
             var c = b.first
@@ -127,13 +127,13 @@ extension Boxes {
                 }
                 c = boxes[c].next
             }
-        case .grid:
+        case .grid, .lanes:
             let n = columns(s, room)
             room = (room - Float(n &- 1) * s.gap) / Float(n)
             fallthrough
         default:
             let stretches = switch s.arrangement {
-            case .grid: true
+            case .grid, .lanes: true
             case .column: s.align == .stretch
             case .stack: s.justify == .stretch
             default: false
@@ -312,7 +312,7 @@ extension Boxes {
                 }
                 c = boxes[c].next
             }
-        case .flow, .grid, .table: extent = SIMD2(room.x, lines(i, places: true))
+        case .flow, .grid, .table, .lanes: extent = SIMD2(room.x, lines(i, places: true))
         case .free, .leaf:
             extent = b.content
             var c = b.first
@@ -336,8 +336,28 @@ extension Boxes {
         set(c, origin: SIMD2(left, p.top + y) + boxes[c].style.shift, height: height, in: boxes[c].parent)
     }
 
+    /// Puts each child into the lane that ends first. Returns how high the longest is.
+    private mutating func lanes(_ i: Int32, places: Bool) -> Float {
+        let b = boxes[i], s = b.style, room = max(b.size.x - s.inset(0), 0), n = columns(s, room)
+        let column = (room - Float(n &- 1) * s.gap) / Float(n)
+        // Less than this can't be told apart when one looks for what comes next.
+        let near = column * 0.2
+        var ends = [Float](repeating: 0, count: n), c = b.first
+        while c >= 0 {
+            let child = boxes[c]
+            if !child.style.isDetached {
+                let first = ends.min() ?? 0, k = ends.firstIndex { $0 <= first + near } ?? 0, h = child.style.clamp(child.natural.y, 1)
+                if places { place(c, Float(k) * (column + s.gap), ends[k], height: h, b) }
+                ends[k] += h + s.lineGap
+            }
+            c = child.next
+        }
+        return max((ends.max() ?? 0) - s.lineGap, 0)
+    }
+
     /// Breaks the children of a flow or a grid into lines. Returns how high these are together.
     private mutating func lines(_ i: Int32, places: Bool) -> Float {
+        if boxes[i].style.arrangement == .lanes { return lanes(i, places: places) }
         let b = boxes[i], s = b.style, room = max(b.size.x - s.inset(0), 0), isGrid = s.arrangement == .grid
         let isTable = s.arrangement == .table, n = isGrid ? columns(s, room) : isTable ? Int(max(s.columns, 1)) : Int.max
         let column = isGrid ? (room - Float(n &- 1) * s.gap) / Float(n) : 0

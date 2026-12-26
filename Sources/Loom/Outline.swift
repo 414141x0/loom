@@ -26,6 +26,8 @@ public struct Outline: Sendable {
         public let born: UInt32
         /// Who has caused the last change.
         public let author: Author
+        /// What a person has said about it, for whoever works on the program.
+        public let note: String?
     }
 
     public let epoch: UInt32
@@ -53,7 +55,7 @@ public struct Outline: Sendable {
                 actions: (tree.actions[n]?.names ?? []) + (tree.lists.has(n) ? ["show"] : []),
                 frame: UI.Frame(x: Float(corner.x), y: Float(corner.y), width: max(size.x, 0), height: max(size.y, 0)),
                 parent: parent, end: own &+ 1, depth: depth,
-                epoch: tree.nodes[n].epoch, inner: tree.nodes[n].inner, born: tree.nodes[n].born, author: tree.nodes[n].author))
+                epoch: tree.nodes[n].epoch, inner: tree.nodes[n].inner, born: tree.nodes[n].born, author: tree.nodes[n].author, note: tree.notes[n]))
         }
         // The text of a button is told already.
         if role == .button, !tree.nodes[n].label.isEmpty { return }
@@ -96,6 +98,8 @@ public struct Outline: Sendable {
         return list
     }
 
+    /// Elements about which there is a note.
+    public var noted: [Int] { elements.indices.filter { elements[$0].note != nil } }
     /// Elements whose label or value has a text in it, whatever its case.
     public func find(_ text: String, role: Role? = nil) -> [Int] {
         let wanted = text.lowercased()

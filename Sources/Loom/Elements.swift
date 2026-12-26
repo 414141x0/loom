@@ -57,6 +57,14 @@ extension UI {
         s.box.columnWidth = columnWidth
         container(s, line: line, column: column, body)
     }
+    /// In columns of the same width, each child below the one that ends first, for pictures of different heights.
+    public mutating func lanes(
+        columnWidth: Float, _ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column, _ body: (inout UI) -> Void
+    ) {
+        var s = style.arranged(.lanes)
+        s.box.columnWidth = columnWidth
+        container(s, line: line, column: column, body)
+    }
     /// In a number of columns, each as wide as what is in it wants to be, one row after the other.
     public mutating func table(
         columns: Int, _ style: Style = Style(), line: UInt32 = #line, column: UInt32 = #column, _ body: (inout UI) -> Void
@@ -185,7 +193,7 @@ extension UI {
         let n = element(.popover, line, column)
         if place == .pointer, !tree.points.has(n) { tree.points[n] = pointer.start }
         var s = style
-        if s.look == Look() { s = s.padding(6).radius(16).glass(.floating) }
+        if s.look == Look() { s = s.padding(6).radius(.card).glass(.floating) }
         s.box.isDetached = true
         if s.manner.transition == nil {
             s = s.transition(place == .bottom ? .move(.bottom).animation(.spring(duration: 0.4)) : place == .trailing ? .move(.trailing).animation(.spring(duration: 0.4))

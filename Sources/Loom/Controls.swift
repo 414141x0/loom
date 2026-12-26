@@ -94,7 +94,7 @@ extension UI {
         container(s, line: line, column: column) { $0.caption(text, TextLook(10.5, Typeface(weight: 700)).color(.white).tabular) }
     }
     package func look(of kind: ButtonKind, isGrave: Bool) -> Style {
-        let s = Style.padding(12, 5).gap(6).radius(12).arranged(.row, justify: .center, align: .center)
+        let s = Style.padding(12, 5).gap(6).radius(.control).arranged(.row, justify: .center, align: .center)
         return switch kind {
         case .plain: s.glass(Glass(frost: 0.4, height: 3))
         case .prominent: s.glass(.tinted(isGrave ? theme.danger : theme.accent))

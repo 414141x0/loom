@@ -2,6 +2,7 @@
 // Views that arrange others.
 
 public import Loom
+import LoomFlow
 import LoomFoundation
 import LoomLayout
 
@@ -64,6 +65,16 @@ public struct Grid<Content: View>: Primitive {
         content.arranged(.grid, box, &ui) { $0 = $0.gap(spacing).width(.fill).align(.stretch); $0.box.columnWidth = width }
     }
 }
+/// In columns of the same width, each view below the one that ends first, for pictures of different heights.
+public struct Lanes<Content: View>: Primitive {
+    let width: Float, spacing: Float, content: Content
+    public init(columnWidth: Float, spacing: Float = 8, @ViewBuilder content: () -> Content) {
+        width = columnWidth; self.spacing = spacing; self.content = content()
+    }
+    public func _make(_ box: Box, _ ui: inout UI) {
+        content.arranged(.lanes, box, &ui) { $0 = $0.gap(spacing).width(.fill); $0.box.columnWidth = width }
+    }
+}
 /// Along the line of reading, in as many lines as it takes.
 public struct Flow<Content: View>: Primitive {
     let spacing: Float, content: Content
@@ -94,7 +105,7 @@ public struct Section<Content: View>: Primitive {
         ui.apart(box) { ui in
             ui.container(Style.width(.fill).gap(6).align(.stretch), title.isEmpty ? .none : .group, title) { ui in
                 if !title.isEmpty { ui.text(title, TextLook.caption.secondary.bold, .padding(12, 0)) }
-                ui.container(Style.padding(14).gap(10).radius(18).glass().align(.stretch)) { content.make(in: &$0) }
+                ui.container(Style.padding(14).gap(10).radius(.card).glass().align(.stretch)) { content.make(in: &$0) }
             }
         }
     }
@@ -142,15 +153,40 @@ extension ForEach where Data == Range<Int>, ID == Int {
 }
 
 /// A row for each thing, of which those in sight exist. A million are as quick as ten.
+///
+///     List(files, selection: $chosen) { Text($0.name) }.named { $0.name }.onOpen { show($0) }
+///
+/// With a `selection`, rows are chosen as people know it: by a click, with the command and shift keys, with the arrows, and by writing how a name begins.
 public struct List<Data: RandomAccessCollection, ID: Hashable, Row: View>: Primitive {
     let data: Data, id: (Data.Element) -> ID, rowHeight: Float, name: String, row: (Data.Element) -> Row
-    private var options: ListOptions = []
+    private var options: ListOptions = [], selection: Chosen?, text: ((Data.Element) -> String)?, open: ((Data.Element) -> Void)?
+    private enum Chosen { case one(Binding<ID?>), many(Binding<Set<ID>>) }
     /// - Parameter rowHeight: About how high a row is. It doesn't have to be right.
     public init(
         _ data: Data, id: @escaping (Data.Element) -> ID, name: String = "", rowHeight: Float = 36, @ViewBuilder row: @escaping (Data.Element) -> Row
     ) {
         self.data = data; self.id = id; self.name = name; self.rowHeight = rowHeight; self.row = row
     }
+    /// - Parameter selection: Which rows are chosen, by their `id`.
+    public init(
+        _ data: Data, id: @escaping (Data.Element) -> ID, selection: Binding<Set<ID>>, name: String = "", rowHeight: Float = 36,
+        @ViewBuilder row: @escaping (Data.Element) -> Row
+    ) {
+        self.init(data, id: id, name: name, rowHeight: rowHeight, row: row)
+        self.selection = .many(selection)
+    }
+    /// - Parameter selection: Which row is chosen, by its `id`.
+    public init(
+        _ data: Data, id: @escaping (Data.Element) -> ID, selection: Binding<ID?>, name: String = "", rowHeight: Float = 36,
+        @ViewBuilder row: @escaping (Data.Element) -> Row
+    ) {
+        self.init(data, id: id, name: name, rowHeight: rowHeight, row: row)
+        self.selection = .one(selection)
+    }
+    /// What somebody writes to get to a row.
+    public func named(_ text: @escaping (Data.Element) -> String) -> List { var l = self; l.text = text; return l }
+    /// What a double click on a row does, and the enter key.
+    public func onOpen(_ open: @escaping (Data.Element) -> Void) -> List { var l = self; l.open = open; return l }
     /// Lets it begin at its end and stay there while rows are added, unless a person has scrolled away from it. For conversations and logs.
     public func staysAtEnd(_ v: Bool = true) -> List { var l = self; if v { l.options.insert(.staysAtEnd) } else { l.options.remove(.staysAtEnd) }; return l }
     /// Finds out how high all rows are, a few at a time, so that the scroll bar is right although they differ.
@@ -159,9 +195,29 @@ public struct List<Data: RandomAccessCollection, ID: Hashable, Row: View>: Primi
     public func _make(_ box: Box, _ ui: inout UI) {
         let around = Scope.around
         func element(_ i: Int) -> Data.Element { data[data.index(data.startIndex, offsetBy: i)] }
+        let choice = selection.map { s in
+            RowSelection(
+                isChosen: { ui, i in
+                    Scope.reading(&ui) { switch s { case .one(let b): b.wrappedValue == id(element(i)); case .many(let b): b.wrappedValue.contains(id(element(i))) } }
+                },
+                isSingle: { if case .one = s { true } else { false } }(), name: text.map { text in { text(element($0)) } },
+                open: open.map { open in Scope.action { open(element($0)) } },
+                change: Scope.action { change in
+                    switch (s, change) {
+                    case (.one(let b), .only(let i)): b.wrappedValue = id(element(i))
+                    case (.one(let b), .nothing): b.wrappedValue = nil
+                    case (.one, _): break
+                    case (.many(let b), .nothing): b.wrappedValue = []
+                    case (.many(let b), .all): b.wrappedValue = Set(data.map(id))
+                    case (.many(let b), .only(let i)): b.wrappedValue = [id(element(i))]
+                    case (.many(let b), .toggle(let i)): let v = id(element(i)); if b.wrappedValue.contains(v) { b.wrappedValue.remove(v) } else { b.wrappedValue.insert(v) }
+                    case (.many(let b), .range(let r)): b.wrappedValue = Set(r.map { id(element($0)) })
+                    }
+                })
+        }
         ui.apart(box) { ui in
             let style = Style.fills().padding(Edges(bottom: around.look.room)).selectable(around.look.isSelectable)
-            ui.list(name, count: data.count, rowHeight: rowHeight, id: { id(element($0)) }, style, options: options) { ui, i in
+            ui.list(name, count: data.count, rowHeight: rowHeight, id: { id(element($0)) }, style, options: options, selection: choice) { ui, i in
                 Scope.within(around) { ui.container(Style.width(.fill).padding(around.look.insets.x, around.look.insets.y)) { $0.make { row(element(i)) } } }
             }
         }
@@ -170,6 +226,12 @@ public struct List<Data: RandomAccessCollection, ID: Hashable, Row: View>: Primi
 extension List where Data.Element: Identifiable, ID == Data.Element.ID {
     public init(_ data: Data, name: String = "", rowHeight: Float = 36, @ViewBuilder row: @escaping (Data.Element) -> Row) {
         self.init(data, id: { $0.id }, name: name, rowHeight: rowHeight, row: row)
+    }
+    public init(_ data: Data, selection: Binding<Set<ID>>, name: String = "", rowHeight: Float = 36, @ViewBuilder row: @escaping (Data.Element) -> Row) {
+        self.init(data, id: { $0.id }, selection: selection, name: name, rowHeight: rowHeight, row: row)
+    }
+    public init(_ data: Data, selection: Binding<ID?>, name: String = "", rowHeight: Float = 36, @ViewBuilder row: @escaping (Data.Element) -> Row) {
+        self.init(data, id: { $0.id }, selection: selection, name: name, rowHeight: rowHeight, row: row)
     }
 }
 

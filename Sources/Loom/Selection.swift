@@ -152,6 +152,7 @@ extension UI {
 
     /// The text that a person has chosen, also what of it isn't in sight. `nil` if there is none.
     public mutating func selectedText() -> String? {
+        if choice == nil, let n = choosingList { return textOfChosenRows(n) }
         guard let c = choice, tree.isAlive(c.scope), !c.isEmpty else { return nil }
         let r = c.range
         var out = "", last: (place: TextPlace, y: Float)?
@@ -180,9 +181,24 @@ extension UI {
         }
         return out
     }
+    /// The rows that are chosen, one below the other. What is beside each other in them is separated by tabs.
+    private mutating func textOfChosenRows(_ n: Int32) -> String? {
+        guard let l = tree.lists[n], let s = l.selection else { return nil }
+        var out = ""
+        for i in 0..<l.heights.count where s.isChosen(&self, i) {
+            let other = aside(), all = other.ui.tree.root
+            other.ui.fill(all) { ui in ui.with(id: i) { $0.makeRow(i, .width(.fill), l.row) } }
+            other.ui.arrange(all, width: tree.boxes[n].size.x, height: nil)
+            var line = ""
+            other.ui.eachText(in: all, row: i) { _, t in if let s = other.ui.tree.texts[t]?.string { line += line.isEmpty ? s : "\t" + s } }
+            out += out.isEmpty ? line : "\n" + line
+        }
+        return out.isEmpty ? nil : out
+    }
     /// Chooses all texts next to the chosen ones, or else those under the pointer. Returns whether there are any.
     @discardableResult
     public mutating func selectAllText() -> Bool {
+        if choice == nil, let n = choosingList { return chooseAllRows(of: n) }
         var s = choice.flatMap { tree.isAlive($0.scope) ? $0.scope.index : nil } ?? scope(at: pointer.last)
         if s < 0 { for slot in tree.scopes.allSlots where s < 0 { let n = tree.scopes.element(at: slot); if n >= 0, tree.isShown(n) { s = n } } }
         if s < 0 { return false }

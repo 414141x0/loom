@@ -51,7 +51,7 @@ extension UI {
         var look = look
         look.color = look.color ?? theme.text
         look.alignment = side(look.alignment)
-        let sunken = Style.width(.fill).padding(8, 6).glass(.hollow).radius(7).minimum(width: 40, height: look.size * 1.3 + 12).clipped()
+        let sunken = Style.width(.fill).padding(8, 6).glass(.hollow).radius(.control).minimum(width: 40, height: look.size * 1.3 + 12).clipped()
         apply(style ?? sunken, to: n)
         tree.nodes[n].flags.insert(.canFocus)
         // It is new, or somebody else has changed it.

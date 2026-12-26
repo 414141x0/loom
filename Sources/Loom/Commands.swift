@@ -15,6 +15,8 @@ public struct Command: Sendable {
         case show(row: Int)
         /// One of those that the program has added.
         case perform(String)
+        /// Leaves a note about it, or takes the one away that is there, once what it asks for is done.
+        case note(String?)
     }
     public var target: NodeID
     public var action: Action
@@ -66,9 +68,11 @@ extension UI {
         case .perform(let name): act(name, actions?[name])
         case .focus: tree.nodes[n].flags.contains(.canFocus)
         case .show: tree.lists.has(n)
+        case .note(let text): text != nil || tree.notes.has(n)
         }
         if !isKnown { return .unknown }
         if case .focus = c.action { focus(on: n) }
+        if case .note(let text) = c.action { note(text ?? "", on: n) }
         if case .show(let row) = c.action { show(row: row, of: n) }
         return .done(epoch: tree.epoch &+ 1)
     }

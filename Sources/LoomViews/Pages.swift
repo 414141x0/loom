@@ -19,7 +19,7 @@ public enum SheetHeight: Sendable {
 extension View {
     /// Shows something next to it, that grows out of it. It closes when something else is pressed.
     public func popover(_ name: String = "", isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> some View) -> some View {
-        presenting(name, isPresented, .below, Style.padding(6).gap(6).radius(16).glass(.floating), content)
+        presenting(name, isPresented, .below, Style.padding(6).gap(6).radius(.card).glass(.floating), content)
     }
     /// Shows something that wants all attention: in the middle, or at the lower edge where there is little room. There, it can be pulled away.
     public func sheet(
@@ -42,7 +42,7 @@ extension View {
     }
     /// Asks something. The buttons in `actions` close it. Ask only what can't be taken back: everything else is better undone.
     public func alert(_ title: String, isPresented: Binding<Bool>, message: String = "", @ViewBuilder actions: @escaping () -> some View) -> some View {
-        let style = Style.padding(20).gap(12).radius(26).glass(.floating).minimum(width: 260).maximum(width: 380).align(.center)
+        let style = Style.padding(20).gap(12).radius(.sheet).glass(.floating).minimum(width: 260).maximum(width: 380).align(.center)
         return presenting(title, isPresented, .center, style) {
             Text(title).font(.heading)
             if !message.isEmpty { Text(message).secondary() }
@@ -64,7 +64,7 @@ private struct Presenting<Content: View, Over: View>: View {
     @Environment({ $0.isNarrow }) private var isNarrow
     var body: some View {
         if isNarrow { content.presenting(name, $isPresented, .bottom, Style.width(.part(1)).align(.stretch), { Drawer(height: height, isPresented: $isPresented, content: over) }) }
-        else { content.presenting(name, $isPresented, .center, Style.padding(20).gap(12).radius(26).glass(.floating).minimum(width: 260).align(.center), over) }
+        else { content.presenting(name, $isPresented, .center, Style.padding(20).gap(12).radius(.sheet).glass(.floating).minimum(width: 260).align(.center), over) }
     }
 }
 /// A sheet at the lower edge, which follows the finger that pulls at it.
@@ -74,7 +74,7 @@ private struct Drawer<Content: View>: Primitive {
     let content: () -> Content
     func _make(_ box: Box, _ ui: inout UI) {
         let pulled = ui.state(Float(0)), isHeld = ui.state(false), y = ui[pulled]
-        var s = Style.width(.fill).glass(.floating).radius(28).padding(Edges(start: 18, top: 0, end: 18, bottom: 28)).align(.stretch).offset(0, y).moves(ui[isHeld] ? .none : .smooth)
+        var s = Style.width(.fill).glass(.floating).radius(.sheet).padding(Edges(start: 18, top: 0, end: 18, bottom: 28)).align(.stretch).offset(0, y).moves(ui[isHeld] ? .none : .smooth)
         if case .part(let k) = height { s = s.height(.points(ui.height * k)) }
         let close = Scope.action { isPresented = false }
         ui.container(s) { ui in
@@ -190,7 +190,7 @@ public struct NavigationLink<Destination: View>: Primitive {
     }
     public func _make(_ box: Box, _ ui: inout UI) {
         let around = Scope.around, page = Page(title: title) { AnyView(destination()) }, t = ui.theme
-        let own = Style.width(.fill).padding(8, 6).radius(10).hover(t.hover).pressed(t.press)
+        let own = Style.width(.fill).padding(8, 6).radius(.control).hover(t.hover).pressed(t.press)
         ui.pressable(title, box.layers.isEmpty ? own : box.holder, { ui in
             ui.row(.width(.fill).gap(8)) { ui in
                 if let symbol { ui.symbol(symbol, .symbol(16)) }
@@ -220,12 +220,13 @@ public struct TabView: View {
     public init(@TabBuilder tabs: () -> [Tab]) { self.tabs = tabs() }
 
     private var bar: some View {
-        Choices(tabs.map { Choices.Option(name: $0.title, symbol: $0.symbol, badge: $0.badge) }, selected: selected, padding: 4, radius: 21, isTall: isNarrow, glass: .floating) { selected = $0 }
-            .accessibilityLabel("Tabs").padding(10)
+        // Under a thumb, it reaches the edges of the screen: nothing can be pressed beside it by mistake.
+        Choices(tabs.map { Choices.Option(name: $0.title, symbol: $0.symbol, badge: $0.badge) }, selected: selected, padding: 4, radius: isNarrow ? 0 : .card, isTall: isNarrow, glass: .floating) { selected = $0 }
+            .accessibilityLabel("Tabs").padding(isNarrow ? 0 : 10)
     }
     private var page: some View { ZStack { ForEach(tabs.indices) { i in Staying(isShown: i == selected, fills: true) { tabs[i].content() } } } }
     public var body: some View {
-        if isNarrow { ZStack(alignment: .bottom) { page.around { $0.look.room = 72 }; bar } } else { VStack(spacing: 0) { bar; page } }
+        if isNarrow { ZStack(alignment: .bottom) { page.around { $0.look.room = 58 }; bar } } else { VStack(spacing: 0) { bar; page } }
     }
 }
 
@@ -258,7 +259,7 @@ public struct NavigationSplitView<Value: Hashable, Sidebar: View, Detail: View>:
         } else {
             HStack(alignment: .top, spacing: 0) {
                 if !isHidden {
-                    ScrollView("Sidebar") { sidebar.padding(8) }.frame(width: 220).glass(radius: 16).padding(8)
+                    ScrollView("Sidebar") { sidebar.padding(8) }.frame(width: 220).styled(.surface) { $0.glass().bleeds() }
                         .transition(.move(.leading).combined(with: .opacity))
                 }
                 ZStack(alignment: .topLeading) {

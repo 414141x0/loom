@@ -17,6 +17,9 @@ import LoomFlow
 ///     show @9 500               brings row 500 of a list into sight
 ///     rows @9 500 10            describes rows without showing them
 ///     undo                      takes back the last step, if it was yours
+///     notes                     what people have said about elements
+///     note @12 "too small"      says something about one
+///     done @12                  takes a note away, once what it asks for is done
 ///     watch                     tells what is new, as it happens
 ///     windows                   what `in 2 look` can be about
 ///
@@ -28,6 +31,8 @@ public enum Request: Equatable, Sendable {
     case rows(NodeID, from: Int, count: Int)
     case act(NodeID, Command.Action, seen: UInt32?, isConfirmed: Bool)
     case undo
+    /// What people have said about elements.
+    case notes
     /// Tells of changes as they come, until the connection ends.
     case watch
     /// Which windows there are.
@@ -84,6 +89,12 @@ public enum Request: Equatable, Sendable {
             self = try act(id, verb.text == "set" ? .set(v.text) : .perform(v.text))
         case "show": let id = try target(); self = try act(id, .show(row: try number("a row")))
         case "undo": self = .undo
+        case "notes": self = .notes
+        case "note":
+            let id = try target()
+            guard let v = next() else { throw Mistake(text: "note needs a text") }
+            self = try act(id, .note(v.text))
+        case "done": self = try act(try target(), .note(nil))
         case "watch": self = .watch
         case "windows": self = .windows
         case "help": self = .help
@@ -122,6 +133,9 @@ public enum Request: Equatable, Sendable {
     show @id row              brings a row into sight, counted from 1
     rows @id first count      describes rows without showing them
     undo                      takes back your last step
+    notes                     what people have said about elements
+    note @id "text"           says something about one
+    done @id                  takes a note away, once what it asks for is done
     watch                     tells what is new from now on, as it happens
     windows                   which windows there are
     After a command, `seen epoch` lets it fail if the element has changed since.

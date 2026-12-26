@@ -50,6 +50,11 @@ extension DisplayList {
     private mutating func paintBox(_ n: Int32, at p: SIMD2<Int32>, _ size: SIMD2<Int32>, space: Int, _ tree: borrowing Tree) {
         let look = tree.nodes[n].look, state = tree.nodes[n].state
         var p = p, size = size
+        if look.bleeds {
+            // A little farther than the window, so that the rim of the glass is only seen where something is beside it.
+            let out = tree.bleeding(n), low = view.pixels(SIMD2(out.start, out.top)), high = view.pixels(SIMD2(out.end, out.bottom))
+            p = p &- low; size = size &+ low &+ high
+        }
         if look.isCircle { let d = min(size.x, size.y); p = p &+ (size &- SIMD2(d, d)) / 2; size = SIMD2(d, d) }
         let frame = quarters(p, p &+ size), radius = look.isCircle ? UInt16(min(Int(min(size.x, size.y)) &* 2, 60_000)) : view.quarters(self.radius(of: n, tree))
 

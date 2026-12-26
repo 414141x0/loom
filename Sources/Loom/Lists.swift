@@ -31,6 +31,7 @@ struct List {
     var base = 0.0
     /// The row that was asked for. How high it is may not be known yet.
     var wanted: Int?
+    var selection: RowSelection?, cursor = RowCursor()
     var row: (inout UI, Int) -> Void
 }
 
@@ -43,23 +44,25 @@ extension UI {
     ///   - rowHeight: About how high a row is. It doesn't have to be right.
     ///   - id: What tells rows apart. Without it, they are their numbers. When some are added before those in sight, these stay where they are.
     public mutating func list<ID: Hashable>(
-        _ name: String, count: Int, rowHeight: Float, id: @escaping (Int) -> ID, _ style: Style = .fills(), options: ListOptions = [],
+        _ name: String, count: Int, rowHeight: Float, id: @escaping (Int) -> ID, _ style: Style = .fills(), options: ListOptions = [], selection: RowSelection? = nil,
         line: UInt32 = #line, column: UInt32 = #column, _ row: @escaping (inout UI, Int) -> Void
     ) {
         var s = style.arranged(.free)
         s.box.scrolls = .vertical
         let n = element(.list, line, column)
         if tree.lists.has(n) { tree.lists[n]?.row = row } else { tree.lists[n] = List(row: row) }
-        tree.lists[n]?.options = options
+        tree.lists[n]?.options = options; tree.lists[n]?.selection = selection
+        tree.nodes[n].flags.set(.canFocus, selection != nil)
         tree.lists[n]?.heights.reset(count, estimate: rowHeight)
         part(n, s, nil) { ui in ui.makeRows(of: n) { Identity(id($0)) } }
         describe(n, label: name, value: "\(count)")
     }
     public mutating func list(
-        _ name: String, count: Int, rowHeight: Float, _ style: Style = .fills(), options: ListOptions = [], line: UInt32 = #line, column: UInt32 = #column,
+        _ name: String, count: Int, rowHeight: Float, _ style: Style = .fills(), options: ListOptions = [], selection: RowSelection? = nil,
+        line: UInt32 = #line, column: UInt32 = #column,
         _ row: @escaping (inout UI, Int) -> Void
     ) {
-        list(name, count: count, rowHeight: rowHeight, id: { $0 }, style, options: options, line: line, column: column, row)
+        list(name, count: count, rowHeight: rowHeight, id: { $0 }, style, options: options, selection: selection, line: line, column: column, row)
     }
 
     /// Makes the rows that can be seen, and half as many before and after.
@@ -83,7 +86,7 @@ extension UI {
                 ui.tree.isQuiet = outer || !l.built.contains(i)
                 ui.with(id(i)) { ui in
                     // It is placed where it was before, so that this is no change to its style.
-                    ui.makeRow(i, .width(.fill).place(0, Float(y)), l.row)
+                    ui.makeRow(i, .width(.fill).place(0, Float(y)), l.row, l.selection)
                 }
                 y += Double(l.heights[i])
             }
@@ -101,6 +104,7 @@ extension UI {
             for shift in [k, -k] where (0..<count).contains(seen + shift) && id(seen + shift) == wanted {
                 let way = tree.lists[n]?.heights.shift(by: shift) ?? 0
                 tree.spaces[n]?.place.scroll.y += way; tree.needsSpaces = true
+                if l.cursor.head >= 0 { tree.lists[n]?.cursor.head += shift; tree.lists[n]?.cursor.anchor += shift }
                 tree.lists[n]?.known = max(l.known.lowerBound + shift, 0)..<max(l.known.upperBound + shift, 0)
                 if var c = choice, c.scope == tree.id(n) {
                     func moved(_ p: TextPlace) -> TextPlace { var p = p; p.row += shift; return p }
@@ -111,10 +115,11 @@ extension UI {
             }
         }
     }
-    mutating func makeRow(_ i: Int, _ style: Style, _ row: (inout UI, Int) -> Void) {
-        let r = element(.row, #line, #column)
-        apply(style, to: r)
-        describe(r, label: "", value: "\(i &+ 1)")
+    mutating func makeRow(_ i: Int, _ style: Style, _ row: (inout UI, Int) -> Void, _ selection: RowSelection? = nil) {
+        let r = element(.row, #line, #column), isChosen = selection?.isChosen(&self, i) ?? false
+        apply(isChosen ? style.fill(theme.accent.opacity(theme.isLight ? 0.4 : 0.2)).radius(.control) : style, to: r)
+        describe(r, label: "", value: "\(i &+ 1)", state: isChosen ? .selected : [])
+        if let selection { tree.actions[r] = Actions(press: { selection.change(.only(i), &$0) }) }
         fill(r) { row(&$0, i) }
     }
 

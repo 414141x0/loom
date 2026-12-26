@@ -94,6 +94,8 @@ struct Look: Equatable, BitwiseCopyable, Sendable {
     var shadow: Shadow?
     var clips = false
     var glass: Glass?
+    /// Whether it goes on to the edge of the window where it is next to it.
+    var bleeds = false
     /// How near glass in it has to be to run together, in points.
     var reach: Float = 0
 }
@@ -123,7 +125,7 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     @inline(__always) func with(_ change: (inout Style) -> Void) -> Style { var s = self; change(&s); return s }
 
     /// What a menu lies on.
-    public static let menu = Style.padding(6).radius(14).glass(.floating).transition(.menu)
+    public static let menu = Style.padding(6).radius(.card).glass(.floating).transition(.menu)
 
     // MARK: - Room
 
@@ -183,6 +185,9 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     public func border(_ c: Color, _ width: Float = 1) -> Style { with { $0.look.border = c; $0.look.borderWidth = width } }
     /// How round its corners are, in points. With ``concentric`` they follow those of what it is in, at the distance it has from there.
     public func radius(_ v: Float) -> Style { with { $0.look.radius = v } }
+    /// Lets its ground go on to the edges of the window that it is next to, behind the camera and below the line at the bottom of a screen. What is
+    /// in it stays where it can be seen and reached, and what is pressed out there goes to what is nearest in it.
+    public func bleeds() -> Style { with { $0.look.bleeds = true } }
     /// The largest circle for which there is room, whatever the box.
     public func circle() -> Style { with { $0.look.isCircle = true; $0.look.radius = 1e4 } }
     /// Lets it throw a shadow. Glass does by itself.
@@ -243,6 +248,9 @@ extension Style {
 extension Float {
     /// The radius of corners that follow those around them: the outer one less the distance between both.
     public static let concentric: Float = -1
+    /// Of what is pressed or written in, of what holds such things, and of what is over everything else. Three are enough: an interface looks made
+    /// by one hand if the same kind of thing has the same corners everywhere.
+    public static let control: Float = 8, card: Float = 14, sheet: Float = 22
 }
 
 /// The colours of an interface. Those of texts and lines follow from the light and from the glass they are on.
