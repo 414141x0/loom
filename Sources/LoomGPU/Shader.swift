@@ -32,6 +32,12 @@ enum Shader {
     };
     struct Space { float2 offset; float scale, opacity; float4 clip; float radius, frost; float2 turn; };
 
+    struct Films {
+        float4 mixes[32];                // for each film, how its numbers become red, green and blue, and what light those are
+    #ifndef BOUND
+        texture2d<float> planes[24];     // brightness and both colours of each film
+    #endif
+    };
     struct Arguments {
         const device Instance* instances;
         const device Space* spaces;
@@ -39,12 +45,13 @@ enum Shader {
         float2 size;
         float grain;                     // pixels of the screen in one that is drawn
         uint materials, panes, meshes, signs, lines;
-        float4 mixes[32];                // for each film, how its numbers become red, green and blue, and what light those are
+        constant Films* films;           // only if there are any
     #ifndef BOUND
         texture2d<half> masks[8];
         texture2d<half> colors[12];
         texture2d<half> frosts[3];
-        texture2d<float> planes[24];     // brightness and both colours of each film
+    #else
+        ulong bound[29];
     #endif
     };
 
@@ -377,7 +384,7 @@ enum Shader {
         constant auto& masks = a.masks;
         constant auto& colors = a.colors;
         constant auto& frosts = a.frosts;
-        constant auto& planes = a.planes;
+        constant auto& planes = a.films->planes;
     #endif
         constexpr sampler smooth(coord::pixel, filter::linear, address::clamp_to_edge);
         constexpr sampler wide(coord::normalized, filter::linear, address::clamp_to_edge);
@@ -411,7 +418,7 @@ enum Shader {
             if (any(far > 0)) {
                 for (int i = 0; i < 4; i++) { t.x += bright.sample(wide, u + far * float2(i & 1 ? 1 : -1, i & 2 ? 1 : -1)).r / 4; }
             } else { t.x = bright.sample(wide, u).r; }
-            constant float4* m = a.mixes + n * 4;
+            constant float4* m = a.films->mixes + n * 4;
             float3 rgb = float3(dot(m[0], float4(t, 1)), dot(m[1], float4(t, 1)), dot(m[2], float4(t, 1)));
             out = half4(half3(shown(rgb, m[3])), 1) * c.color;
             break;
@@ -539,6 +546,8 @@ enum Shader {
         float sigma; uint isFirst;
     #ifndef BOUND
         texture2d<half> from;
+    #else
+        ulong from;
     #endif
     };
     struct Whole { float4 position [[position]]; float2 at; };
@@ -574,6 +583,8 @@ enum Shader {
         float radius, opacity, scale, unused;
     #ifndef BOUND
         texture2d<half> from;
+    #else
+        ulong from;
     #endif
     };
     /// The picture before, with a hole in it. The edge of the hole is a little soft, as that of a drop.

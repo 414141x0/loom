@@ -11,18 +11,19 @@ import Testing
 
 @Suite(.serialized) struct PixelTests {
     struct Screen: ~Copyable {
-        var gpu: MetalDevice, renderer: Renderer<MetalDevice>, delivery = Delivery()
+        let gpu: MetalDevice
+        var renderer: Renderer<MetalDevice>, delivery = Delivery()
         let target: GPUTexture
         let width: Int, height: Int
         init(_ w: Int, _ h: Int) throws {
-            var g = try MetalDevice()
-            let r = try Renderer(&g, target: .rgba8), t = try g.makeTexture(width: w, height: h, format: .rgba8)
+            let g = try MetalDevice()
+            let r = try Renderer(g, target: .rgba8), t = try g.makeTexture(width: w, height: h, format: .rgba8)
             gpu = g; renderer = r; target = t; width = w; height = h
         }
         mutating func draw(_ ui: inout UI) throws -> [UInt8] {
             ui.display.hand(over: &delivery)
-            try renderer.take(&delivery, with: &gpu)
-            let frame = try renderer.draw(at: ui.time, width: width, height: height, with: &gpu)
+            try renderer.take(&delivery)
+            let frame = try renderer.draw(at: ui.time, width: width, height: height)
             try gpu.wait(for: gpu.submit(frame.before + [GPUPass(target: target, clearColor: SIMD4(1, 0, 1, 1), draws: frame.draws)]))
             return try gpu.pixels(of: target)
         }

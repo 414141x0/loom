@@ -65,7 +65,7 @@ private func pictures() throws -> [Film.Picture] {
     private func wait(_ seconds: Double = 60, until isDone: () -> Bool) async throws { let end = Clock.uptime + seconds; while !isDone(), Clock.uptime < end { try await Task.sleep(for: .milliseconds(5)) } }
 
     /// How bright the middle of a picture is.
-    private func shade(_ p: Film.Picture) -> Int { Int(p.brightness[p.width * (p.height / 2) + p.width / 2]) }
+    private nonisolated func shade(_ p: Film.Picture) -> Int { Int(p.brightness[p.width * (p.height / 2) + p.width / 2]) }
 
     @Test func `it goes where it is told to`() async throws {
         let all = try pictures().map(shade), p = Player(try film())
@@ -83,12 +83,20 @@ private func pictures() throws -> [Film.Picture] {
         try await wait { p.reel.picture(at: Clock.uptime).map { shade($0.picture) } == all[29] }
         #expect(p.reel.picture(at: Clock.uptime).map { shade($0.picture) } == all[29])
     }
+    @concurrent private func looks(at reel: Reel, for seconds: Double) async throws -> Set<Int> {
+        var seen: Set<Int> = []
+        let end = Clock.uptime + seconds
+        while Clock.uptime < end { if let s = reel.picture(at: Clock.uptime) { seen.insert(shade(s.picture)) }; try await Task.sleep(for: .milliseconds(5)) }
+        return seen
+    }
     @Test func `it plays to the end and begins again`() async throws {
         let all = try pictures().map(shade), p = Player(try film())
         try await wait { p.moment > 0 }
         p.seek(to: 2.3); p.play()
-        var seen: Set<Int> = []
-        try await wait { if let s = p.reel.picture(at: Clock.uptime) { seen.insert(shade(s.picture)) }; return p.isAtEnd }
+        // As the painter does, from a thread of its own: other tests keep the main one busy.
+        async let looks = looks(at: p.reel, for: 1)
+        try await wait { p.isAtEnd }
+        let seen = try await looks
         #expect(p.isAtEnd && !p.isPlaying && p.time == p.duration)
         #expect(seen.isSuperset(of: all[23...]) && seen.count <= 9)
         p.play()
@@ -123,7 +131,7 @@ private func pictures() throws -> [Film.Picture] {
     }
 
     @Test func `the picture is painted in its colours`() async throws {
-        guard var gpu = try? MetalDevice() else { return }
+        guard let gpu = try? MetalDevice() else { return }
         let p = Player(try film())
         try await wait { p.moment > 0 }
         p.seek(to: 1)
@@ -131,12 +139,12 @@ private func pictures() throws -> [Film.Picture] {
         var ui = UI(fonts: fonts) { $0.show { VideoPlayer(p, label: "Steps").controls(false).scaledToFill() } }
         _ = ui.update(width: 128, height: 128, scale: 1, time: 0)
         _ = ui.update(width: 128, height: 128, scale: 1, time: 1)
-        var renderer = try Renderer(&gpu, target: .rgba8), d = Delivery()
+        var renderer = try Renderer(gpu, target: .rgba8), d = Delivery()
         ui.display.hand(over: &d)
-        try renderer.take(&d, with: &gpu)
+        try renderer.take(&d)
         let isNew = renderer.hasNewPicture(at: 1), isPlaying = renderer.isPlaying
         #expect(isNew && !isPlaying)
-        let frame = try renderer.draw(at: 1, width: 128, height: 128, with: &gpu), target = try gpu.makeTexture(width: 128, height: 128, format: .rgba8)
+        let frame = try renderer.draw(at: 1, width: 128, height: 128), target = try gpu.makeTexture(width: 128, height: 128, format: .rgba8)
         let pixels = try gpu.render(frame.draws, to: target, clearColor: .zero)
         let isStillNew = renderer.hasNewPicture(at: 1)
         #expect(!isStillNew)

@@ -73,23 +73,15 @@ nonisolated final class Stage: NSObject {
 
     /// All that needs the GPU.
     private final class Tools {
-        var gpu: MetalDevice, renderer: Renderer<MetalDevice>
-        let queue: any MTLCommandQueue
-        init() throws {
-            var g = try MetalDevice()
-            guard let q = g.device.makeCommandQueue() else { throw GPUError.outOfMemory }
-            renderer = try Renderer(&g)
-            gpu = g; queue = q
-        }
+        let gpu: MetalDevice
+        var renderer: Renderer<MetalDevice>
+        init() throws { gpu = try MetalDevice(); renderer = try Renderer(gpu) }
     }
     private var tools: Tools?, link: CADisplayLink?
     /// Whether what was painted last was still moving.
     private var isMoving = true
     /// A frame that the main thread will show. It waits meanwhile.
     private var held: (any MTLCommandBuffer, any CAMetalDrawable)?
-    /// Frames that the GPU still draws. The renderer has memory for three.
-    private let behind = Count()
-    private final class Count: Sendable { let value = Atomic(0) }
 
     /// A frame that somebody has asked for. The main thread waits meanwhile.
     private var copied: Bitmap?
@@ -97,8 +89,8 @@ nonisolated final class Stage: NSObject {
         check()
         let size = layer.drawableSize, w = Int(size.width), h = Int(size.height), time = Clock.uptime
         guard let tools, w > 0, h > 0 else { return }
-        letterbox.withLock { d in if !d.isEmpty { try? tools.renderer.take(&d, with: &tools.gpu); isMoving = true } }
-        guard let t = try? tools.gpu.makeTexture(width: w, height: h, format: .bgra8), let f = try? tools.renderer.draw(at: time, width: w, height: h, with: &tools.gpu),
+        letterbox.withLock { d in if !d.isEmpty { try? tools.renderer.take(&d); isMoving = true } }
+        guard let t = try? tools.gpu.makeTexture(width: w, height: h, format: .bgra8), let f = try? tools.renderer.draw(at: time, width: w, height: h),
             let job = try? tools.gpu.submit(f.before + [GPUPass(target: t, clearColor: .zero, draws: f.draws)]) else { return }
         try? tools.gpu.wait(for: job)
         guard var p = try? tools.gpu.pixels(of: t) else { return }
@@ -141,29 +133,23 @@ nonisolated final class Stage: NSObject {
         guard let tools else { return }
         let isNew = letterbox.withLock { d in
             if d.isEmpty { return false }
-            try? tools.renderer.take(&d, with: &tools.gpu)
+            try? tools.renderer.take(&d)
             return true
         }
         // What has just come to rest is painted once more, exactly where it belongs.
         guard isNew || isMoving || tools.renderer.isMoving(at: time) || tools.renderer.hasNewPicture(at: time) else { return }
         isMoving = true
-        // The GPU is behind. Better the next frame than a queue of old ones.
-        guard behind.value.load(ordering: .acquiring) < 3, let drawable = layer.nextDrawable(), let commands = tools.queue.makeCommandBuffer() else { return }
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        // The old picture isn't loaded into the tiles: the canvas covers all of them.
-        pass.colorAttachments[0].loadAction = .dontCare
-        pass.colorAttachments[0].storeAction = .store
-        guard let f = try? tools.renderer.draw(at: time, width: drawable.texture.width, height: drawable.texture.height, with: &tools.gpu) else { return }
-        try? tools.gpu.encode(f.before, into: commands)
-        if let encoder = commands.makeRenderCommandEncoder(descriptor: pass) {
-            for d in f.draws { try? tools.gpu.encode(d, into: encoder) }
-            encoder.endEncoding()
+        // The GPU is behind. Better the next frame than a queue of old ones: the renderer has memory for three.
+        let gpu = tools.gpu
+        guard gpu.behind < 3, let drawable = layer.nextDrawable(), let target = try? gpu.adopt(drawable.texture) else { return }
+        defer { gpu.release(target) }
+        guard let f = try? tools.renderer.draw(at: time, width: drawable.texture.width, height: drawable.texture.height) else { return }
+        _ = try? gpu.submit { c throws(GPUError) in
+            for p in f.before { try c.draw(p) }
+            // The old picture isn't loaded: the canvas covers all of it.
+            try c.draw(GPUPass(target: target, clearColor: .zero, draws: f.draws))
+            if isHeld { held = (c.buffer, drawable) } else { c.buffer.present(drawable) }
         }
-        behind.value.add(1, ordering: .relaxed)
-        commands.addCompletedHandler { [behind] _ in behind.value.subtract(1, ordering: .releasing) }
-        if isHeld { held = (commands, drawable) } else { commands.present(drawable) }
-        commands.commit()
         isMoving = f.isMoving
         painted.add(1, ordering: .relaxed)
     }

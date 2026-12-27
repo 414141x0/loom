@@ -32,16 +32,16 @@ let package = Package(
         .library(name: $0, targets: [$0])
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
-        .package(url: "https://github.com/414141x0/swift-ca.git", from: "0.3.0"),
-        .package(url: "https://github.com/414141x0/swift-cg.git", from: "0.4.1"),
-        .package(url: "https://github.com/414141x0/swift-color.git", from: "0.1.0"),
-        .package(url: "https://github.com/414141x0/swift-curves.git", from: "0.1.0"),
-        .package(url: "https://github.com/414141x0/swift-font.git", from: "0.4.0"),
-        .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.4.0"),
-        .package(url: "https://github.com/414141x0/swift-locale.git", from: "0.1.0"),
-        .package(url: "https://github.com/414141x0/swift-media.git", from: "0.3.0"),
-        .package(url: "https://github.com/414141x0/swift-simd.git", from: "0.3.1"),
-        .package(url: "https://github.com/414141x0/swift-symbols.git", from: "0.3.0"),
+        .package(url: "https://github.com/414141x0/swift-ca.git", .upToNextMinor(from: "0.4.0")),
+        .package(url: "https://github.com/414141x0/swift-cg.git", .upToNextMinor(from: "0.4.2")),
+        .package(url: "https://github.com/414141x0/swift-color.git", .upToNextMinor(from: "0.2.0")),
+        .package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.2.0")),
+        .package(url: "https://github.com/414141x0/swift-font.git", .upToNextMinor(from: "0.5.0")),
+        .package(url: "https://github.com/414141x0/swift-gpu.git", .upToNextMinor(from: "0.5.0")),
+        .package(url: "https://github.com/414141x0/swift-locale.git", .upToNextMinor(from: "0.1.0")),
+        .package(url: "https://github.com/414141x0/swift-media.git", .upToNextMinor(from: "0.6.1")),
+        .package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.4.1")),
+        .package(url: "https://github.com/414141x0/swift-symbols.git", .upToNextMinor(from: "0.3.0")),
     ],
     targets: [
         // Embedded Swift, which knows no platform. Each stands on those before it.

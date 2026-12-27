@@ -25,18 +25,19 @@ let words = CommandLine.arguments
 
 /// Something to draw on.
 struct Easel: ~Copyable {
-    var gpu: MetalDevice, renderer: Renderer<MetalDevice>, delivery = Delivery()
+    let gpu: MetalDevice
+    var renderer: Renderer<MetalDevice>, delivery = Delivery()
     let target: GPUTexture, width: Int, height: Int
     init(_ width: Int, _ height: Int) throws {
-        var g = try MetalDevice()
-        let r = try Renderer(&g, target: .rgba8), t = try g.makeTexture(width: width, height: height, format: .rgba8)
+        let g = try MetalDevice()
+        let r = try Renderer(g, target: .rgba8), t = try g.makeTexture(width: width, height: height, format: .rgba8)
         gpu = g; renderer = r; target = t; self.width = width; self.height = height
     }
     /// What a painter does for a frame. Returns what is left for the GPU.
     mutating func prepare(_ ui: inout UI, at time: Double) throws -> [GPUPass] {
         ui.display.hand(over: &delivery)
-        try renderer.take(&delivery, with: &gpu)
-        let f = try renderer.draw(at: time, width: width, height: height, with: &gpu)
+        try renderer.take(&delivery)
+        let f = try renderer.draw(at: time, width: width, height: height)
         return f.before + [GPUPass(target: target, clearColor: .zero, draws: f.draws)]
     }
     /// Lets the GPU do it. Returns how long that took, in milliseconds.
