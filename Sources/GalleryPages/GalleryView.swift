@@ -78,18 +78,6 @@ struct RowsPage: View {
         }
     }
 }
-struct LanguagesPage: View {
-    private let all = [
-        "The quick brown fox jumps over the lazy dog.", "كل إنسان يولد حرا ومتساويا في الكرامة والحقوق.", "כל בני האדם נולדו בני חורין ושווים בערכם ובזכויותיהם.",
-        "すべての人間は、生まれながらにして自由であり、かつ、尊厳と権利とについて平等である。", "सभी मनुष्यों को गौरव और अधिकारों के मामले में जन्मजात स्वतन्त्रता और समानता प्राप्त है।",
-        "มนุษย์ทั้งหลายเกิดมามีอิสระและเสมอภาคกันในเกียรติศักดิ์และสิทธิ", "👩‍🚀 👨‍👩‍👧‍👦 🏳️‍🌈 🇮🇳",
-    ]
-    var body: some View {
-        Sheet("Languages", "Every script, set by the same code, in every direction.") {
-            Section { VStack(alignment: .leading, spacing: 14) { ForEach(all, id: { $0 }) { Text($0).font(TextLook(17)) } } }
-        }
-    }
-}
 struct SymbolsPage: View {
     @State private var chosen = Symbol.heart
     @State private var weight = 500.0

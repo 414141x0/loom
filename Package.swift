@@ -15,12 +15,14 @@ func font(_ names: String...) -> [Target.Dependency] { names.map { .product(name
 let timing: [Target.Dependency] = [.product(name: "Timing", package: "swift-ca")]
 /// Pictures from files.
 let codecs: [Target.Dependency] = [.product(name: "ImageCodecs", package: "swift-cg"), .product(name: "Film", package: "swift-media")]
+/// Languages: order, numbers and dates.
+let language: [Target.Dependency] = [.product(name: "LocaleKit", package: "swift-locale")]
 /// Colours, curves, and maths for several numbers at once.
 let color: [Target.Dependency] = [.product(name: "CurveKit", package: "swift-curves"), .product(name: "ColorKit", package: "swift-color"), .product(name: "SIMDKit", package: "swift-simd")]
 let symbols: [Target.Dependency] = [.product(name: "VectorSymbols", package: "swift-symbols")]
 func gpu(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-gpu") } }
 
-let core: [Target.Dependency] = ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "Loom"] + color
+let core: [Target.Dependency] = ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "Loom"] + color + language
 let all = core + ["LoomGPU", "LoomAgents", "LoomViews", "LoomCharts", "LoomDocuments", "LoomMedia"] + font("FontCore", "FontGraphics", "FontLayout", "FontSystem") + gpu("GPU", "GPUMetal")
 
 let package = Package(
@@ -36,6 +38,7 @@ let package = Package(
         .package(url: "https://github.com/414141x0/swift-curves.git", from: "0.1.0"),
         .package(url: "https://github.com/414141x0/swift-font.git", from: "0.4.0"),
         .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.4.0"),
+        .package(url: "https://github.com/414141x0/swift-locale.git", from: "0.1.0"),
         .package(url: "https://github.com/414141x0/swift-media.git", from: "0.3.0"),
         .package(url: "https://github.com/414141x0/swift-simd.git", from: "0.3.1"),
         .package(url: "https://github.com/414141x0/swift-symbols.git", from: "0.3.0"),
@@ -50,7 +53,7 @@ let package = Package(
             name: "Loom",
             dependencies: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight"]
                 + font("FontCore", "FontShaper", "FontLayout", "FontGraphics", "FontDrawing")
-                + symbols + color + timing + codecs,
+                + symbols + color + timing + codecs + language,
             swiftSettings: safe),
         .target(name: "LoomGPU", dependencies: ["Loom", .product(name: "Film", package: "swift-media")] + gpu("GPU"), swiftSettings: safe),
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),
@@ -61,7 +64,7 @@ let package = Package(
         // The system, without Foundation. The header says how large everything is, so that Swift needs no pointers.
         .target(name: "CLoomSystem", linkerSettings: [.linkedFramework("AudioToolbox"), .linkedFramework("CoreAudio", .when(platforms: [.macOS]))]),
         .target(
-            name: "LoomSystem", dependencies: ["CLoomSystem", "LoomFoundation"],
+            name: "LoomSystem", dependencies: ["CLoomSystem", "LoomFoundation"] + language,
             swiftSettings: safe + [.enableExperimentalFeature("SafeInteropWrappers")]),
         .target(name: "LoomMedia", dependencies: core + ["LoomViews", "LoomSystem"] + font("FontLayout") + ["Film", "Sound", "Movies"].map { .product(name: $0, package: "swift-media") } + symbols, swiftSettings: main),
 
@@ -70,7 +73,7 @@ let package = Package(
         .target(name: "LoomApple", dependencies: all + ["LoomSystem", "CLoomKit"] + font("FontBuilding") + codecs, swiftSettings: main),
         .executableTarget(name: "LoomTool", dependencies: ["LoomSystem"], swiftSettings: safe),
 
-        .target(name: "GalleryPages", dependencies: ["Loom", "LoomLight", "LoomViews", "LoomCharts", "LoomDocuments", "LoomMedia", "LoomSystem", "LoomFoundation"] + symbols + color, swiftSettings: main),
+        .target(name: "GalleryPages", dependencies: ["Loom", "LoomLight", "LoomViews", "LoomCharts", "LoomDocuments", "LoomMedia", "LoomSystem", "LoomFoundation"] + symbols + color + language, swiftSettings: main),
         .executableTarget(name: "Gallery", dependencies: ["GalleryPages", "LoomApple", "Loom", "LoomLight", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "Notes", dependencies: ["LoomApple", "Loom", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "LoomBench", dependencies: all + ["GalleryPages", "LoomApple", "CLoomSystem"] + codecs, swiftSettings: safe),

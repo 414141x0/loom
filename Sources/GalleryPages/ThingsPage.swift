@@ -20,6 +20,7 @@ struct ThingsPage: View {
     @State private var chosen: Set<Int> = [2]
     @State private var open: Place?
     @State private var rows = places
+    @Environment({ $0.locale }) private var locale
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -43,9 +44,9 @@ struct ThingsPage: View {
                 Section("Find") {
                     SearchField(text: $search)
                     TokenField("Add a tag", tokens: $tags)
-                    Table("Places", rows: places.filter { $0.name.matches(search: search) }, selection: $chosen, columns: [
-                        TableColumn("Name", isBefore: { $0.name < $1.name }) { $0.name },
-                        TableColumn("People", isNumber: true, isBefore: { $0.people < $1.people }) { Locale().text($0.people) },
+                    Table("Places", rows: places.filter { locale.finds(search, in: $0.name) }, selection: $chosen, columns: [
+                        TableColumn("Name", isAlphabetical: true) { $0.name },
+                        TableColumn("People", isNumber: true, isBefore: { $0.people < $1.people }) { locale.text($0.people) },
                         TableColumn("Height", width: 110, isNumber: true, isBefore: { $0.height < $1.height }) { "\($0.height) m" },
                     ]).frame(height: 190)
                 }
@@ -65,7 +66,7 @@ struct ThingsPage: View {
             if let p = open {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack { Text(p.name).font(.title); Spacer(); Button("Close", symbol: .cross) { open = nil }.titles(false) }
-                    Text("\(Locale().text(p.people)) people, \(p.height) m above the sea.")
+                    Text("\(locale.text(p.people)) people, \(locale.text(p.height, .unit(.meter))) above the sea.")
                     Spacer()
                 }
                 .padding(24).glass(Glass(p.color, depth: 0.5, frost: 1), radius: 24).matched("card \(p.id)").transition(.zoom)
@@ -83,6 +84,6 @@ private struct Card: View {
 private struct RowOf: View {
     let place: Place
     var body: some View {
-        HStack(spacing: 10) { Image(.menu); Text(place.name); Spacer(); Text(Locale().text(place.people)).monospacedDigit().secondary() }.padding(.horizontal, 12).padding(.vertical, 9).glass(radius: 14)
+        HStack(spacing: 10) { Image(.menu); Text(place.name); Spacer(); Text(place.people).monospacedDigit().secondary() }.padding(.horizontal, 12).padding(.vertical, 9).glass(radius: 14)
     }
 }

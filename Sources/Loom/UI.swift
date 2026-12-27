@@ -1,6 +1,7 @@
 // Loom/UI.swift
 // An interface: its elements, and how they are made and made again.
 
+package import LocaleKit
 public import FontLayout
 public import LoomFlow
 package import LoomFoundation
@@ -42,7 +43,8 @@ public struct UI: ~Copyable {
     public let services = Services()
     /// Where rows are made that aren't in sight.
     var spare: Aside?
-    let currentLocale = Cell(Locale()), currentNarrow = Cell(false), currentKeyboard = Cell(false), help = Cell<Help?>(nil)
+    package let currentLocale = Cell(Locale())
+    let currentDay = Cell<Day?>(nil), currentNarrow = Cell(false), currentKeyboard = Cell(false), help = Cell<Help?>(nil)
     package let currentDaylight = Cell(Daylight(sun: Sun(altitude: 30, azimuth: 200)))
 
     /// Where the next element goes, and what it gets from those it is in.

@@ -67,7 +67,7 @@ import QuartzCore
     /// Without one, noon is when the sun is over the middle of the zone.
     private static let place = Zone.place.flatMap { Place(iso6709: $0) } ?? Place(latitude: 40, longitude: Zone.offset * 15)
     /// Looks at the sky.
-    private func lookUp() { ui.setDaylight(Daylight(at: Clock.now, from: Self.place)); if appearance.value == .adaptive { seen = nil }; wake() }
+    private func lookUp() { ui.setToday(Zone.current.moment(at: Clock.now).day); ui.setDaylight(Daylight(at: Clock.now, from: Self.place)); if appearance.value == .adaptive { seen = nil }; wake() }
     /// Takes the light that was chosen.
     private func light() {
         let a = appearance.value, wipes = stage.frames > 0

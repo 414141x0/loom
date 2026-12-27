@@ -2,6 +2,7 @@
 // The time, and where on Earth it is that.
 
 private import CLoomSystem
+public import LocaleKit
 
 /// What time it is.
 public enum Clock {
@@ -22,6 +23,12 @@ public enum Zone {
     }
     /// Hours it is ahead of Greenwich in winter.
     public static var offset: Double { Double(sys_zone_offset()) / 3600 }
+    /// When its clocks change, and by how much. In Greenwich if nobody has said where this computer is.
+    public static var current: TimeZone { Files.read("/etc/localtime").flatMap { TimeZone(file: $0.span) } ?? .greenwich }
+    /// The zone of a place, such as `Asia/Tokyo`.
+    public static func named(_ name: String) -> TimeZone? { has(name) ? Files.read("/usr/share/zoneinfo/" + name).flatMap { TimeZone(file: $0.span) } : nil }
+    /// Names have letters, and nothing that leads to another folder.
+    private static func has(_ name: String) -> Bool { !name.isEmpty && name.utf8.allSatisfy { $0 == 45 || $0 == 43 || $0 == 47 || $0 == 95 || $0 &- 48 < 10 || ($0 | 32) &- 97 < 26 } }
     /// Where the city is that it is named after, as in ISO 6709: `+5230+01322`.
     public static var place: String? {
         guard let name, let table = Files.read("/usr/share/zoneinfo/zone.tab") else { return nil }

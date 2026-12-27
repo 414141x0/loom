@@ -3,6 +3,7 @@
 
 public import LoomFlow
 public import Loom
+public import LocaleKit
 import LoomFoundation
 public import LoomLight
 
@@ -146,6 +147,10 @@ public enum ColorScheme: Sendable { case light, dark }
 /// What a view can know about where it is.
 public struct EnvironmentValues {
     var isNarrowNow = false, hasKeyboardNow = false
+    /// The language of the interface, which knows how to write numbers and dates.
+    public internal(set) var locale = Locale()
+    /// The day that it is here. It is made again at midnight.
+    public internal(set) var today: Day?
     /// Whether dark or light ink is read.
     public internal(set) var colorScheme = ColorScheme.light
     /// The colours that go with what is around it: of texts, of lines, and of what is most important.

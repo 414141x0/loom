@@ -25,7 +25,7 @@ for f in platform runtime; do xcrun clang -O2 -DEXEC_EMBEDDED -I $out/executors 
 $swiftc $flags -parse-as-library -suppress-warnings -module-name Executors -emit-module -emit-module-path $out/executors/Executors.swiftmodule -emit-object -o $out/executors/Executors.o $tasks/Sources/Executors/*.swift
 
 # What these stand on has its own audit. Here it only has to be there.
-packages=(SIMDKit ColorKit CurveKit GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film Sound FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
+packages=(SIMDKit ColorKit CurveKit LocaleKit GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film Sound FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
 isOld=0
 for m in $packages; do
     # Those that are being worked on, with `swift package edit`, come first.

@@ -1,7 +1,8 @@
 // LoomCharts/Scale.swift
 // From values to places, and to the words beside them.
 
-public import Loom
+public import LocaleKit
+import Loom
 
 /// The values that a chart has room for, with round numbers to compare them to.
 public nonisolated struct Scale: Equatable, Sendable {
@@ -38,9 +39,8 @@ public nonisolated struct Scale: Equatable, Sendable {
     /// A number as short as it can be said without a mistake between ticks: `7,400`, `0.25`, or `12.5K` where all are large.
     public func text(_ v: Double, in l: Locale = Locale()) -> String {
         let largest = max(from.magnitude, to.magnitude)
-        for (unit, sign) in [(1e9, "B"), (1e6, "M"), (1e3, "K")] where largest >= unit * (unit == 1e3 ? 10 : 1) {
-            return v == 0 ? "0" : l.text(v / unit, digits: Scale.digits(step / unit)) + sign
-        }
+        // As many digits as are needed, in the words of the language: 12.5K, 1,5 Mio., 3万.
+        if largest >= 10_000 { return l.text(v, .compact.digits(0...3)) }
         return l.text(v, digits: Scale.digits(step))
     }
     /// How many digits after the point a step needs.

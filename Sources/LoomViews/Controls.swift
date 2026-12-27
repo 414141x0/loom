@@ -2,6 +2,7 @@
 // Texts, and what can be used.
 
 public import Loom
+public import LocaleKit
 import LoomFoundation
 import LoomFlow
 import LoomLayout
@@ -12,26 +13,50 @@ import SIMDKit
 public struct Text: Primitive {
     private(set) var string: String
     private var rich: RichText?
+    private var says: ((Locale) -> String)?, joined: ((Locale) -> RichText)?
     private var look: TextLook?, weight: UInt16?, isItalic = false, color: Color?, isSecondary = false, lines: Int?, isTabular = false, rolls = false
     public init(_ string: some StringProtocol) { self.string = String(string) }
     /// With parts that look different or lead somewhere. What they lead to, ``View/onOpenLink(_:)`` gets, or else the system.
     public init(_ text: RichText) { string = text.string; rich = text }
+
+    /// What the language of the interface makes of a value, whichever that is when it is shown.
+    private init(_ says: @escaping (Locale) -> String) { string = ""; self.says = says }
+    /// A number, in the language of the interface.
+    ///
+    ///     Text(1234.5, format: .currency("EUR"))        // €1,234.50, or 1.234,50 €
+    public init(_ number: Double, format: NumberStyle = .decimal) { self.init { $0.text(number, format) } }
+    public init(_ number: Int, format: NumberStyle = .decimal) { self.init { $0.text(number, format) } }
+    /// A day.
+    ///
+    ///     Text(day, format: .dateTime.weekday(.wide).day().month())
+    public init(_ day: Day, format: DateStyle = .medium) { self.init { $0.text(day, format) } }
+    /// A day and a time.
+    public init(_ moment: Moment, format: DateStyle = .medium.time(.short)) { self.init { $0.text(moment, format) } }
+    /// From one day to another.
+    public init(_ days: ClosedRange<Day>, format: DateStyle = .medium) { self.init { $0.text(days.lowerBound, to: days.upperBound, format) } }
+    /// How near something is: "yesterday", "in 3 weeks".
+    public init(_ moment: Moment, relativeTo now: Moment) { self.init { $0.text(moment, relativeTo: now) } }
+    /// "A, B, and C"
+    public init(list: [String], _ kind: Locale.ListKind = .and) { self.init { $0.text(list, kind) } }
 
     /// One text after the other, in the same paragraph. The size and font are those of the first.
     ///
     ///     Text("It is ") + Text("not").italic() + Text(" what you think.")
     public static func + (a: Text, b: Text) -> Text {
         var t = a
-        t.rich = a.asRich + b.asRich
+        if a.isLate || b.isLate { t.says = nil; t.joined = { a.asRich($0) + b.asRich($0) } } else { t.rich = a.asRich(nil) + b.asRich(nil) }
         t.weight = nil; t.isItalic = false; t.color = nil
         return t.with { $0.string = $0.rich?.string ?? "" }
     }
-    private var asRich: RichText {
+    /// Whether what it says depends on the language.
+    private var isLate: Bool { says != nil || joined != nil }
+    private func asRich(_ l: Locale?) -> RichText {
         if let rich { return rich }
+        if let joined, let l { return joined(l) }
         var traits: RichText.Traits = []
         if (weight ?? 0) >= 600 { traits.insert(.bold) }
         if isItalic { traits.insert(.italic) }
-        return RichText(string, traits, color: color)
+        return RichText(l.flatMap { says?($0) } ?? string, traits, color: color)
     }
 
     private func with(_ change: (inout Text) -> Void) -> Text { var t = self; change(&t); return t }
@@ -59,6 +84,7 @@ public struct Text: Primitive {
         if isSecondary { l.isSecondary = true }
         if let lines { l.lines = lines }
         if isTabular { l.isTabular = true }
+        let rich = rich ?? joined?(ui.locale), string = says?(ui.locale) ?? string
         if let rich { ui.text(rich, l, box.style, open: Scope.around.openLink.map { Scope.action($0) }) } else if rolls { ui.rolling(string, l, box.style) } else { ui.text(string, l, box.style) }
     }
 }

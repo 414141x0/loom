@@ -2,6 +2,7 @@
 // Things that are pushed along, put in order, or looked up in columns.
 
 public import Loom
+import LocaleKit
 import LoomFlow
 import LoomFoundation
 import LoomLayout
@@ -201,13 +202,19 @@ public struct PathControl: View {
 
 /// A column of a ``Table``.
 public struct TableColumn<Row> {
-    let title: String, width: Float, isNumber: Bool, text: (Row) -> String, isBefore: ((Row, Row) -> Bool)?
+    let title: String, width: Float, isNumber: Bool, text: (Row) -> String, isBefore: ((Row, Row) -> Bool)?, isAlphabetical: Bool
     /// - Parameters:
     ///   - isNumber: Numbers stand at the end of their column, with digits of the same width.
     ///   - isBefore: How to put rows in order by this column. Without it, its title can't be pressed.
     public init(_ title: String, width: Float = 140, isNumber: Bool = false, isBefore: ((Row, Row) -> Bool)? = nil, text: @escaping (Row) -> String) {
-        self.title = title; self.width = width; self.isNumber = isNumber; self.isBefore = isBefore; self.text = text
+        self.title = title; self.width = width; self.isNumber = isNumber; self.isBefore = isBefore; self.text = text; isAlphabetical = false
     }
+    /// A column that can put rows in the order of its texts, as the language of the interface has it.
+    /// - Parameter isAlphabetical: Numbers in the texts count by what they are worth.
+    public init(_ title: String, width: Float = 140, isAlphabetical: Bool, text: @escaping (Row) -> String) {
+        self.title = title; self.width = width; isNumber = false; isBefore = nil; self.text = text; self.isAlphabetical = isAlphabetical
+    }
+    var isSortable: Bool { isAlphabetical || isBefore != nil }
 }
 /// Rows with several texts each. A press on a title puts them in order by it, and the lines between titles can be moved.
 public struct Table<Row: Identifiable>: View {
@@ -218,6 +225,7 @@ public struct Table<Row: Identifiable>: View {
     /// How wide a column was when its edge was taken.
     @State private var before: Float = 0
     @Environment({ $0.theme }) private var theme
+    @Environment({ $0.locale }) private var locale
     private struct Order: Hashable { var column: Int, isDown: Bool }
     /// - Parameter onOpen: What a double click on a row does, and the enter key.
     public init(_ name: String, rows: [Row], selection: Binding<Row.ID?>, columns: [TableColumn<Row>], onOpen: ((Row) -> Void)? = nil) {
@@ -233,7 +241,13 @@ public struct Table<Row: Identifiable>: View {
         widths[i] = max(before + d.dx, 40)
     }
     private var sorted: [Row] {
-        guard let order, let isBefore = columns[order.column].isBefore else { return rows }
+        guard let order else { return rows }
+        let c = columns[order.column]
+        if c.isAlphabetical {
+            let all = Collator(locale, isNumeric: true).sorted(rows, by: c.text)
+            return order.isDown ? all.reversed() : all
+        }
+        guard let isBefore = c.isBefore else { return rows }
         return order.isDown ? rows.sorted { isBefore($1, $0) } : rows.sorted(by: isBefore)
     }
     private func head(_ i: Int) -> some View {
@@ -247,7 +261,7 @@ public struct Table<Row: Identifiable>: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.bare).disabled(columns[i].isBefore == nil)
+            .buttonStyle(.bare).disabled(!columns[i].isSortable)
             theme.separator.frame(width: 1, height: 14).padding(.horizontal, 4).onDrag { resize(i, $0) }
         }
         .frame(width: width(i))

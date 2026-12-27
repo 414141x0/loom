@@ -1,6 +1,7 @@
 // Loom/Lists.swift
 // Lists of any length, of which only what can be seen exists.
 
+import LocaleKit
 import LoomFlow
 import LoomFoundation
 import LoomLayout
@@ -218,7 +219,7 @@ extension UI {
         other.ui.flow.isRecording = false
         other.ui.surroundings = tree.parts[tree.root]?.surroundings ?? Surroundings()
         other.ui.setter.language = setter.language
-        other.ui.currentLocale.set(currentLocale.value); other.ui.currentNarrow.set(currentNarrow.value); other.ui.catalog = catalog
+        other.ui.currentLocale.set(currentLocale.value); other.ui.currentDay.set(currentDay.value); other.ui.currentNarrow.set(currentNarrow.value); other.ui.catalog = catalog
         return other
     }
     /// Describes rows of a list without showing them.

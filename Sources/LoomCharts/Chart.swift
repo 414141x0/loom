@@ -3,6 +3,7 @@
 
 public import Loom
 import LoomLayout
+public import LocaleKit
 public import LoomViews
 
 /// Values as a picture.
@@ -16,7 +17,7 @@ public import LoomViews
 /// row can also be heard, and read by agents, and a button shows all of them as a table.
 public struct Chart<Row>: Primitive {
     /// How rows are put side by side.
-    private enum Along { case names((Row) -> String), numbers((Row) -> Double, (Double) -> String) }
+    private enum Along { case names((Row) -> String), numbers((Row) -> Double, (Double) -> String), days((Row) -> Day) }
     let title: String, rows: [Row], marks: [Mark<Row>]
     private let along: Along
     private var summary = "", isStacked = false, range: ClosedRange<Double>?, format: ((Double) -> String)?
@@ -32,6 +33,13 @@ public struct Chart<Row>: Primitive {
         _ title: String = "", _ rows: [Row], at x: @escaping (Row) -> Double, label: @escaping (Double) -> String, @ChartBuilder<Row> marks: () -> [Mark<Row>]
     ) {
         self.title = title; self.rows = rows; along = .numbers(x, label); self.marks = marks()
+    }
+
+    /// Rows with days, in ascending order. Weeks, months or years are marked below, as many as there is room for, in the language of the interface.
+    ///
+    ///     Chart("Weight", entries, day: { $0.day }) { Line("Weight") { $0.kilograms } }
+    public init(_ title: String = "", _ rows: [Row], day: @escaping (Row) -> Day, @ChartBuilder<Row> marks: () -> [Mark<Row>]) {
+        self.title = title; self.rows = rows; along = .days(day); self.marks = marks()
     }
 
     private func with(_ change: (inout Chart) -> Void) -> Chart { var c = self; change(&c); return c }
@@ -57,6 +65,11 @@ public struct Chart<Row>: Primitive {
             let all = rows.map(x), s = Scale((all.first ?? 0)...max(all.last ?? 1, all.first ?? 0), count: 5, isRounded: false)
             p.names = all.map(label); p.places = all.map(s.place); p.isBanded = false
             p.marks = s.ticks.map { (s.place($0), label($0)) }
+        case .days(let day):
+            let all = rows.map(day), from = all.first ?? Day(number: 0), to = max(all.last ?? from, from + 1), t = TimeTicks(from, to, locale), length = Float(to - from)
+            let exact = DateFormatter(locale, .medium)
+            p.names = all.map(exact.text); p.places = all.map { Float($0 - from) / length }; p.isBanded = false
+            p.marks = t.all.map { (Float($0.day - from) / length, $0.name) }
         }
         // A colour belongs to a series, however many others there are.
         for (i, m) in marks.enumerated() {

@@ -2,6 +2,7 @@
 // What is going on while views are made and used.
 
 package import Loom
+import LocaleKit
 import LoomFlow
 package import LoomFoundation
 import LoomLight
@@ -48,7 +49,7 @@ package enum Scope {
     package static func reading<R>(_ ui: inout UI, _ body: () -> R) -> R {
         let outer = reads
         reads = []
-        values = EnvironmentValues(isNarrowNow: ui.isNarrowNow, hasKeyboardNow: ui.hasKeyboardNow, colorScheme: ui.lighting.isDark ? .dark : .light, theme: ui.theme, isMirrored: ui.isMirrored, now: ui.currentDaylight.value, prefersLessMotion: ui.prefersLessMotion)
+        values = EnvironmentValues(isNarrowNow: ui.isNarrowNow, hasKeyboardNow: ui.hasKeyboardNow, locale: ui.locale, today: ui.today, colorScheme: ui.lighting.isDark ? .dark : .light, theme: ui.theme, isMirrored: ui.isMirrored, now: ui.currentDaylight.value, prefersLessMotion: ui.prefersLessMotion)
         let result = body()
         for r in reads ?? [] { r.read(in: &ui) }
         reads = outer

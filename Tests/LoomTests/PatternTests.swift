@@ -161,7 +161,7 @@ struct ChartTests {
 
     @Test func `numbers are written as in their language`() {
         #expect(Locale("en").text(1_234_567.891, digits: 2) == "1,234,567.89")
-        #expect(Locale("de").text(-1234.5, digits: 1) == "\u{2212}1.234,5")
+        #expect(Locale("de").text(-1234.5, digits: 1) == "-1.234,5")
         #expect(Locale("hi").text(12_345_678) == "1,23,45,678")
         #expect(Locale("fr").text(1000) == "1\u{202F}000" && Locale().text(999) == "999" && Locale().text(-0.2) == "0")
     }
