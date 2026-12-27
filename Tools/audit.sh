@@ -13,8 +13,8 @@ tasks=${EXECUTORS:-$out/swift-executors}
 [[ -d $tasks ]] || git clone --quiet --depth 1 --branch 0.1.1 -c advice.detachedHead=false https://github.com/414141x0/swift-executors.git $tasks
 runtime=$($tasks/Tools/runtime.sh $swiftc $out/runtime)
 export SDKROOT=${SDKROOT:-$(xcrun --show-sdk-path)}
-flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -strict-memory-safety -I $out -I $runtime -I $out/executors)
-own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-experimental-feature SafeInteropWrappers -I $root/Sources/CLoomSystem/include)
+flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -enable-experimental-feature SafeInteropWrappers -strict-memory-safety -I $out -I $runtime -I $out/executors -I $root/.build/checkouts/swift-parallel/Sources/CParallel)
+own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault -enable-upcoming-feature NonisolatedNonsendingByDefault -I $root/Sources/CLoomSystem/include)
 failed=0
 
 xcrun clang -O2 -Wall -Werror -I $root/Sources/CLoomSystem/include -c $root/Sources/CLoomSystem/sound.c -o $out/CLoomSystem.o
@@ -25,7 +25,7 @@ for f in platform runtime; do xcrun clang -O2 -DEXEC_EMBEDDED -I $out/executors 
 $swiftc $flags -parse-as-library -suppress-warnings -module-name Executors -emit-module -emit-module-path $out/executors/Executors.swiftmodule -emit-object -o $out/executors/Executors.o $tasks/Sources/Executors/*.swift
 
 # What these stand on has its own audit. Here it only has to be there.
-packages=(SIMDKit ColorKit CurveKit LocaleKit GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film Sound FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
+packages=(SIMDKit Parallel ColorKit CurveKit LocaleKit GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film Sound FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
 isOld=0
 for m in $packages; do
     # Those that are being worked on, with `swift package edit`, come first.
