@@ -6,6 +6,7 @@ import Loom
 import LoomFlow
 import LoomFoundation
 import CurveKit
+import LocaleKit
 import LoomLayout
 import VectorSymbols
 
