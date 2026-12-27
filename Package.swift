@@ -15,8 +15,8 @@ func font(_ names: String...) -> [Target.Dependency] { names.map { .product(name
 let timing: [Target.Dependency] = [.product(name: "Timing", package: "swift-ca")]
 /// Pictures from files.
 let codecs: [Target.Dependency] = [.product(name: "ImageCodecs", package: "swift-cg"), .product(name: "Film", package: "swift-media")]
-/// Colours, and maths for several numbers at once.
-let color: [Target.Dependency] = [.product(name: "ColorKit", package: "swift-color"), .product(name: "SIMDKit", package: "swift-simd")]
+/// Colours, curves, and maths for several numbers at once.
+let color: [Target.Dependency] = [.product(name: "CurveKit", package: "swift-curves"), .product(name: "ColorKit", package: "swift-color"), .product(name: "SIMDKit", package: "swift-simd")]
 let symbols: [Target.Dependency] = [.product(name: "VectorSymbols", package: "swift-symbols")]
 func gpu(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-gpu") } }
 
@@ -33,6 +33,7 @@ let package = Package(
         .package(url: "https://github.com/414141x0/swift-ca.git", from: "0.3.0"),
         .package(url: "https://github.com/414141x0/swift-cg.git", from: "0.4.1"),
         .package(url: "https://github.com/414141x0/swift-color.git", from: "0.1.0"),
+        .package(url: "https://github.com/414141x0/swift-curves.git", from: "0.1.0"),
         .package(url: "https://github.com/414141x0/swift-font.git", from: "0.4.0"),
         .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.4.0"),
         .package(url: "https://github.com/414141x0/swift-media.git", from: "0.3.0"),

@@ -1,6 +1,7 @@
 // GalleryPages/ChartsPage.swift
 // Values as pictures.
 
+import CurveKit
 import Loom
 import LoomCharts
 import LoomViews
@@ -20,7 +21,7 @@ struct ChartsPage: View {
     var body: some View {
         Sheet("Charts", "Point at something to know it exactly. The list at the corner shows the numbers.") {
             Section {
-                Chart("Steps", week, x: { $0.name }) { Bars("Steps") { $0.steps }; Line("Usual") { $0.usual }; Limit("Goal", at: goal) }
+                Chart("Steps", week, x: { $0.name }) { Bars("Steps") { $0.steps }; Line("Usual") { $0.usual }.interpolationMethod(.monotone); Limit("Goal", at: goal) }
                     .summary("Four days above the goal, and Saturday was the best.").frame(height: 300)
                 HStack(spacing: 12) { Text("Goal").secondary(); Slider("Goal", value: $goal, in: 4_000...14_000) }
             }

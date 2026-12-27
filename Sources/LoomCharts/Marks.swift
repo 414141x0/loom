@@ -1,6 +1,7 @@
 // LoomCharts/Marks.swift
 // What values are drawn as.
 
+public import CurveKit
 public import Loom
 
 /// A kind of mark, and which value of a row it shows.
@@ -12,7 +13,7 @@ public protocol ChartMark<Row> {
 public struct Mark<Row> {
     enum Kind { case bars, line, area, dots, limit(Double) }
     let kind: Kind, name: String, value: (Row) -> Double?
-    var color: Color?
+    var color: Color?, style = CurveStyle.straight
     var isLimit: Bool { if case .limit = kind { true } else { false } }
 }
 
@@ -46,6 +47,12 @@ extension ChartMark {
     /// Gives it a colour of its own, where the colour says something. Otherwise prefer those that the chart gives: they can be told apart
     /// by everyone.
     public func color(_ c: Color) -> some ChartMark<Row> { var m = mark; m.color = c; return Coloured(mark: m) }
+}
+extension ChartMark {
+    /// How a line or an area gets from one value to the next. If nothing is said, it goes straight, which claims least.
+    ///
+    /// Take ``CurveStyle/monotone`` for what changes evenly, such as a temperature: it never goes higher or lower than the values on both sides.
+    public func interpolationMethod(_ s: CurveStyle) -> some ChartMark<Row> { var m = mark; m.style = s; return Coloured(mark: m) }
 }
 struct Coloured<Row>: ChartMark { var mark: Mark<Row> }
 

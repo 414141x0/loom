@@ -62,7 +62,7 @@ public struct Chart<Row>: Primitive {
         for (i, m) in marks.enumerated() {
             if case .limit(let v) = m.kind { p.limits.append((m.name, v)); continue }
             let kind: Plot.Kind = switch m.kind { case .bars, .limit: .bars; case .line: .line; case .area: .area; case .dots: .dots }
-            p.series.append(Plot.Series(kind: kind, name: m.name, color: m.color ?? Palette.color(i, isDark: theme.isLight), values: rows.map(m.value)))
+            p.series.append(Plot.Series(kind: kind, name: m.name, color: m.color ?? Palette.color(i, isDark: theme.isLight), style: m.style, values: rows.map(m.value)))
         }
         return p
     }

@@ -5,13 +5,14 @@ import FontLayout
 import Loom
 import LoomFlow
 import LoomFoundation
+import CurveKit
 import LoomLayout
 import VectorSymbols
 
 /// Everything that a chart shows, looked up and counted.
 nonisolated struct Plot {
     enum Kind { case bars, line, area, dots }
-    struct Series { var kind: Kind, name: String, color: Color, values: [Double?] }
+    struct Series { var kind: Kind, name: String, color: Color, style: CurveStyle, values: [Double?] }
     var title = "", summary = ""
     /// What the rows are called, and where they are from 0 to 1.
     var names: [String] = [], places: [Float] = []
@@ -196,7 +197,8 @@ extension UI {
                     func dot(_ at: SIMD2<Float>) { d.dot(at, radius: 5.5, ring); d.dot(at, radius: 4, s.color) }
                     if s.kind == .dots { for (i, v) in s.values.enumerated() { if let v { dot(point(i, v)) } }; return }
                     for run in g.runs(of: s.values) {
-                        let line = run.map { point($0, s.values[$0] ?? 0) }
+                        let dots = run.map { point($0, s.values[$0] ?? 0) }
+                        let line = s.style == .straight || dots.count < 3 ? dots : Curve(through: dots, s.style, tolerance: 0.05).flattened(tolerance: 0.05)
                         guard let first = run.first, let last = run.last else { continue }
                         if s.kind == .area {
                             let base = Double(max(g.scale.from, 0))

@@ -1,6 +1,7 @@
 // Loom/Pictures.swift
 // Photos, symbols and drawings.
 
+public import CurveKit
 import Film
 import FontDrawing
 public import FontGraphics
@@ -76,6 +77,21 @@ public final class Photo: Sendable {
     }
 }
 
+extension Path {
+    /// The way of a curve.
+    public init(_ curve: Curve<SIMD2<Float>>) {
+        self.init()
+        let c = curve.cubic(tolerance: 0.01)
+        func point(_ p: SIMD2<Float>) -> Point { Point(x: p.x, y: p.y) }
+        for i in 0..<c.count {
+            let p = c.span(i).points
+            if i == 0 || c.span(i - 1).points[3] != p[0] { moveTo(point(p[0])) }
+            cubicTo(c1: point(p[1]), c2: point(p[2]), to: point(p[3]))
+        }
+        if c.isClosed { close() }
+    }
+}
+
 /// How a picture goes into a box with other proportions.
 public enum Fit: UInt8, Sendable {
     /// All of it can be seen.
@@ -101,6 +117,10 @@ public struct Drawing: Equatable {
     /// A line from point to point.
     public mutating func line(_ points: [SIMD2<Float>], _ color: Color, width: Float = 1, isRound: Bool = true, dashes: [Float] = []) {
         stroke(Self.path(points), color, width: width, isRound: isRound, dashes: dashes)
+    }
+    /// A curve, with as many lines as it needs to look round at any size.
+    public mutating func curve(_ c: Curve<SIMD2<Float>>, _ color: Color, width: Float = 1, isRound: Bool = true, dashes: [Float] = []) {
+        stroke(Path(c), color, width: width, isRound: isRound, dashes: dashes)
     }
     /// What is between some points.
     public mutating func polygon(_ points: [SIMD2<Float>], _ color: Color) { var p = Self.path(points); p.close(); fill(p, color) }
