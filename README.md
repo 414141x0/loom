@@ -74,7 +74,7 @@ epoch 3
 
 [Docs/Design.md](Docs/Design.md) says how it works and why. Each module has a page of its own that Xcode shows with *Build Documentation*.
 
-Everything but the windows is Embedded Swift: views, charts, layout, text, light, agents, files and sockets. A program with views in it is under 6 MB, with the readers for all formats of photos in it, and needs nothing but libSystem and the C++ library that Swift's task groups stand on. `loom` has 240 KB and needs libSystem alone. There is no unsafe code in any of that, nor in what talks to AppKit, UIKit and Metal.
+Everything but the windows is Embedded Swift: views, charts, layout, text, light, agents, files and sockets. A program with views in it has 6 to 7 MB, with the readers for all formats of photos in it, and needs nothing but libSystem and the C++ library that Swift's task groups stand on. `loom` has 240 KB and needs libSystem alone. There is no unsafe code in any of that, nor in what talks to AppKit, UIKit and Metal.
 
 ## Try it
 
