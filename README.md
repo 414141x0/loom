@@ -63,6 +63,7 @@ epoch 3
 - **Choosing**: a `List` or a `Table` with a `selection` knows the shift and command keys, the arrows, copying, and gets to a name by its first letters. Texts in `.textSelection(.enabled)` can be chosen across elements.
 - **Documents** (`LoomDocuments`): Markdown and conversations that are read and shown while they are being written, without a blink, and can be chosen and copied from end to end.
 - **Waiting and staying**: `Draft` holds what a form changes until somebody saves, with an undo of its own. `@Stored("name")` is there again the next time.
+- **Pulling and throwing**: a `Drag` knows its `velocity` and its `predictedTranslation`, where it would come to rest if it were let go now, and `room.nearest(to:from:among:)` says which place of several is nearest to that. What is let go glides on as fast as the finger was. A board of panels that can be thrown into any corner is 60 lines, *Anchors* in the gallery.
 - **Answers**: `HoldButton` for what can't be taken back, `AsyncButton` that says how it went, `Outbox` that shows a change before the server has it and takes it back if it says no, `.toasts`, `.reaction` to shake, pulse or bounce.
 - **Charts** (`LoomCharts`): bars, lines, areas, dots, limits, parts of a whole, sparklines. The numbers can be pointed at, heard, read by agents, and shown as a table.
 - **Symbols**: strokes of any size and weight that draw themselves and turn into each other. They are a package of their own, `swift-symbols`.
@@ -73,7 +74,7 @@ epoch 3
 
 [Docs/Design.md](Docs/Design.md) says how it works and why. Each module has a page of its own that Xcode shows with *Build Documentation*.
 
-Everything but the windows is Embedded Swift: views, charts, layout, text, light, agents, files and sockets. A program with views in it is under 5 MB and needs nothing but libSystem. So does `loom`, with 240 KB. There is no unsafe code in any of that.
+Everything but the windows is Embedded Swift: views, charts, layout, text, light, agents, files and sockets. A program with views in it is under 6 MB, with the readers for all formats of photos in it, and needs nothing but libSystem and the C++ library that Swift's task groups stand on. `loom` has 240 KB and needs libSystem alone. There is no unsafe code in any of that, nor in what talks to AppKit, UIKit and Metal.
 
 ## Try it
 
@@ -126,7 +127,7 @@ Nobody gets in unless the program says `agents: .allowed`. Then programs of the 
 ## What is missing
 
 - **iPhone and iPad**: run in simulators, not yet on devices. Simulators can't read what is painted already, so glass on glass is only roughly right there. Keyboards that compose, as for Chinese and Japanese, dictation and what the system fills in are written for there and on the Mac, but haven't been tried by hand. Vision Pro: compiled earlier, never run.
-- **Views**: no `withAnimation`, as only what says `.animation()` or `.transition()` moves; no preferences, no gestures of several fingers. Photos are PNG, JPEG, TIFF, GIF or BMP, without HEIC and WebP, and don't move. A view with several views in its body is a column, also in a row.
+- **Views**: no `withAnimation`, as only what says `.animation()` or `.transition()` moves; no preferences, no gestures of several fingers. Photos can be PNG, JPEG, HEIC, WebP, TIFF, GIF, BMP and some older ones, but don't move, and there is no AVIF. There is no view for films yet: [swift-media](https://github.com/414141x0/swift-media) decodes them, but nothing here plays them. A view with several views in its body is a column, also in a row.
 - **`loom run`**: on the Mac only. The program is started again, which takes a second or more. State comes back if its type is `Codable` or `CaseIterable`; what is in objects begins anew.
 - **Between programs**: no drag and drop, no share sheet, no menus of the Dock.
 - Glass splits off from its neighbour when it is new. When it is removed, it goes, or fades with a `.transition`, but doesn't flow back.

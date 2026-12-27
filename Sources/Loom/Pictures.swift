@@ -1,6 +1,7 @@
 // Loom/Pictures.swift
 // Photos, symbols and drawings.
 
+import Film
 import FontDrawing
 public import FontGraphics
 import ImageCodecs
@@ -42,6 +43,14 @@ extension Bitmap {
         return Bitmap(width: w, height: h, pixels: out)
     }
 }
+extension Bitmap {
+    /// Pixels of a photo from a phone, with the colours multiplied by the opacity.
+    init(_ s: Still, _ pixels: [UInt8]) {
+        self.init(width: s.width, height: s.height, pixels: pixels)
+        guard s.hasAlpha else { return }
+        for i in 0..<pixels.count / 4 { let a = Int(pixels[i * 4 + 3]); if a < 255 { for k in i * 4..<i * 4 + 3 { self.pixels[k] = UInt8((Int(pixels[k]) * a + 127) / 255) } } }
+    }
+}
 /// A picture made of pixels.
 public final class Photo: Sendable {
     let bitmap: Bitmap
@@ -49,11 +58,20 @@ public final class Photo: Sendable {
     public var height: Int { bitmap.height }
     /// - Parameter bitmap: Red, green, blue and opacity, with the colours multiplied by the opacity.
     public init(_ bitmap: Bitmap) { self.bitmap = bitmap }
-    /// The first picture of a file, upright. `nil` if it is neither PNG, JPEG, TIFF, GIF nor BMP, or damaged.
+    /// The first picture of a file, upright. `nil` if it is none of PNG, JPEG, HEIC, WebP, TIFF, GIF, BMP and some older ones, or damaged.
     public convenience init?(data: [UInt8]) {
         do {
+            if Still.canRead(data.span) { let s = try Still(data); self.init(Bitmap(s, try s.pixels())); return }
             let file = try ImageFile(data)
             self.init(try file.pixels().bitmap.upright(file.infos[0].orientation))
+        } catch { return nil }
+    }
+    /// The same, away from the interface and on as many cores as help. Large photos are there several times as soon.
+    @concurrent public static func decoded(_ data: [UInt8]) async -> Photo? {
+        do {
+            if Still.canRead(data.span) { let s = try Still(data); return Photo(Bitmap(s, try await s.concurrentPixels())) }
+            let file = try ImageFile(data)
+            return Photo(try await file.pixels(concurrentlyAt: 0).bitmap.upright(file.infos[0].orientation))
         } catch { return nil }
     }
 }

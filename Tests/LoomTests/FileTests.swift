@@ -1,3 +1,4 @@
+import Foundation
 import ImageCodecs
 @testable import Loom
 import LoomFoundation
@@ -26,5 +27,21 @@ struct FileTests {
         #expect(p.width == (o > 4 ? 2 : 3) && p.height == (o > 4 ? 3 : 2))
         #expect(p.bitmap.pixels.indices.filter { p.bitmap.pixels[$0] == 0 }.first == (y * p.width + x) * 4)
         #expect(Photo(data: [1, 2, 3]) == nil)
+    }
+    /// 48 by 32 pixels, blue at the left and red at the right.
+    static let heic = """
+        AAAAJGZ0eXBoZWljAAAAAG1pZjFNaVBybWlhZk1pSEJoZWljAAABhm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAA
+        AAAAAAABAAAADHVybCAAAAABAAAADnBpdG0AAAAAAAEAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAOZpcHJwAAAAxWlwY28AAAATY29scm5jbHgAAgAC
+        AAaAAAAADGNsbGkAywBAAAAAFGlzcGUAAAAAAAAAMAAAACAAAAAJaXJvdAAAAAAQcGl4aQAAAAADCAgIAAAAcWh2Y0MBA3AAAACwAAAAAAAe8AD8/fj4AAALA6AAAQAXQAEM
+        Af//A3AAAAMAsAAAAwAAAwAecCShAAEAI0IBAQNwAAADALAAAAMAAAMAHqAUIEHBzCOIe5FlU3AgIGAIogABAAlEAcBhcshEU2QAAAAZaXBtYQAAAAAAAAABAAEGgQIDBYaE
+        AAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAboAAABJAAAAAW1kYXQAAAAAAAAAWQAAAEUoAa+jWSq0//3rf6Dp07/t0F+be+G0R/9ztV4w2P/lOrzEfioO3/zoeQ84r7/l5MY/
+        qjo55q//idP//Jw13lE9okb5Rcw=
+        """
+    @Test func `a photo from a phone, on one core and on several`() async throws {
+        let data = [UInt8](try #require(Data(base64Encoded: Self.heic, options: .ignoreUnknownCharacters)))
+        let p = try #require(Photo(data: data)), q = try #require(await Photo.decoded(data))
+        #expect(p.width == 48 && p.height == 32 && p.bitmap == q.bitmap)
+        let left = Array(p.bitmap.pixels[0..<4]), right = Array(p.bitmap.pixels[47 * 4..<48 * 4])
+        #expect(left[2] > 200 && left[0] < 60 && right[0] > 200 && right[2] < 60 && right[3] == 255)
     }
 }

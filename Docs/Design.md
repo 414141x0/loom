@@ -240,7 +240,7 @@ A chart is made of elements too. Bars are boxes that glide to their new height, 
 | `LoomSystem` | the clock, files, sockets, on the C library alone |
 | `LoomApple` | windows, input, accessibility |
 
-All but the last one are Embedded Swift without unsafe code. The last one has five unsafe calls into AppKit and UIKit.
+All but the last one are Embedded Swift, and none of them has unsafe code. What Swift can't call safely in AppKit, UIKit, Metal and Carbon is behind a header (`CLoomKit`), which says how long everything lives and how large it is.
 
 `Loom` itself is in three layers, and each knows only the ones before it:
 
@@ -261,7 +261,7 @@ It changes the value where it is, without a copy. Two parts from the same line a
 
 Four things were in the way with Swift 6.4, and are solved in a way that is no worse outside of it:
 
-- *There is no `MainActor`.* Views don't name it. The package says that everything in the module belongs to the main actor, which the usual compiler checks. Embedded programs have one thread for their interface, so there is nothing to keep apart.
+- *The release hides `MainActor` there*, although its library has all that is needed. `Tools/main-actor.sh` builds the module once more with it, from the sources of the same release. Later versions of Swift don't hide it any more. So views belong to the main actor there as they do elsewhere, and the compiler checks that in Swift 6 mode. No executor of our own is needed.
 - *Parameter packs can't be gone through* when a protocol's functions are called on their elements. Views in a body are pairs in pairs, of which there can be any number.
 - *There are no task-local values*, by which a task finds the state of the view that has begun it. There, a `.task` can only use state that the body has read, too.
 - *There is no `Mutex`*, so `LineServer` is left out. All who only ask don't need it.

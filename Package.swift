@@ -14,7 +14,7 @@ func font(_ names: String...) -> [Target.Dependency] { names.map { .product(name
 /// Springs and curves as functions of time.
 let timing: [Target.Dependency] = [.product(name: "Timing", package: "swift-ca")]
 /// Pictures from files.
-let codecs: [Target.Dependency] = [.product(name: "ImageCodecs", package: "swift-cg")]
+let codecs: [Target.Dependency] = [.product(name: "ImageCodecs", package: "swift-cg"), .product(name: "Film", package: "swift-media")]
 let symbols: [Target.Dependency] = [.product(name: "VectorSymbols", package: "swift-symbols")]
 func gpu(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-gpu") } }
 
@@ -29,9 +29,10 @@ let package = Package(
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
         .package(url: "https://github.com/414141x0/swift-ca.git", from: "0.3.0"),
-        .package(url: "https://github.com/414141x0/swift-cg.git", from: "0.4.0"),
+        .package(url: "https://github.com/414141x0/swift-cg.git", from: "0.4.1"),
         .package(url: "https://github.com/414141x0/swift-font.git", from: "0.4.0"),
         .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.3.0"),
+        .package(url: "https://github.com/414141x0/swift-media.git", from: "0.1.0"),
         .package(url: "https://github.com/414141x0/swift-symbols.git", from: "0.2.0"),
     ],
     targets: [

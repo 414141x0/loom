@@ -1,6 +1,6 @@
 #!/bin/zsh
 # Compiles everything but the platform as Embedded Swift, with strict memory safety and warnings as errors, checks that none of it says
-# `unsafe`, and runs three programs made of it: one with views, Backyard Birds without its window, and `loom`. They need nothing but libSystem.
+# `unsafe`, and runs three programs made of it: one with views, Backyard Birds without its window, and `loom`. They need nothing but libSystem and libc++.
 # Usage: Tools/audit.sh [path to swiftc]. Run `swift build` first: it gets the packages.
 set -e
 setopt extendedglob
@@ -15,7 +15,7 @@ own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImp
 failed=0
 
 # What these stand on has its own audit. Here it only has to be there.
-packages=(SIMDKit GPU Raster CG PackedBits ByteCodecs ImageCodecs FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
+packages=(SIMDKit GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
 for m in $packages; do
     sources=($root/.build/checkouts/*/Sources/$m(N))
     # It takes minutes and hardly ever changes.
@@ -40,7 +40,8 @@ for m in LoomFoundation LoomFlow LoomLayout LoomLight Loom LoomGPU LoomAgents Lo
 done
 (( failed )) && exit 1
 
-link=(-Xlinker -dead_strip ${swiftc:A:h:h}/lib/swift/embedded/arm64-apple-macos/libswift{UnicodeDataTables,_Concurrency,_ConcurrencyDefaultExecutor}.a)
+# Swift's task groups need the C++ library, which every system has. It is left out again where nobody uses them.
+link=(-Xlinker -dead_strip -lc++ -Xlinker -dead_strip_dylibs ${swiftc:A:h:h}/lib/swift/embedded/arm64-apple-macos/libswift{UnicodeDataTables,_Concurrency,_ConcurrencyDefaultExecutor}.a)
 $swiftc $flags $own $link -module-name LoomTool $root/Sources/LoomTool/*.swift $out/{LoomSystem,LoomFoundation}.o -o $out/loom
 $out/loom > /dev/null
 $swiftc $flags $own $link -parse-as-library -module-name Example $root/Tests/Embedded/Main.swift $out/*.o -o $out/example
