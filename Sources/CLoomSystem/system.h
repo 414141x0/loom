@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <lifetimebound.h>
 #include <mach-o/dyld.h>
+#include <mach/mach.h>
 #include <pthread.h>
 #include <ptrcheck.h>
 #include <signal.h>
@@ -209,6 +210,12 @@ static inline int sys_outcome(int32_t id, bool waits) {
     pid_t r;
     do r = waitpid(id, &s, waits ? 0 : WNOHANG); while (r < 0 && errno == EINTR);
     return r == 0 ? -2 : r < 0 ? -1 : WIFEXITED(s) ? WEXITSTATUS(s) : 128 + WTERMSIG(s);
+}
+/// How many bytes of memory this program is charged with, or -1.
+static inline long sys_footprint(void) {
+    task_vm_info_data_t i;
+    mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+    return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&i, &n) == KERN_SUCCESS ? (long)i.phys_footprint : -1;
 }
 static inline int sys_stop(int32_t id) { return kill(id, SIGTERM); }
 /// Sets a word for the programs that are started from now on. The name and the value have a zero after each.

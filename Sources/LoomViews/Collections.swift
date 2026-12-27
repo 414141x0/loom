@@ -114,8 +114,7 @@ public struct ReorderableStack<Item: Identifiable, Row: View>: View {
 private struct Lifted<Content: View>: Primitive {
     let isHeld: Bool, away: Float, content: Content
     func _make(_ box: Box, _ ui: inout UI) {
-        // It is where the finger is, at once. Back to its place it glides.
-        var s = box.holder.width(.fill).align(.stretch).offset(0, away).moves(isHeld ? .none : .smooth).raised(isHeld).radius(.card)
+        var s = box.holder.width(.fill).align(.stretch).offset(0, away).moves(.smooth).raised(isHeld).radius(.card)
         if isHeld { s = s.shadow(Shadow(Color(0, 0, 0, 0.3), blur: 18, y: 8)) }
         ui.container(s) { ui in
             ui.container(Style.width(.fill).align(.stretch).scale(isHeld ? 1.03 : 1).moves(.quick)) { content.make(in: &$0) }

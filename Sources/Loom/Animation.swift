@@ -8,7 +8,10 @@ public import Timing
 ///
 /// Prefer springs: they go on from where they are, with the speed they have, so that a person can change their mind at any time.
 public struct Animation: Hashable, BitwiseCopyable, Sendable {
-    enum Curve: Hashable, BitwiseCopyable { case none, spring(damping: Float), timed(UnitCurve), wave, steady }
+    enum Curve: Hashable, BitwiseCopyable { case none, spring(damping: Float), timed(UnitCurve), wave, steady
+        /// It stays where it is, because a finger holds it.
+        case held
+    }
     var curve: Curve, duration: Float, wait: Float = 0
 
     /// - Parameters:
@@ -57,6 +60,7 @@ struct Motion: Equatable, BitwiseCopyable, Sendable {
     private init(start: Double, value: Float, speed: Float, duration: Float, curve: Animation.Curve) {
         self.start = start; self.value = value; self.speed = speed; self.duration = duration; self.curve = curve
     }
+    init(holding value: Float, at time: Double) { self.init(start: time, value: value, speed: 0, duration: 1, curve: .held) }
     /// - Parameter speed: How fast it goes at the beginning, a second. Only springs can start with one.
     init(_ a: Animation, from value: Float, speed: Float = 0, at time: Double) {
         self.init(start: time + Double(a.wait), value: value, speed: speed, duration: a.duration, curve: a.curve)
@@ -67,6 +71,7 @@ struct Motion: Equatable, BitwiseCopyable, Sendable {
         let t = max(time - start, 0), d = Double(duration), share = min(t / d, 1), v = Double(value)
         switch curve {
         case .none: return (0, 0)
+        case .held: return (value, 0)
         case .timed(let c): return (Float(v * (1 - c.value(at: share))), share < 1 ? Float(-v / d * c.velocity(at: share)) : 0)
         case .wave: return (Float(v * sineAndCosine((t / d).truncatingRemainder(dividingBy: 1) * 2 * .pi).cosine), 0)
         case .steady: return (Float(v * (t / d).truncatingRemainder(dividingBy: 1)), 0)
@@ -79,13 +84,17 @@ struct Motion: Equatable, BitwiseCopyable, Sendable {
     /// - Parameter limit: How far from 0 is as good as there.
     func isDone(_ time: Double, within limit: Float) -> Bool {
         switch curve {
-        case .none: return true
+        case .none, .held: return true
         case .wave, .steady: return false
         case .timed: return time >= start + Double(duration)
         case .spring: if time < start { return false }; let v = at(time); return v.value.magnitude < limit && v.speed.magnitude < limit * 20
         }
     }
 
+    /// Stays where it is.
+    mutating func stop(at time: Double) {
+        if curve != .none { self = Motion(holding: at(time).value, at: time) }
+    }
     /// Goes on from where it is now, `by` further away. A spring keeps its speed.
     func onward(_ a: Animation, by: Float, at time: Double) -> Motion {
         let v = at(time); return Motion(a, from: v.value + by, speed: v.speed, at: time)

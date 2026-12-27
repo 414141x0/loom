@@ -418,9 +418,9 @@ public struct UI: ~Copyable {
         }
         guard let s = tree.spaces[n]?.place, (isWhole && s.pose != pose) || s.clips != clips || s.scrolls != scrolls || s.pivot != style.pivot || s.recedes != style.recedes else { return }
         let isNew = tree.nodes[n].flags.contains(.isNew), a = isNew ? nil : style.motion ?? m.transition?.entering
-        let time = display.view.time, isCalm = display.isCalm
+        let time = display.view.time, isCalm = display.isCalm, hand = tree.isInHand(n) ? tree.grip?.phase : nil
         tree.animate(n) { p in
-            if isWhole { p.take(pose, a, isCalm: isCalm, at: time) }
+            if isWhole { p.take(pose, a, isCalm: isCalm, in: hand, at: time) }
             p.clips = clips; p.scrolls = scrolls; p.spills = style.box.scrolls == .horizontal; p.pivot = style.pivot; p.recedes = style.recedes
         }
     }

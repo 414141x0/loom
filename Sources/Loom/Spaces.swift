@@ -96,7 +96,8 @@ extension DisplayList {
         for n in tree.boxes.moved where tree.boxes.isUsed(n) {
             guard !isCalm, !tree.nodes[n].flags.contains(.isLeaving), let a = tree.nodes[n].motion, let s = tree.spaces[n], s.isWhole else { continue }
             let d = tree.nodes[n].flags.contains(.isNew) ? birthplace(of: n, tree) : SIMD2<Float>(traces[n].place) / view.scale - tree.boxes[n].origin
-            if d == .zero { continue }
+            // What is in the hand is where the finger is.
+            if d == .zero || tree.isInHand(n) { continue }
             let time = view.time
             tree.animate(n) { p in
                 if d.x != 0 || !p.x.isNone { p.x = p.x.onward(a, by: d.x, at: time) }

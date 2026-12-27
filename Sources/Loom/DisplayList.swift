@@ -100,6 +100,7 @@ public struct DisplayList: ~Copyable {
         while traces.count < tree.nodes.count { traces.append(Trace()) }
         greet(&tree)
         startMotions(&tree)
+        startThrow(&tree)
         let hasChanges = tree.needsPaint || !tree.repaints.isEmpty || !tree.boxes.moved.isEmpty
         // Where things are isn't news, but those who ask get the right places.
         if tree.needsSpaces || !tree.boxes.moved.isEmpty { tree.hasMoved = true }

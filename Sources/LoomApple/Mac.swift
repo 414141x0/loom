@@ -3,7 +3,7 @@
 
 #if canImport(AppKit)
 import AppKit
-import Carbon.HIToolbox
+import CLoomKit
 import FontLayout
 import Loom
 import LoomFlow
@@ -107,7 +107,7 @@ final class Menus: NSObject, NSMenuDelegate {
 }
 
 /// What is in a window.
-final class HostView: NSView, @MainActor NSTextInputClient, NSTextContent {
+final class HostView: KitTextView, @MainActor NSTextInputClient, NSTextContent {
     /// What the system may offer to fill in.
     var contentType: NSTextContentType? {
         get {
@@ -128,7 +128,7 @@ final class HostView: NSView, @MainActor NSTextInputClient, NSTextContent {
     }
     let surface: Surface
     /// What the fingers did last on the trackpad.
-    private var strokes: [(time: Double, dx: Float, dy: Float)] = []
+    private var stroke = Track(), stroked = SIMD2<Float>.zero
     private var zoom = 1.0 { didSet { fit() } }
     private var known: [NodeID: AccessElement] = [:], top: [AccessElement] = [], hasReader = false
 
@@ -152,8 +152,9 @@ final class HostView: NSView, @MainActor NSTextInputClient, NSTextContent {
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    /// AppKit keeps this link right itself: it is cleared before the window goes away.
-    private var home: NSWindow? { unsafe window }
+    /// The window it is in. AppKit's own link to it isn't checked.
+    private weak var home: NSWindow?
+    override func viewWillMove(toWindow w: NSWindow?) { super.viewWillMove(toWindow: w); home = w }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -174,7 +175,7 @@ final class HostView: NSView, @MainActor NSTextInputClient, NSTextContent {
         if isSecret == isSecure { return }
         isSecure = isSecret
         inputContext?.allowedInputSourceLocales = isSecret ? [NSAllRomanInputSourcesLocaleIdentifier] : nil
-        if isSecret { EnableSecureEventInput() } else { DisableSecureEventInput() }
+        kit_keep_keys_secret(isSecret)
     }
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); fit() }
     override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); fit() }
@@ -217,7 +218,7 @@ final class HostView: NSView, @MainActor NSTextInputClient, NSTextContent {
         let p = convert(e.locationInWindow, from: nil)
         if phase == .down, hasMarkedText() { inputContext?.discardMarkedText(); unmarkText() }
         let x = surface.inside(p.x), y = surface.inside(p.y)
-        surface.with { $0.pointer(phase, x: x, y: y, clicks: phase == .down ? e.clickCount : 1, modifiers: modifiers(e)) }
+        surface.with { $0.pointer(phase, x: x, y: y, clicks: phase == .down ? e.clickCount : 1, modifiers: modifiers(e), time: e.timestamp) }
         shape.set()
     }
     private var shape: NSCursor { switch surface.ui.pointerShape { case .arrow: .arrow; case .text: .iBeam; case .link: .pointingHand } }
@@ -236,15 +237,15 @@ final class HostView: NSView, @MainActor NSTextInputClient, NSTextContent {
         switch e.phase {
         case []: surface.with { $0.scroll(x: x, y: y, dx: dx, dy: dy) }
         case .began, .mayBegin:
-            strokes = [(e.timestamp, dx, dy)]
+            stroked = SIMD2(dx, dy); stroke = Track(at: stroked, e.timestamp)
             surface.with { $0.scroll(x: x, y: y, dx: 0, dy: 0, .began); $0.scroll(x: x, y: y, dx: dx, dy: dy, .moved) }
         case .ended, .cancelled:
             // How fast it was: what it has done in the last tenth of a second.
-            let recent = strokes.filter { e.timestamp - $0.time < 0.1 }, t = Float(max(e.timestamp - (recent.first?.time ?? e.timestamp), 0.016))
-            let v = recent.dropFirst().reduce(SIMD2<Float>.zero) { $0 + SIMD2($1.dx, $1.dy) } / t
+            stroke.add(stroked, at: e.timestamp)
+            let v = stroke.speed
             surface.with { $0.scroll(x: x, y: y, dx: v.x, dy: v.y, .ended) }
         default:
-            strokes.append((e.timestamp, dx, dy)); if strokes.count > 32 { strokes.removeFirst(16) }
+            stroked += SIMD2(dx, dy); stroke.add(stroked, at: e.timestamp)
             surface.with { $0.scroll(x: x, y: y, dx: dx, dy: dy, .moved) }
         }
     }
@@ -384,14 +385,13 @@ final class HostView: NSView, @MainActor NSTextInputClient, NSTextContent {
     func selectedRange() -> NSRange { surface.ui.withFocusedText { $0.selection.range }.map { utf16($0, context) } ?? Self.nowhere }
     func markedRange() -> NSRange { surface.ui.withFocusedText { $0.markedRange }.flatMap { $0 }.map { utf16($0, context) } ?? Self.nowhere }
     func hasMarkedText() -> Bool { surface.ui.withFocusedText { $0.markedRange != nil } ?? false }
-    func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? {
-        let c = context, r = NSIntersectionRange(range, NSRange(location: 0, length: c.text.utf16.count))
-        guard r.length > 0, let s = Range(r, in: c.text) else { return nil }
-        unsafe actualRange?.pointee = r
-        return NSAttributedString(string: String(c.text[s]))
+    override func existing(_ range: NSRange) -> NSRange { NSIntersectionRange(range, NSRange(location: 0, length: context.text.utf16.count)) }
+    override func text(in range: NSRange) -> NSAttributedString {
+        let c = context
+        return NSAttributedString(string: Range(range, in: c.text).map { String(c.text[$0]) } ?? "")
     }
     func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
-    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> NSRect {
+    override func screenRect(for range: NSRange) -> NSRect {
         guard let c = surface.ui.caretFrame, let window = home else { return .zero }
         var r = surface.outside(c)
         r.size.width = max(r.width, 1)
@@ -427,8 +427,8 @@ final class HostView: NSView, @MainActor NSTextInputClient, NSTextContent {
         // Nobody has ever asked.
         guard hasReader else { return }
         tell()
-        unsafe NSAccessibility.post(element: self, notification: .layoutChanged)
-        if let f = surface.ui.focused, let e = known[f] { unsafe NSAccessibility.post(element: e, notification: .focusedUIElementChanged) }
+        kit_tell(self, .layoutChanged)
+        if let f = surface.ui.focused, let e = known[f] { kit_tell(e, .focusedUIElementChanged) }
     }
     fileprivate func onScreen(_ f: UI.Frame) -> NSRect {
         home?.convertToScreen(convert(surface.outside(f), to: nil)) ?? .zero

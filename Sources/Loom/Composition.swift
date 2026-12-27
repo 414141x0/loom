@@ -66,7 +66,7 @@ public struct Composition: Sendable {
         }
         /// Forgets what has arrived.
         mutating func settle(_ t: Double) {
-            func rest(_ m: inout Motion, _ limit: Float) { if !m.isNone, m.isDone(t, within: limit) { m = .none } }
+            func rest(_ m: inout Motion, _ limit: Float) { if !m.isNone, m.curve != .held, m.isDone(t, within: limit) { m = .none } }
             rest(&x, 0.1); rest(&y, 0.1); rest(&fade, 0.004); rest(&grow, 0.001); rest(&turn, 0.0005); rest(&zoom, 0.001); rest(&glide, 0.1)
         }
         /// How far it is scrolled at a time, in points. A finger can pull it beyond its ends.
@@ -75,12 +75,20 @@ public struct Composition: Sendable {
         }
         /// Takes another pose, at once or on the way there.
         /// - Parameter isCalm: Whether it only fades, for those who don't want things to move.
-        mutating func take(_ new: Pose, _ a: Animation?, isCalm: Bool = false, at time: Double) {
+        /// - Parameter hand: What a finger that holds it does. It is the finger's then to say where it is.
+        mutating func take(_ new: Pose, _ a: Animation?, isCalm: Bool = false, in hand: Grip.Phase? = nil, at time: Double) {
             func go(_ m: inout Motion, _ old: Float, _ new: Float, _ stays: Bool = false) {
                 if old == new { return }
                 if let a, !stays { m = m.onward(a, by: old - new, at: time) } else { m = .none }
             }
-            go(&x, pose.x, new.x, isCalm); go(&y, pose.y, new.y, isCalm); go(&grow, pose.scale, new.scale, isCalm)
+            switch hand {
+            case nil: go(&x, pose.x, new.x, isCalm); go(&y, pose.y, new.y, isCalm)
+            // What changes because it was taken doesn't move it away from under the finger.
+            case .taken:
+                x = Motion(holding: x.at(time).value + pose.x - new.x, at: time); y = Motion(holding: y.at(time).value + pose.y - new.y, at: time)
+            case .held, .free: break
+            }
+            go(&grow, pose.scale, new.scale, isCalm)
             go(&turn, pose.turn, new.turn, isCalm); go(&zoom, pose.zoom, new.zoom, isCalm); go(&fade, pose.opacity, new.opacity)
             pose = new
         }

@@ -39,6 +39,8 @@ struct Pointer {
     var start = SIMD2<Float>(0, 0), since = -10.0
     /// Whether what is pressed follows it, and all that has been changed by that.
     var isDragging = false, stretch: Stretch?
+    /// How it got to where it is.
+    var track = Track()
     /// Whether it chooses texts.
     var isChoosing = false
     /// The row that a finger is on.
@@ -66,8 +68,9 @@ extension UI {
     /// Takes in what a pointer or a finger does, in points from the top left corner.
     ///
     /// A finger that is pulled over a text scrolls it. When it stays, it chooses a word, and more if it is pulled then.
-    public mutating func pointer(_ phase: PointerPhase, x: Float, y: Float, clicks: Int = 1, modifiers: Modifiers = [], isFinger: Bool = false) {
-        let p = SIMD2(x, y)
+    /// - Parameter time: When it did so. Several events can come between two frames, and how fast a finger is depends on it.
+    public mutating func pointer(_ phase: PointerPhase, x: Float, y: Float, clicks: Int = 1, modifiers: Modifiers = [], isFinger: Bool = false, time event: Double? = nil) {
+        let p = SIMD2(x, y), event = event ?? time
         pointer.isFinger = isFinger
         if isNoting {
             if phase == .moved { mark(notable(at: p)) } else if phase == .down { pickForNote(at: p) }
@@ -75,7 +78,7 @@ extension UI {
         }
         switch phase {
         case .moved:
-            if pointer.isDragging, tree.isAlive(pointer.pressed) { return drag(.moved, p) }
+            if pointer.isDragging, tree.isAlive(pointer.pressed) { pointer.track.add(p, at: event); return drag(.moved, p) }
             if pointer.isChoosing {
                 let d = p - pointer.start
                 pointer.last = p
@@ -112,13 +115,20 @@ extension UI {
             focus(on: tree.nodes[n].flags.contains(.canFocus) ? n : -1)
             pointer.isDragging = tree.fields.has(n) || tree.actions[n]?.drag != nil
             if tree.fields.has(n) { point(at: p, in: n, clicks: clicks, isExtending: modifiers.contains(.shift)) }
-            else if pointer.isDragging { drag(.began, p) }
+            else if pointer.isDragging {
+                pointer.track = Track(at: p, event)
+                tree.take(n, at: time)
+                drag(.began, p)
+                // What it changes by being taken has to be told from what the finger does then.
+                runParts()
+                if tree.grip?.phase == .taken { tree.grip?.phase = .held }
+            }
         case .up:
             if pointer.isChoosing {
                 if choice?.isEmpty == true { choose(nil) } else if isFinger { showTextMenu() }
             } else if isFinger, choice != nil, target(at: p) < 0 { choose(nil) }
             if let r = pointer.row, tree.isAlive(r.list) { pointer.row = nil; chooseRow(r.row, of: r.list.index, clicks: clicks) }
-            if pointer.isDragging, tree.isAlive(pointer.pressed) { drag(.ended, p) }
+            if pointer.isDragging, tree.isAlive(pointer.pressed) { pointer.track.add(p, at: event); drag(.ended, p) }
             // Who has to hold it and lets go has thought better of it.
             let isDone = pointer.isDragging || pointer.held != nil, n = letGo()
             if n >= 0, !isDone, tree.actions[n]?.hold == nil, target(at: p) == n { press(n) }
@@ -156,6 +166,7 @@ extension UI {
     @discardableResult
     mutating func letGo() -> Int32 {
         let id = pointer.pressed
+        tree.release(speed: .zero)
         pointer.pressed = .none; pointer.isDragging = false; pointer.stretch = nil; pointer.isChoosing = false; pointer.held = nil
         if !tree.isAlive(id) { return -1 }
         setState(id.index, .pressed, false)
@@ -171,7 +182,13 @@ extension UI {
         // From taking it to letting it go is one step.
         if phase == .began { pointer.stretch = Stretch() }
         var e = Edit(in: pointer.stretch, explains: flow.explains)
-        body(Drag(phase: phase, x: p.x - f.x, y: p.y - f.y, width: f.width, height: f.height, dx: d.x, dy: d.y), &e)
+        let v = phase == .moved || phase == .ended ? pointer.track.speed : .zero
+        if phase == .ended {
+            // The last movements may not have been seen yet.
+            runParts()
+            tree.release(speed: v)
+        }
+        body(Drag(phase: phase, x: p.x - f.x, y: p.y - f.y, width: f.width, height: f.height, dx: d.x, dy: d.y, vx: v.x, vy: v.y), &e)
         take(e)
         if phase == .ended, let s = pointer.stretch { history.keep(s, name: tree.nodes[n].label) }
     }
@@ -523,7 +540,7 @@ extension Tree {
             return boxes[n].style.snaps ? stop(n, near: s.place.scroll).child : nil
         }
         // A spring without swing that starts at the right speed is nothing but friction. One that is stopped by the end goes a little beyond.
-        let friction = 0.325, from = s.place.scroll, wanted = from - v * friction, snaps = boxes[n].style.snaps
+        let friction = Drag.friction, from = s.place.scroll, wanted = from - v * friction, snaps = boxes[n].style.snaps
         let to = snaps ? stop(n, near: wanted) : (at: scrollable(n, wanted), child: 0)
         guard snaps || max(v.x.magnitude, v.y.magnitude) > 20, scroll(n, to: to.at, at: time) else { return snaps ? to.child : nil }
         func motion(_ i: Int) -> Motion {

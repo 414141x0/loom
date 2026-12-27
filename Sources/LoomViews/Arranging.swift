@@ -11,12 +11,18 @@ public enum HorizontalAlignment: Sendable { case leading, center, trailing }
 /// Where lower views go in a row.
 public enum VerticalAlignment: Sendable { case top, center, bottom, firstTextBaseline }
 /// Where smaller views go in a room, in both directions.
-public struct Alignment: Equatable, Sendable {
+public struct Alignment: Hashable, Sendable {
     var x: LoomLayout.Alignment, y: LoomLayout.Alignment
     public static let center = Alignment(x: .center, y: .center), leading = Alignment(x: .start, y: .center), trailing = Alignment(x: .end, y: .center)
     public static let top = Alignment(x: .center, y: .start), bottom = Alignment(x: .center, y: .end)
     public static let topLeading = Alignment(x: .start, y: .start), topTrailing = Alignment(x: .end, y: .start)
     public static let bottomLeading = Alignment(x: .start, y: .end), bottomTrailing = Alignment(x: .end, y: .end)
+}
+extension [Alignment] {
+    /// Places to choose from, in the order in which they are read.
+    public static let corners: [Alignment] = [.topLeading, .topTrailing, .bottomLeading, .bottomTrailing]
+    public static let edges: [Alignment] = [.top, .leading, .trailing, .bottom]
+    public static let everywhere: [Alignment] = [.topLeading, .top, .topTrailing, .leading, .center, .trailing, .bottomLeading, .bottom, .bottomTrailing]
 }
 
 extension View {
@@ -267,7 +273,37 @@ public struct ViewThatFits<Content: View>: Primitive {
 }
 
 /// How much room there is for a view, in points.
-public struct GeometryProxy: Equatable, Sendable { public let width: Float, height: Float }
+public struct GeometryProxy: Equatable, Sendable {
+    public let width: Float, height: Float
+    let isMirrored: Bool
+    public var size: SIMD2<Float> { SIMD2(width, height) }
+
+    /// Which way the middle of the room is from an alignment: 1 is right or down, -1 left or up, and 0 neither.
+    public func inward(from a: Alignment) -> SIMD2<Float> {
+        func way(_ a: LoomLayout.Alignment) -> Float { switch a { case .end: -1; case .center: 0; default: 1 } }
+        return SIMD2(isMirrored ? -way(a.x) : way(a.x), way(a.y))
+    }
+    /// The corner of a view of a size that is put at an alignment.
+    public func origin(of size: SIMD2<Float>, at a: Alignment) -> SIMD2<Float> { (self.size - size) * (SIMD2(repeating: 1) - inward(from: a)) / 2 }
+    /// Where somebody wants something to be who drags it, or throws it: at the alignment that is nearest to where it would come to rest.
+    ///
+    ///     GeometryReader { room in
+    ///         Player()
+    ///             .onDrag { d in
+    ///                 pull = d.isOver ? .zero : d.translation
+    ///                 if d.phase == .ended { corner = room.nearest(to: d, from: corner, among: .corners) }
+    ///             }
+    ///             .offset(pull)
+    ///             .animation(.snappy)
+    ///             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: corner)
+    ///     }
+    /// - Parameter from: Where it was when it was taken.
+    public func nearest(to d: Drag, from: Alignment, among all: [Alignment]) -> Alignment {
+        let p = origin(of: d.size, at: from) + d.predictedTranslation
+        func way(_ a: Alignment) -> Float { let d = origin(of: d.size, at: a) - p; return (d * d).sum() }
+        return all.min { way($0) < way($1) } ?? from
+    }
+}
 /// Makes a view for the room there is. It is made again when that is another, so prefer `ViewThatFits`, `Flow` and `Grid`, which aren't.
 public struct GeometryReader<Content: View>: Primitive {
     let content: (GeometryProxy) -> Content
@@ -275,7 +311,10 @@ public struct GeometryReader<Content: View>: Primitive {
     public func _make(_ box: Box, _ ui: inout UI) {
         let around = Scope.around
         ui.apart(box) { ui in
-            ui.reader { ui, width, height in Scope.within(around) { ui.make { content(GeometryProxy(width: width, height: height)) } } }
+            ui.reader { ui, width, height in
+                let room = GeometryProxy(width: width, height: height, isMirrored: ui.isMirrored)
+                Scope.within(around) { ui.make { content(room) } }
+            }
         }
     }
 }

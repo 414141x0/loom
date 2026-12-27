@@ -28,10 +28,10 @@ let package = Package(
         .library(name: $0, targets: [$0])
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
-        .package(url: "https://github.com/414141x0/swift-ca.git", from: "0.2.0"),
-        .package(url: "https://github.com/414141x0/swift-cg.git", from: "0.3.0"),
-        .package(url: "https://github.com/414141x0/swift-font.git", from: "0.3.0"),
-        .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.2.1"),
+        .package(url: "https://github.com/414141x0/swift-ca.git", from: "0.3.0"),
+        .package(url: "https://github.com/414141x0/swift-cg.git", from: "0.4.0"),
+        .package(url: "https://github.com/414141x0/swift-font.git", from: "0.4.0"),
+        .package(url: "https://github.com/414141x0/swift-gpu.git", from: "0.3.0"),
         .package(url: "https://github.com/414141x0/swift-symbols.git", from: "0.2.0"),
     ],
     targets: [
@@ -58,14 +58,15 @@ let package = Package(
             name: "LoomSystem", dependencies: ["CLoomSystem", "LoomFoundation"],
             swiftSettings: safe + [.enableExperimentalFeature("SafeInteropWrappers")]),
 
-        // The platform.
-        .target(name: "LoomApple", dependencies: all + ["LoomSystem"] + font("FontBuilding") + codecs, swiftSettings: main),
+        // The platform. What of it takes pointers is behind a few lines of Objective-C.
+        .target(name: "CLoomKit", linkerSettings: [.linkedFramework("Carbon", .when(platforms: [.macOS]))]),
+        .target(name: "LoomApple", dependencies: all + ["LoomSystem", "CLoomKit"] + font("FontBuilding") + codecs, swiftSettings: main),
         .executableTarget(name: "LoomTool", dependencies: ["LoomSystem"], swiftSettings: safe),
 
         .target(name: "GalleryPages", dependencies: ["Loom", "LoomLight", "LoomViews", "LoomCharts", "LoomDocuments", "LoomFoundation"] + symbols, swiftSettings: main),
         .executableTarget(name: "Gallery", dependencies: ["GalleryPages", "LoomApple", "Loom", "LoomLight", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "Notes", dependencies: ["LoomApple", "Loom", "LoomViews"], swiftSettings: main),
-        .executableTarget(name: "LoomBench", dependencies: all + ["GalleryPages", "LoomApple"] + codecs, swiftSettings: safe),
-        .testTarget(name: "LoomTests", dependencies: all + ["LoomApple", "LoomSystem"] + codecs + [.product(name: "Raster", package: "swift-cg")], swiftSettings: safe),
+        .executableTarget(name: "LoomBench", dependencies: all + ["GalleryPages", "LoomApple", "CLoomSystem"] + codecs, swiftSettings: safe),
+        .testTarget(name: "LoomTests", dependencies: all + ["GalleryPages", "LoomApple", "LoomSystem"] + codecs + [.product(name: "Raster", package: "swift-cg")], swiftSettings: safe),
     ]
 )

@@ -42,6 +42,8 @@ struct Tree: ~Copyable {
     var isMeasuring = false
     /// Whether something has ever been in front of those after it.
     var hasRaised = false
+    /// What a finger holds.
+    var grip: Grip?
     /// Elements over all others, the last one on top.
     var overlays: [Int32] = []
     /// Glass over something else than what it is in, in the order in which it came.

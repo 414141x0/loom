@@ -119,6 +119,7 @@ extension View {
     public func opacity(_ v: Double) -> some View { styled(.opacity) { $0.opacity(Float(v)) } }
     /// Moves it from where it belongs. The others don't make room for it.
     public func offset(x: Float = 0, y: Float = 0) -> some View { styled(.shift) { $0.offset(x, y) } }
+    public func offset(_ by: SIMD2<Float>) -> some View { offset(x: by.x, y: by.y) }
     /// Shows it larger or smaller. The others don't make room for that.
     public func scaleEffect(_ v: Double) -> some View { styled(.scale) { $0.scale(Float(v)) } }
     /// Shows it turned, clockwise, in turns.
@@ -196,7 +197,7 @@ extension View {
     public func onPress(_ action: @escaping (Bool) -> Void) -> some View { wrapped { $0.onTouch(Scope.action(action)) } }
     /// Says what it is for, to those who wait over it.
     public func help(_ text: String) -> some View { wrapped { $0.help(text) } }
-    /// Follows a finger or a pressed pointer.
+    /// Follows a finger or a pressed pointer. ``Drag`` says how something is moved and thrown with it.
     public func onDrag(_ action: @escaping (Drag) -> Void) -> some View { wrapped { $0.onDrag(Scope.action(action)) } }
     /// Does something when a value is another than before. What it changes is seen in the next frame.
     public func onChange<V: Equatable>(of value: V, _ action: @escaping (_ old: V, _ new: V) -> Void) -> some View {

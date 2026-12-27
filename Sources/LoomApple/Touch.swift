@@ -11,7 +11,7 @@ import UIKit
 
 extension Program {
     func main() -> Never {
-        _ = unsafe UIApplicationMain(CommandLine.argc, CommandLine.unsafeArgv, nil, NSStringFromClass(AppDelegate.self))
+        AppDelegate.main()
         exit(0)
     }
     /// Scenes open the windows here.
@@ -122,10 +122,10 @@ final class HostView: UIView, UITextInput, UIGestureRecognizerDelegate {
 
     // MARK: - Fingers and pointers
 
-    private func pass(_ phase: PointerPhase, _ p: CGPoint, clicks: Int = 1, isFinger: Bool = true) {
+    private func pass(_ phase: PointerPhase, _ p: CGPoint, clicks: Int = 1, isFinger: Bool = true, time: Double? = nil) {
         let p = inside(p)
         inputDelegate?.selectionWillChange(self)
-        surface.with { $0.pointer(phase, x: p.x, y: p.y, clicks: clicks, isFinger: isFinger) }
+        surface.with { $0.pointer(phase, x: p.x, y: p.y, clicks: clicks, isFinger: isFinger, time: time) }
         inputDelegate?.selectionDidChange(self)
         updateKeyboard()
     }
@@ -141,17 +141,17 @@ final class HostView: UIView, UITextInput, UIGestureRecognizerDelegate {
     override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) {
         guard finger == nil, let f = t.first else { return }
         finger = f
-        pass(.down, f.location(in: self), clicks: f.tapCount)
+        pass(.down, f.location(in: self), clicks: f.tapCount, time: f.timestamp)
     }
     override func touchesMoved(_ t: Set<UITouch>, with e: UIEvent?) {
         guard let f = finger, t.contains(f) else { return }
         // A finger is felt more often than there are frames. All of it counts for how fast it is.
-        for q in e?.coalescedTouches(for: f) ?? [f] { pass(.moved, q.location(in: self)) }
+        for q in e?.coalescedTouches(for: f) ?? [f] { pass(.moved, q.location(in: self), time: q.timestamp) }
     }
     override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) {
         guard let f = finger, t.contains(f) else { return }
         finger = nil
-        pass(.up, f.location(in: self)); pass(.left, .zero)
+        pass(.up, f.location(in: self), time: f.timestamp); pass(.left, .zero)
     }
     /// It turned out to be a scroll: nothing is pressed, and what was dragged goes back.
     override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) {

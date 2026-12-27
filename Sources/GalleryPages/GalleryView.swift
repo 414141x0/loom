@@ -8,10 +8,10 @@ import VectorSymbols
 
 /// A page of the gallery.
 public enum Page: String, CaseIterable, Sendable {
-    case answers = "Answers", reading = "Reading", things = "Things", charts = "Charts", glass = "Glass", symbols = "Symbols", light = "Light", rows = "A million rows", languages = "Languages"
+    case answers = "Answers", reading = "Reading", things = "Things", charts = "Charts", anchors = "Anchors", glass = "Glass", symbols = "Symbols", light = "Light", rows = "A million rows", languages = "Languages"
     var symbol: Symbol {
         switch self {
-        case .answers: .bell; case .reading: .chat; case .things: .grid; case .charts: .chart; case .glass: .circle; case .symbols: .star
+        case .answers: .bell; case .reading: .chat; case .things: .grid; case .charts: .chart; case .anchors: .pin; case .glass: .circle; case .symbols: .star
         case .light: .sun; case .rows: .list; case .languages: .globe
         }
     }
@@ -22,6 +22,7 @@ public enum Page: String, CaseIterable, Sendable {
         case .reading: AnyView(ReadingPage())
         case .things: AnyView(ThingsPage())
         case .charts: AnyView(ChartsPage())
+        case .anchors: AnyView(AnchorsPage())
         case .glass: AnyView(GlassPage())
         case .symbols: AnyView(SymbolsPage())
         case .light: AnyView(LightPage())

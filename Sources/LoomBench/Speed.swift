@@ -1,6 +1,7 @@
 // LoomBench/Speed.swift
 // How long things take, on one core of this machine.
 
+import CLoomSystem
 import FontLayout
 import Foundation
 import GPU
@@ -27,11 +28,7 @@ func short(_ v: Double) -> String { let k = v < 0.1 ? 10_000.0 : v < 10 ? 1000 :
 }
 extension String { func leftPad(_ n: Int) -> String { count >= n ? self : String(repeating: " ", count: n - count) + self } }
 
-@MainActor func memory() -> Double {
-    var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
-    let r = unsafe withUnsafeMutablePointer(to: &info) { p in unsafe p.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { unsafe task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
-    return r == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
-}
+@MainActor func memory() -> Double { Double(sys_footprint()) / 1_048_576 }
 
 /// Rows with a box, a name, a number and a button each: 6 elements.
 @MainActor func board(_ cells: [Cell<Int>], _ order: Cell<[Int]>, isParted: Bool = true) -> (inout UI) -> Void {

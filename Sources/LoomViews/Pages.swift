@@ -73,16 +73,15 @@ private struct Drawer<Content: View>: Primitive {
     @Binding var isPresented: Bool
     let content: () -> Content
     func _make(_ box: Box, _ ui: inout UI) {
-        let pulled = ui.state(Float(0)), isHeld = ui.state(false), y = ui[pulled]
-        var s = Style.width(.fill).glass(.floating).radius(.sheet).padding(Edges(start: 18, top: 0, end: 18, bottom: 28)).align(.stretch).offset(0, y).moves(ui[isHeld] ? .none : .smooth)
+        let pulled = ui.state(Float(0)), y = ui[pulled]
+        var s = Style.width(.fill).glass(.floating).radius(.sheet).padding(Edges(start: 18, top: 0, end: 18, bottom: 28)).align(.stretch).offset(0, y).moves(.smooth)
         if case .part(let k) = height { s = s.height(.points(ui.height * k)) }
         let close = Scope.action { isPresented = false }
         ui.container(s) { ui in
             ui.onDrag { d, e in
-                e[isHeld] = d.phase != .ended
                 // Down it follows the finger. Up there is nothing to see, and it gives only a little.
                 e[pulled] = d.dy > 0 ? d.dy : -14 * (1 - 1 / (1 - d.dy / 80))
-                if d.phase == .ended { if d.dy > min(d.height / 3, 140) { close(&e) } else { e[pulled] = 0 } }
+                if d.phase == .ended { if d.predictedTranslation.y > d.height / 2 { close(&e) } else { e[pulled] = 0 } }
             }
             ui.container(Style.width(.fill).padding(0, 8).align(.center)) { $0.container(Style.size(36, 5).radius(2.5).fill($0.theme.text.opacity(0.25))) { _ in } }
             ui.make(Box(), content)

@@ -8,13 +8,14 @@ root=${0:A:h:h}
 swiftc=${1:-swiftc}
 out=$root/.build/embedded
 mkdir -p $out
+actor=$(${0:A:h}/main-actor.sh $swiftc $out)
 export SDKROOT=${SDKROOT:-$(xcrun --show-sdk-path)}
-flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -strict-memory-safety -I $out)
-own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault -enable-experimental-feature SafeInteropWrappers -I $root/Sources/CLoomSystem)
+flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -strict-memory-safety -I $out ${actor:+-I} $actor)
+own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-experimental-feature SafeInteropWrappers -I $root/Sources/CLoomSystem)
 failed=0
 
 # What these stand on has its own audit. Here it only has to be there.
-packages=(SIMDKit GPU Raster CG ByteCodecs ImageCodecs FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
+packages=(SIMDKit GPU Raster CG PackedBits ByteCodecs ImageCodecs FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
 for m in $packages; do
     sources=($root/.build/checkouts/*/Sources/$m(N))
     # It takes minutes and hardly ever changes.
@@ -24,8 +25,8 @@ for m in $packages; do
 done
 
 for m in LoomFoundation LoomFlow LoomLayout LoomLight Loom LoomGPU LoomAgents LoomViews LoomCharts LoomDocuments LoomSystem; do
-    # Views belong to the main actor, which `swift build` checks. Embedded Swift 6.4 has none, and nothing here to keep apart from it.
-    mode=(); [[ $m == Loom(Views|Charts|Documents) ]] && mode=(-swift-version 5)
+    # As in Package.swift: views belong to the main actor.
+    mode=(); [[ $m == Loom(Views|Charts|Documents) ]] && mode=(-default-isolation MainActor)
     if $swiftc $flags $own $mode -parse-as-library -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule \
         -emit-object -o $out/$m.o $root/Sources/$m/**/*.swift 2> $out/log; then
         print "$m: ok"
@@ -47,6 +48,6 @@ $out/example /System/Library/Fonts/Supplemental/Arial.ttf
 # The sample app, but for the line that opens its window.
 art=$root/Examples/BackyardBirds/Sources/BackyardBirds
 ln -sfn $art/Art $out/Art
-$swiftc $flags $own -swift-version 5 $link -Xfrontend -import-module -Xfrontend FontLayout -parse-as-library -module-name BackyardBirds $root/Tests/Embedded/Birds.swift $art/^main.swift(.) $out/*.o -o $out/birds
+$swiftc $flags $own -default-isolation MainActor $link -Xfrontend -import-module -Xfrontend FontLayout -parse-as-library -module-name BackyardBirds $root/Tests/Embedded/Birds.swift $art/^main.swift(.) $out/*.o -o $out/birds
 $out/birds /System/Library/Fonts/Supplemental/Arial.ttf
 for p in loom example birds; do print "$p: $(stat -f %z $out/$p) bytes, needs $(otool -L $out/$p | tail -n +2 | awk '{print $1}' | xargs)"; done
