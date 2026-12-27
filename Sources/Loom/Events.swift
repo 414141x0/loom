@@ -47,6 +47,8 @@ struct Pointer {
     var row: (list: NodeID, row: Int)?
     /// Whether it is a finger, which scrolls where a pointer chooses, and hides what it is on.
     var isFinger = false
+    /// What was told last where it is.
+    var over = NodeID.none
     /// Where it was before it moved, and what it will point at when it rests.
     var last = SIMD2<Float>(0, 0), next: (node: NodeID, time: Double)?
     /// When what is pressed has been held long enough.
@@ -88,9 +90,10 @@ extension UI {
             }
             let n = target(at: p)
             point(n, p)
+            tellWay(p)
             if tree.isAlive(pointer.pressed) { setState(pointer.pressed.index, .pressed, n == pointer.pressed.index) }
         case .cancelled: cancelDrag()
-        case .left: pointer.next = nil; pointer.row = nil; hover(-1)
+        case .left: pointer.next = nil; pointer.row = nil; hover(-1); tellWay(nil)
         case .down:
             let n = target(at: p)
             pointer.start = p; pointer.since = time
@@ -200,6 +203,15 @@ extension UI {
         if old >= 0, tree.boxes.isUsed(old) { setState(old, .hovered, false); if let h = tree.actions[old]?.hover { edit { h(false, &$0) } } }
         if n >= 0 { setState(n, .hovered, true); if let h = tree.actions[n]?.hover { edit { h(true, &$0) } } }
         showHelp(for: n)
+    }
+    /// Tells the innermost element that wants to know where the pointer is.
+    private mutating func tellWay(_ p: SIMD2<Float>?) {
+        if !tree.hasWays { return }
+        var n = p.map { tree.deepest(at: $0) } ?? -1
+        while n >= 0, tree.actions[n]?.way == nil { n = tree.boxes[n].parent }
+        if tree.isAlive(pointer.over), pointer.over.index != n, let w = tree.actions[pointer.over.index]?.way { edit { w(nil, &$0) } }
+        pointer.over = n < 0 ? .none : tree.id(n)
+        if n >= 0, let p, let w = tree.actions[n]?.way { let f = tree.frame(of: n); edit { w(p - SIMD2(f.x, f.y), &$0) } }
     }
     /// Takes in where the pointer goes. On its way to an open submenu it may cross other items: as long as it is in the triangle between
     /// where it was and the near side of that menu, it means the menu.

@@ -3,6 +3,7 @@
 
 import LoomFoundation
 public import Timing
+import SIMDKit
 
 /// How something gets to where it belongs.
 ///
@@ -73,7 +74,7 @@ struct Motion: Equatable, BitwiseCopyable, Sendable {
         case .none: return (0, 0)
         case .held: return (value, 0)
         case .timed(let c): return (Float(v * (1 - c.value(at: share))), share < 1 ? Float(-v / d * c.velocity(at: share)) : 0)
-        case .wave: return (Float(v * sineAndCosine((t / d).truncatingRemainder(dividingBy: 1) * 2 * .pi).cosine), 0)
+        case .wave: return (Float(v * Maths.sineAndCosine((t / d).truncatingRemainder(dividingBy: 1) * 2 * .pi).cosine), 0)
         case .steady: return (Float(v * (t / d).truncatingRemainder(dividingBy: 1)), 0)
         case .spring(let z):
             let w = 2 * Double.pi / d, now = Spring(stiffness: w * w, damping: 2 * w * Double(z)).displacement(from: v, velocity: Double(speed), time: t)

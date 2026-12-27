@@ -2,6 +2,7 @@
 // Where the sun is.
 
 import LoomFoundation
+import SIMDKit
 
 /// A place on Earth, in degrees. North and east are positive.
 public struct Place: Equatable, BitwiseCopyable, Sendable {
@@ -37,15 +38,16 @@ public struct Sun: Equatable, BitwiseCopyable, Sendable {
     public init(at time: Double, from place: Place) {
         let rad = Double.pi / 180, d = time / 86400 - 10957.5
         let g = (357.529 + 0.98560028 * d) * rad, l = 280.459 + 0.98564736 * d
-        let long = (l + 1.915 * sineAndCosine(g).sine + 0.020 * sineAndCosine(2 * g).sine) * rad
-        let (se, ce) = sineAndCosine((23.439 - 0.00000036 * d) * rad), (sl, cl) = sineAndCosine(long)
-        let ascension = angle(x: cl, y: ce * sl) / rad, sinDec = se * sl, cosDec = (1 - sinDec * sinDec).squareRoot()
+        let long = (l + 1.915 * Maths.sineAndCosine(g).sine + 0.020 * Maths.sineAndCosine(2 * g).sine) * rad
+        let (se, ce) = Maths.sineAndCosine((23.439 - 0.00000036 * d) * rad), (sl, cl) = Maths.sineAndCosine(long)
+        let ascension = Maths.angle(y: ce * sl, x: cl) / rad, sinDec = se * sl, cosDec = (1 - sinDec * sinDec).squareRoot()
         // How far the Earth has turned. Whole days are taken out first, which keeps the digits.
         let sidereal = 280.46061837 + 360 * (d - d.rounded(.down)) + 0.98564736629 * d
-        let (sh, ch) = sineAndCosine(((sidereal + place.longitude - ascension) / 360).truncatingRemainder(dividingBy: 1) * 2 * .pi)
-        let (sp, cp) = sineAndCosine(place.latitude * rad)
-        altitude = arcSine(sp * sinDec + cp * cosDec * ch) / rad
-        let a = angle(x: sinDec * cp - cosDec * sp * ch, y: -sh * cosDec) / rad
+        let (sh, ch) = Maths.sineAndCosine(((sidereal + place.longitude - ascension) / 360).truncatingRemainder(dividingBy: 1) * 2 * .pi)
+        let (sp, cp) = Maths.sineAndCosine(place.latitude * rad)
+        let up = sp * sinDec + cp * cosDec * ch
+        altitude = Maths.angle(y: up, x: max(1 - up * up, 0).squareRoot()) / rad
+        let a = Maths.angle(y: -sh * cosDec, x: sinDec * cp - cosDec * sp * ch) / rad
         azimuth = a < 0 ? a + 360 : a
     }
 }

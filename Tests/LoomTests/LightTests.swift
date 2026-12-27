@@ -1,3 +1,5 @@
+import ColorKit
+import Loom
 import LoomFoundation
 import LoomLight
 import Testing
@@ -13,7 +15,7 @@ func apart(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
     let d = lab(a) - lab(b)
     return (d * d).sum().squareRoot() * 100
 }
-func hex(_ v: UInt32) -> SIMD3<Float> { SIMD3(linear(fromSRGB: Float(v >> 16 & 255) / 255), linear(fromSRGB: Float(v >> 8 & 255) / 255), linear(fromSRGB: Float(v & 255) / 255)) }
+func hex(_ v: UInt32) -> SIMD3<Float> { SIMD3(ColorCurve.sRGB.light(Float(v >> 16 & 255) / 255), ColorCurve.sRGB.light(Float(v >> 8 & 255) / 255), ColorCurve.sRGB.light(Float(v & 255) / 255)) }
 
 @Suite struct LightTests {
     @Test func `a colour becomes a spectrum and comes back`() {
@@ -83,4 +85,11 @@ func hex(_ v: UInt32) -> SIMD3<Float> { SIMD3(linear(fromSRGB: Float(v >> 16 & 2
         #expect(dusk.low.x > 2 * dusk.low.z)
         #expect(blueHour.top.z > 1.5 * blueHour.top.x)
     }
+}
+
+@Test func `a colour can come from any space`() {
+    #expect(Color(css: "#ff8800") == Color(0xFF8800) && Color(css: "nothing") == nil && Color(ColorValue(.oklch, 0.7, 0.15, 30)).value.isInside(.sRGB))
+    // Blue and yellow meet in a colour that is as light as it should be, and not in a dark grey.
+    let m = Color(0x0000FF).mixed(with: Color(0xFFFF00), by: 0.5).value.converted(to: .oklab).numbers
+    #expect(abs(m.x - 0.71) < 0.02)
 }

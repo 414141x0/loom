@@ -128,7 +128,8 @@ nonisolated final class Stage: NSObject {
         paint(at: link.targetTimestamp)
         let isFollowed = wantsTicks.load(ordering: .relaxed)
         if isFollowed { tick.yield() }
-        if isMoving || isFollowed { return }
+        // While a film plays, each frame may have another picture. Most don't, and nothing is painted then.
+        if isMoving || isFollowed || tools?.renderer.isPlaying == true { return }
         // Without anything to do there are no frames, and the processor sleeps. Something may have come in just now: who puts it in after
         // this sees that the painter sleeps, and what came before is seen here.
         isAsleep.store(true, ordering: .sequentiallyConsistent)
@@ -144,7 +145,7 @@ nonisolated final class Stage: NSObject {
             return true
         }
         // What has just come to rest is painted once more, exactly where it belongs.
-        guard isNew || isMoving || tools.renderer.isMoving(at: time) else { return }
+        guard isNew || isMoving || tools.renderer.isMoving(at: time) || tools.renderer.hasNewPicture(at: time) else { return }
         isMoving = true
         // The GPU is behind. Better the next frame than a queue of old ones.
         guard behind.value.load(ordering: .acquiring) < 3, let drawable = layer.nextDrawable(), let commands = tools.queue.makeCommandBuffer() else { return }

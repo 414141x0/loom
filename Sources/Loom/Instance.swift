@@ -3,7 +3,7 @@
 
 /// Something to be painted. 32 bytes, as the shader reads them.
 public struct Instance: Equatable, BitwiseCopyable, Sendable {
-    public enum Kind: UInt8, BitwiseCopyable, Sendable { case box = 0, gradient, shadow, mask, distance, picture, glass, mesh, symbol }
+    public enum Kind: UInt8, BitwiseCopyable, Sendable { case box = 0, gradient, shadow, mask, distance, picture, glass, mesh, symbol, film }
 
     /// 0…3 the frame, 4…5 the colour, 6…7 the other colour, 8…11 the source, 12 the space, 13 kind and detail, 14 the radius, 15 the blur.
     ///
@@ -14,9 +14,10 @@ public struct Instance: Equatable, BitwiseCopyable, Sendable {
     /// - Parameters:
     ///   - frame: Left, top, right and bottom in quarters of a pixel, in its space.
     ///   - other: The border of a box, the lower colour of a gradient, the kind of glass and its place among those that run together, where
-    ///     a mesh begins in its table, the number of a symbol, or how many pixels the distances of a glyph go (the bits of a `Float`).
-    ///   - source: Where in the atlas, and how large there.
-    ///   - detail: The width of a border in quarters of a pixel, the page of the atlas, or the `GlassFlags`.
+    ///     a mesh begins in its table, the number of a symbol, how many pixels the distances of a glyph go (the bits of a `Float`), or
+    ///     how a film is turned.
+    ///   - source: Where in the atlas, and how large there. For a film, in 65535ths of its size.
+    ///   - detail: The width of a border in quarters of a pixel, the page of the atlas, the number of a film, or the `GlassFlags`.
     ///   - radius: Of the corners, in quarters of a pixel.
     ///   - blur: How far a shadow is blurred or glass stands out, in quarters of a pixel.
     init(

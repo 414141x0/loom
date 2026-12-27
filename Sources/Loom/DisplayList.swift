@@ -42,6 +42,8 @@ public struct DisplayList: ~Copyable {
     var glazier = Glazier()
     /// Drawings as they were painted last, and symbols.
     var drawn = Attached<Drawn>(), signs = Signs(), signKeys = Attached<SignState>()
+    /// Which element shows which film.
+    var reels = Attached<Reel>()
     /// Whether things only fade and don't move, for those to whom motion does no good.
     var isCalm = false
 
@@ -50,7 +52,8 @@ public struct DisplayList: ~Copyable {
     /// How elements were painted.
     var traces = UniqueArray<Trace>()
     /// What has changed since a renderer asked: which instances, and whether anything else has.
-    private var changed: Range<Int>?, isOther = true
+    private var changed: Range<Int>?
+    var isOther = true
     /// Instances that the last update has made, and that it has copied.
     private(set) var painted = 0, copied = 0
 
@@ -121,6 +124,7 @@ public struct DisplayList: ~Copyable {
     /// An element is gone.
     mutating func forget(_ n: Int32) {
         if let d = drawn[n] { atlas.pictures.remove(d.handle); drawn[n] = nil }
+        if let r = reels[n] { reels[n] = nil; forget(r) }
         glazier.panes[n] = nil
         forgetSign(n)
         if Int(n) < traces.count { traces[n] = Trace() }

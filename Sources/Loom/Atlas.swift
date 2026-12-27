@@ -103,6 +103,7 @@ extension DisplayList {
 
     /// Adds a picture, as large as its box lets it be.
     mutating func paintArt(_ a: Art, of n: Int32, at p: SIMD2<Int32>, _ size: SIMD2<Int32>, space: Int, _ tree: borrowing Tree) {
+        if reels.has(n) { if case .film = a.kind {} else if let r = reels[n] { reels[n] = nil; forget(r) } }
         guard size.x > 0, size.y > 0 else { return }
         let from = SIMD2<Float>(p), box = SIMD2<Float>(size)
         switch a.kind {
@@ -122,11 +123,34 @@ extension DisplayList {
             // What doesn't fit is cut off on both sides.
             let shown = pointwiseMin(wanted, box), corner = from + (box - shown) / 2
             add(Instance(corner, corner + shown, place, part: shown / wanted, tint: a.tint, isMirrored: a.isMirrored, space: space))
+        case .film(let reel, let whole, let turns, _):
+            guard all(whole .> 0), let slot = slot(of: reel, on: n) else { return }
+            let k = box / whole, wanted = a.fit == .stretch ? box : whole * (a.fit == .fit ? k.min() : k.max())
+            let shown = pointwiseMin(wanted, box), corner = from + (box - shown) / 2, part = shown / wanted, start = (1 - part) / 2
+            add(Instance(
+                .film, quarters(SIMD2<Int32>(corner), SIMD2<Int32>(corner + shown)), .white, space: space, other: UInt32(turns | (a.isMirrored ? 4 : 0)),
+                source: SIMD4<UInt16>(SIMD4(start.x, start.y, part.x, part.y) * 65535), detail: UInt8(slot)))
         case .drawing(let drawing):
             if let place = place(of: drawing, on: n, SIMD2<Int32>(pointwiseMin(box, SIMD2(repeating: Atlas.pictureSize)))) {
                 add(Instance(from, from + box, place, space: space))
             }
         }
+    }
+
+    /// The number of the film that an element shows. There is room for eight that can be seen at once.
+    private mutating func slot(of r: Reel, on n: Int32) -> Int? {
+        if reels[n] !== r { let last = reels[n]; reels[n] = r; if let last { forget(last) } }
+        if let i = composition.films.firstIndex(where: { $0 === r }) { return i }
+        isOther = true
+        if let i = composition.films.firstIndex(where: { $0 == nil }) { composition.films[i] = r; return i }
+        guard composition.films.count < 8 else { return nil }
+        composition.films.append(r)
+        return composition.films.count - 1
+    }
+    /// Makes room, unless another element still shows it.
+    mutating func forget(_ r: Reel) {
+        guard !reels.allSlots.contains(where: { reels[slot: $0] === r }), let i = composition.films.firstIndex(where: { $0 === r }) else { return }
+        composition.films[i] = nil; isOther = true
     }
 
     /// Where a drawing is in the atlas. It is drawn if it isn't there in this size.

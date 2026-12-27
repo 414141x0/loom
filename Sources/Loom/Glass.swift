@@ -1,6 +1,7 @@
 // Loom/Glass.swift
 // What the shader has to know about the light and about glass.
 
+import ColorKit
 import LoomFoundation
 import LoomLayout
 import LoomLight

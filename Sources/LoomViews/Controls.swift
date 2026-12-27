@@ -6,6 +6,7 @@ import LoomFoundation
 import LoomFlow
 import LoomLayout
 public import VectorSymbols
+import SIMDKit
 
 /// A text, in any language and script. It takes as many lines as it needs.
 public struct Text: Primitive {
@@ -316,7 +317,7 @@ public struct Gauge<Content: View>: View {
         ZStack {
             Canvas(label: "\(title), \(Int((share * 100).rounded())) %") { d in
                 let r = min(d.width, d.height) / 2 - width / 2, middle = SIMD2(d.width, d.height) / 2
-                func at(_ v: Double) -> SIMD2<Float> { let a = sineAndCosine(v * 2 * .pi); return middle + r * SIMD2(Float(a.sine), -Float(a.cosine)) }
+                func at(_ v: Double) -> SIMD2<Float> { let a = Maths.sineAndCosine(v * 2 * .pi); return middle + r * SIMD2(Float(a.sine), -Float(a.cosine)) }
                 d.line((0...72).map { at(Double($0) / 72) }, rest, width: width)
                 // Each piece has one colour. There are enough of them for nobody to see that.
                 let n = Int((share * 48).rounded(.up))

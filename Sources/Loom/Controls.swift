@@ -183,6 +183,9 @@ extension UI {
     }
     /// Tells when a pointer comes over the element that is being made, and when it goes.
     public mutating func onHover(_ body: @escaping (Bool, inout Edit) -> Void) { with { $0.hover = body } }
+    /// Tells where a pointer is over the element that is being made, from its corner, also where something else in it is under the pointer.
+    /// It is `nil` once it has left.
+    public mutating func onPointerMove(_ body: @escaping (SIMD2<Float>?, inout Edit) -> Void) { tree.hasWays = true; with { $0.way = body } }
     /// Tells when the element that is being made is pressed, and when it is let go.
     public mutating func onTouch(_ body: @escaping (Bool, inout Edit) -> Void) { with { $0.touch = body } }
     /// Says what the element that is being made amounts to: the number behind a bar, for those who can't see it.

@@ -3,9 +3,7 @@
 
 private import CLoomSystem
 import LoomFoundation
-#if !hasFeature(Embedded)
 import Synchronization
-#endif
 
 /// Lines from a file, a terminal or another program, one after another.
 public struct Lines: ~Copyable {
@@ -40,8 +38,6 @@ public struct LineClient: ~Copyable {
     public mutating func receive() -> String? { lines.next() }
 }
 
-// There is no `Mutex` in Embedded Swift 6.4, though there will be. Without threads, there is no server.
-#if !hasFeature(Embedded)
 /// Listens for lines, and answers them, from any number of programs at once.
 ///
 /// Each connection belongs to one of a few threads, which reads from it, and is the only one that writes to it. A thread sleeps until something
@@ -76,10 +72,11 @@ public final class LineServer: Sendable {
         func write(_ text: String) { out.append(contentsOf: text.utf8) }
         /// Sends as much as there is room for. Returns `false` if nobody is there any more.
         func flush(_ queue: borrowing Descriptor) -> Bool {
+            let all = out, bytes = all.span.bytes
             var done = 0
             defer { out.removeFirst(done) }
-            while done < out.count {
-                switch socket.write(out.span.bytes.extracting(droppingFirst: done)) {
+            while done < all.count {
+                switch socket.write(bytes.extracting(droppingFirst: done)) {
                 case .bytes(let n): done += n
                 case .later: return sys_watch(queue.number, socket.number, true) == 0
                 case .over: return false
@@ -179,4 +176,3 @@ enum Thread {
         precondition(r == 0, "There are no more threads")
     }
 }
-#endif

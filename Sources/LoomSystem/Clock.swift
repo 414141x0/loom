@@ -54,6 +54,8 @@ public enum Process {
     }
     /// Sets a variable of the environment for all that is started from now on.
     public static func set(_ name: String, _ value: String) { _ = withWords([name, value]) { sys_set($0) } }
+    /// What a variable of the environment says.
+    public static func variable(_ name: String) -> String? { text { p in name.withPath { sys_variable($0, &p) } } }
     public static func sleep(_ seconds: Double) { sys_sleep(seconds) }
     /// Says what went wrong, and ends.
     public static func fail(_ text: String) -> Never { Descriptor.errors.write(text + "\n"); end(false) }

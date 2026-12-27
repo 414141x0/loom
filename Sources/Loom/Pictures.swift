@@ -176,10 +176,11 @@ public struct SymbolLook: Hashable, Sendable {
 /// What an element shows instead of a text.
 struct Art: Equatable {
     enum Kind: Equatable {
-        case photo(Photo), picture(Picture, Color?), drawing(Drawing), symbol(SymbolLook), mesh(ColorMesh)
+        case photo(Photo), picture(Picture, Color?), drawing(Drawing), symbol(SymbolLook), mesh(ColorMesh), film(Reel, SIMD2<Float>, turns: Int, moment: Int)
         static func == (a: Kind, b: Kind) -> Bool {
             switch (a, b) {
             case (.photo(let a), .photo(let b)): a === b
+            case (.film(let a, let s, let t, let m), .film(let b, let r, let u, let n)): a === b && s == r && t == u && m == n
             case (.picture(let a, let c), .picture(let b, let d)): a === b && c == d
             case (.symbol(let a), .symbol(let b)): a == b
             case (.mesh(let a), .mesh(let b)): a == b
@@ -227,6 +228,17 @@ extension UI {
             if s.box.height == .fit { s.box.height = .points(look.size + pad.top + pad.bottom) }
         }
         art(Art(kind: .symbol(look), fit: .fit), label, s, SIMD2(look.size, look.size), line, column)
+    }
+    /// The pictures of a film. They are painted when it is their time, without anything being done here.
+    /// - Parameters:
+    ///   - width: How large it is, in pixels as they are seen.
+    ///   - quarterTurns: How often it is turned to the right by a quarter before it is seen.
+    ///   - moment: Another one than before says that the film was moved to another place, while it rests.
+    public mutating func film(
+        _ reel: Reel, width: Float, height: Float, quarterTurns: Int = 0, moment: Int = 0, _ fit: Fit = .fit, label: String = "", isMirrored: Bool = false, _ style: Style = Style(),
+        line: UInt32 = #line, column: UInt32 = #column
+    ) {
+        art(Art(kind: .film(reel, SIMD2(width, height), turns: quarterTurns & 3, moment: moment), fit: fit, isMirrored: isMirrored), label, style, SIMD2(width, height), line, column)
     }
     /// Many colours that run into each other.
     public mutating func mesh(_ m: ColorMesh, _ style: Style = .fills(), line: UInt32 = #line, column: UInt32 = #column) {

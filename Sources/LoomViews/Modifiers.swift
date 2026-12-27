@@ -193,6 +193,8 @@ extension View {
     }
     /// Tells when a pointer comes over it, and when it goes.
     public func onHover(_ action: @escaping (Bool) -> Void) -> some View { wrapped { $0.onHover(Scope.action(action)) } }
+    /// Tells where a pointer is over it or over something in it, from its corner, and `nil` once it has left.
+    public func onPointerMove(_ action: @escaping (SIMD2<Float>?) -> Void) -> some View { wrapped { $0.onPointerMove(Scope.action(action)) } }
     /// Tells when it is pressed, and when it is let go.
     public func onPress(_ action: @escaping (Bool) -> Void) -> some View { wrapped { $0.onTouch(Scope.action(action)) } }
     /// Says what it is for, to those who wait over it.

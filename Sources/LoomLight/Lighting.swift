@@ -1,6 +1,7 @@
 // LoomLight/Lighting.swift
 // The light in which an interface is seen.
 
+public import ColorKit
 import LoomFoundation
 
 /// The light that falls on an interface, and what it lies on.
@@ -51,3 +52,8 @@ public enum Appearance: UInt8, Hashable, Sendable, CaseIterable {
     /// That of the sky, now and here.
     case adaptive
 }
+
+/// How bright a colour in linear sRGB is.
+public func luminance(_ c: SIMD3<Float>) -> Float { (c * SIMD3(0.2126, 0.7152, 0.0722)).sum() }
+/// How well one is seen on the other, as WCAG has it: from 1 to 21. Texts need 4.5.
+public func contrast(_ a: Float, _ b: Float) -> Float { (max(a, b) + 0.05) / (min(a, b) + 0.05) }

@@ -49,6 +49,8 @@ struct Actions {
     var drag: ((Drag, inout Edit) -> Void)?
     /// Is told when a pointer comes and goes, and when it is pressed and let go.
     var hover: ((Bool, inout Edit) -> Void)?, touch: ((Bool, inout Edit) -> Void)?
+    /// Is told where a pointer is over it, also when that is over something in it, and when it has left.
+    var way: ((SIMD2<Float>?, inout Edit) -> Void)?
     /// Seconds that it has to be held until it does what it does. Those who don't use a pointer confirm it instead.
     var hold: Double?
     /// What it is for, for those who wait there.

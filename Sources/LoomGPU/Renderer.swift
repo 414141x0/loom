@@ -1,6 +1,7 @@
 // LoomGPU/Renderer.swift
 // Sends to the GPU what is new, and draws everything with one call.
 
+import Film
 public import GPU
 public import Loom
 
@@ -26,6 +27,14 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
     private var turn = 0
     private var spaces: GPUFrameBuffer
     private var masks: [GPUTexture?] = [], colors: [GPUTexture?] = []
+    /// Films: the picture of each that was sent last, and where. The GPU may still be reading the ones before it.
+    private var films: [Film?] = []
+    private struct Film {
+        let reel: Reel
+        var number = 0, turn = 0, size = SIMD3(0, 0, 0), sets: [[GPUTexture]] = [], mixes = [SIMD4<Float>](repeating: .zero, count: 4)
+        var planes: [GPUTexture] { sets.isEmpty ? [] : sets[turn] }
+    }
+    private let isBound: Bool
     /// Buffers that became too small, and how many frames may still be reading them.
     private var retired: [(buffer: GPUBuffer, frames: Int)] = []
     /// The same for pictures of another size.
@@ -49,6 +58,7 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         let quarter = try make("loom_vertex", "loom_fragment", .rgba16Float, blends: isBound)
         let soft = try make("loom_whole", "loom_blur", .rgba16Float, blends: false)
         let hole = try make("loom_whole", "loom_wipe", target, blends: true)
+        self.isBound = isBound
         pipeline = whole; small = quarter; blur = soft; wipe = hole; format = target
         // One more, for the frame in which the last picture is painted once again.
         lights = GPUFrameBuffer(framesInFlight: framesInFlight + 1)
@@ -69,6 +79,48 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
 
     /// Whether there would be something else to see at another time.
     public func isMoving(at time: Double) -> Bool { composition.isMoving(at: time) }
+
+    /// Whether a film has another picture for this time than the one that was painted.
+    public func hasNewPicture(at time: Double) -> Bool {
+        composition.films.indices.contains { i in
+            guard let r = composition.films[i] else { return false }
+            return r.picture(at: time)?.number ?? 0 != (i < films.count && films[i]?.reel === r ? films[i]!.number : 0)
+        }
+    }
+    /// Whether a film is on its way, so that there will be other pictures soon.
+    public var isPlaying: Bool { composition.films.contains { $0.map { $0.rate != 0 || $0.isWaiting } ?? false } }
+
+    /// Sends the pictures of all films for a time.
+    private mutating func sendFilms(at time: Double, with device: inout Device) throws(GPUError) {
+        while films.count < composition.films.count { films.append(nil) }
+        for i in films.indices {
+            let reel = i < composition.films.count ? composition.films[i] : nil
+            if let f = films[i], f.reel !== reel { for s in f.sets { for t in s { old.append((t, copies.count)) } }; films[i] = nil }
+            guard let reel, let (p, n) = reel.picture(at: time) else { continue }
+            var f = films[i] ?? Film(reel: reel)
+            if f.number == n { continue }
+            let size = SIMD3(p.width, p.height, p.bytesPerNumber)
+            if f.size != size {
+                for s in f.sets { for t in s { old.append((t, copies.count)) } }
+                f.sets = []; f.size = size
+                for _ in 0..<copies.count {
+                    var s: [GPUTexture] = []
+                    for k in 0..<3 { s.append(try device.makeTexture(width: k > 0 ? (p.width + 1) / 2 : p.width, height: k > 0 ? (p.height + 1) / 2 : p.height, format: p.bytesPerNumber == 1 ? .r8 : .r16)) }
+                    f.sets.append(s)
+                }
+            }
+            f.turn = (f.turn + 1) % f.sets.count; f.number = n
+            let planes = f.planes
+            try p.forEachPart { plane, rows, numbers, step throws(GPUError) in
+                try device.write(numbers, bytesPerRow: step, to: planes[plane], x: 0, y: rows.lowerBound, width: plane > 0 ? (p.width + 1) / 2 : p.width, height: rows.count)
+            }
+            sent &+= p.width * p.height * p.bytesPerNumber * 3 / 2
+            let m = p.mix, most: Float = p.bytesPerNumber == 1 ? 255 : 65535, scale = SIMD4(most, most, most, 1)
+            let light: Float = switch p.colors.transfer { case 16: 2; case 18: 3; default: 0 }, gamut: Float = switch p.colors.primaries { case 9: 2; case 11, 12: 1; default: 0 }
+            f.mixes = [m.red * scale, m.green * scale, m.blue * scale, SIMD4(light == 0 && gamut > 0 ? 1 : light, gamut, 0, 0)]
+            films[i] = f
+        }
+    }
 
     /// Takes over what is new in an interface.
     public mutating func take(_ delivery: inout Delivery, with device: inout Device) throws(GPUError) {
@@ -100,6 +152,7 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         for i in old.indices { old[i].frames &-= 1 }
         while let i = old.firstIndex(where: { $0.frames < 0 }) { device.release(old.remove(at: i).texture) }
 
+        try sendFilms(at: time, with: &device)
         let stride = MemoryLayout<Instance.Record>.stride, count = composition.instances.count
         if count == 0 { return Frame() }
         turn = (turn &+ 1) % copies.count
@@ -129,14 +182,17 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         frame.isMoving = moment.isMoving
         let ends = moment.frosts, grain = 4
         if !ends.isEmpty { try makeFrosts(ends.count, SIMD2((width &+ grain &- 1) / grain, (height &+ grain &- 1) / grain), with: &device) }
+        let none = [SIMD4<Float>](repeating: .zero, count: 4)
         func arguments(grain: Int, frosts count: Int) throws(GPUError) -> (GPUArguments, [GPUTexture]) {
             var a = GPUArguments()
             a.append(buffer.address); a.append(table.address); a.append(lit.address)
             a.append(SIMD2(Float(width), Float(height))); a.append(Float(grain))
             for start in light.starts { a.append(start) }
+            for i in 0..<Shader.films { for m in i < films.count ? films[i]?.mixes ?? none : none { a.append(m) } }
             let seen: [GPUTexture?] = frosts[..<count].map { $0.whole }
             // Places without a texture are never read.
-            for (list, places) in [(masks, Shader.pages), (colors, Shader.colorPages), (seen, 3)] {
+            let planes = (0..<Shader.films).flatMap { i -> [GPUTexture?] in i < films.count && films[i] != nil ? films[i]!.planes : [nil, nil, nil] }
+            for (list, places) in [(masks, Shader.pages), (colors, Shader.colorPages), (seen, 3), (planes, planes.count)] {
                 for i in 0..<places {
                     if i < list.count, let t = list[i] { a.append(try device.address(of: t)) } else { a.append(GPUAddress(rawValue: 0)) }
                 }
@@ -144,7 +200,9 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
             // Bound textures go by their place, so that gaps have to be filled.
             var all = masks
             if !colors.isEmpty || count > 0 { while all.count < Shader.pages { all.append(nil) }; all += colors }
-            if count > 0 { while all.count < Shader.pages &+ Shader.colorPages { all.append(nil) }; all += seen }
+            if count > 0 || !films.isEmpty { while all.count < Shader.pages &+ Shader.colorPages { all.append(nil) }; all += seen }
+            if !films.isEmpty { while all.count < Shader.pages &+ Shader.colorPages &+ 3 { all.append(nil) }; all += isBound ? Array(planes[..<(Shader.boundFilms &* 3)]) : planes }
+            a.align(to: 16)
             let any = all.first { $0 != nil } ?? nil
             return (a, all.compactMap { $0 ?? any })
         }

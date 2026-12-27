@@ -1,4 +1,6 @@
 module CLoomSystem {
     header "system.h"
+    header "sound.h"
+    link framework "AudioToolbox"
     export *
 }

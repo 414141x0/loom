@@ -41,6 +41,8 @@ struct Tree: ~Copyable {
     /// Whether some list still finds out how high its rows are.
     var isMeasuring = false
     /// Whether something has ever been in front of those after it.
+    /// Whether somebody has ever asked where the pointer is.
+    var hasWays = false
     var hasRaised = false
     /// What a finger holds.
     var grip: Grip?

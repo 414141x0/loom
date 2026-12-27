@@ -4,6 +4,8 @@
 enum Shader {
     /// Places for pages of the atlas, of each kind.
     static let pages = 8, colorPages = 12
+    /// How many films can be seen at once. Where textures have to be bound, there is only room for two of them.
+    static let films = 8, boundFilms = 2
 
     /// Corners are cut off at the clip before there are any pixels, so that clips cost nothing and never split the draw.
     /// Distances are computed in pixels of the screen, so that edges are one pixel soft at any scale.
@@ -18,7 +20,7 @@ enum Shader {
     #include <metal_stdlib>
     using namespace metal;
 
-    enum { box, gradient, shadow, mask, distances, picture, glass, blend, symbol };
+    enum { box, gradient, shadow, mask, distances, picture, glass, blend, symbol, film };
 
     struct Instance {
         short4 frame;          // left, top, right, bottom, in quarters of a pixel
@@ -37,10 +39,12 @@ enum Shader {
         float2 size;
         float grain;                     // pixels of the screen in one that is drawn
         uint materials, panes, meshes, signs, lines;
+        float4 mixes[32];                // for each film, how its numbers become red, green and blue, and what light those are
     #ifndef BOUND
         texture2d<half> masks[8];
         texture2d<half> colors[12];
         texture2d<half> frosts[3];
+        texture2d<float> planes[24];     // brightness and both colours of each film
     #endif
     };
 
@@ -49,7 +53,7 @@ enum Shader {
         float2 at;                       // from the middle of a box, or in the atlas
         half4 color [[flat]];            // premultiplied
         half4 other [[flat]];
-        float2 extent [[flat]];          // half of its size
+        float2 extent [[flat]];          // half of its size. For films, how much of them is in a pixel
         float4 shape [[flat]];           // radius, border or blur or height, scale, radius of the clip
         ushort2 which [[flat]];          // kind and page
         ushort space [[flat]];
@@ -81,8 +85,15 @@ enum Shader {
         c.position = float4(p.x / a.size.x * 2 - 1, 1 - p.y / a.size.y * 2, 0, 1);
         float2 inside = q / s.scale - f.xy;
         c.extent = size / 2;
-        if (i.kind == picture && i.other.x == 1) { inside.x = size.x - inside.x; }
+        if ((i.kind == picture && i.other.x == 1) || (i.kind == film && (i.other.x & 4))) { inside.x = size.x - inside.x; }
         c.at = i.kind >= mask && i.kind <= picture ? float2(i.source.xy) + inside * float2(i.source.zw) / max(size, 0.01) : inside - c.extent;
+        if (i.kind == film) {
+            // From the corner of what is seen to that of what is stored.
+            float2 u = (float2(i.source.xy) + inside * float2(i.source.zw) / max(size, 0.01)) / 65535, grain = float2(i.source.zw) / 65535 / max(size * s.scale, 0.01);
+            uint turns = i.other.x & 3;
+            c.at = turns == 1 ? float2(u.y, 1 - u.x) : turns == 2 ? 1 - u : turns == 3 ? float2(1 - u.y, u.x) : u;
+            c.extent = turns & 1 ? grain.yx : grain;
+        }
         half4 color = half4(i.color) / 255, other = half4(i.other) / 255;
         half opacity = s.opacity;
         c.color = half4(color.rgb * color.a, color.a) * opacity;
@@ -326,10 +337,37 @@ enum Shader {
         return b;
     }
 
+    // Light that was meant for brighter screens, or for more colours than sRGB has. `kind.x` is how it was written down: 1 as it is on usual
+    // screens, 2 as what the eye can just tell apart, up to 10000 candelas, 3 as a camera sees it. `kind.y` is 1 for the colours of Display P3 and 2 for those of BT.2020.
+    static float3 shown(float3 c, float4 kind) {
+        if (kind.x == 0) { return saturate(c); }
+        c = max(c, 0);
+        float peak = 1;
+        if (kind.x == 2) {
+            float3 p = pow(c, 1 / 78.84375);
+            c = pow(max(p - 0.8359375, 0) / (18.8515625 - 18.6875 * p), 1 / 0.1593017578125) * (10000.0 / 203); peak = 1000.0 / 203;
+        } else if (kind.x == 3) {
+            c = select((exp((c - 0.55991073) / 0.17883277) + 0.28466892) / 12, c * c / 3, c <= 0.5);
+            c *= pow(max(dot(c, float3(0.2627, 0.678, 0.0593)), 1e-6), 0.2) * (1000.0 / 203); peak = 1000.0 / 203;
+        } else { c = opened(c); }
+        if (kind.y == 1) { c = float3(1.2249402 * c.r - 0.2249402 * c.g, -0.0420570 * c.r + 1.0420570 * c.g, -0.0196376 * c.r - 0.0786361 * c.g + 1.0982736 * c.b); }
+        if (kind.y == 2) { c = float3(dot(c, float3(1.6604910, -0.5876411, -0.0728499)), dot(c, float3(-0.1245505, 1.1328999, -0.0083494)), dot(c, float3(-0.0181508, -0.1005789, 1.1187297))); }
+        if (peak > 1) {
+            // Up to half as bright as white, all stays as it is. What is brighter comes closer and closer to white, and keeps its hue.
+            float most = max(max(c.r, max(c.g, c.b)), 1e-5), knee = 0.5;
+            if (most > knee) { float x = (most - knee) / (1 - knee), end = (peak - knee) / (1 - knee); c *= (knee + (1 - knee) * x * (1 + x / (end * end)) / (1 + x)) / most; }
+        }
+        // Colours that there aren't get a little greyer instead of being cut off.
+        float y = dot(max(c, 0), float3(0.2126, 0.7152, 0.0722)), low = min(c.r, min(c.g, c.b)), high = max(c.r, max(c.g, c.b)), k = 1;
+        if (low < 0) { k = min(k, y / max(y - low, 1e-5)); }
+        if (high > 1) { k = min(k, max(1 - y, 0.0) / max(high - y, 1e-5)); }
+        return closed(y + (c - y) * k);
+    }
+
     #ifdef BOUND
     // Simulators can't read what is painted already. There, glass at rest takes the light of the canvas, whatever is behind it.
     #define UNDER
-    #define TEXTURES , array<texture2d<half>, 8> masks [[texture(0)]], array<texture2d<half>, 12> colors [[texture(8)]], array<texture2d<half>, 3> frosts [[texture(20)]]
+    #define TEXTURES , array<texture2d<half>, 8> masks [[texture(0)]], array<texture2d<half>, 12> colors [[texture(8)]], array<texture2d<half>, 3> frosts [[texture(20)]], array<texture2d<float>, 6> planes [[texture(23)]]
     #else
     #define UNDER , half4 under [[color(0)]]
     #define TEXTURES
@@ -339,6 +377,7 @@ enum Shader {
         constant auto& masks = a.masks;
         constant auto& colors = a.colors;
         constant auto& frosts = a.frosts;
+        constant auto& planes = a.planes;
     #endif
         constexpr sampler smooth(coord::pixel, filter::linear, address::clamp_to_edge);
         constexpr sampler wide(coord::normalized, filter::linear, address::clamp_to_edge);
@@ -357,6 +396,26 @@ enum Shader {
             break;
         }
         case picture: out = colors[c.which.y].sample(smooth, c.at) * c.color; break;
+        case film: {
+            uint n = c.which.y;
+    #ifdef BOUND
+            if (n > 1) { out = half4(0, 0, 0, 1) * c.color.a; break; }
+    #endif
+            texture2d<float> bright = planes[n * 3], blue = planes[n * 3 + 1], red = planes[n * 3 + 2];
+            float2 size = float2(bright.get_width(), bright.get_height());
+            // Numbers for the colours lie over every other column, and between two rows.
+            float2 u = c.at, v = u + float2(0.25 / float(blue.get_width()), 0), grain = c.extent * a.grain;
+            float3 t = float3(0, blue.sample(wide, v).r, red.sample(wide, v).r);
+            // Where a pixel of the screen covers more than one of the film, one look isn't enough.
+            float2 far = select(float2(0), grain / 4, grain * size > 1.25);
+            if (any(far > 0)) {
+                for (int i = 0; i < 4; i++) { t.x += bright.sample(wide, u + far * float2(i & 1 ? 1 : -1, i & 2 ? 1 : -1)).r / 4; }
+            } else { t.x = bright.sample(wide, u).r; }
+            constant float4* m = a.mixes + n * 4;
+            float3 rgb = float3(dot(m[0], float4(t, 1)), dot(m[1], float4(t, 1)), dot(m[2], float4(t, 1)));
+            out = half4(half3(shown(rgb, m[3])), 1) * c.color;
+            break;
+        }
         case distances: out = c.color * half(saturate((float(masks[c.which.y].sample(smooth, c.at).r) * 255 - 128) / 127 * c.shape.y / a.grain + 0.5)); break;
         case shadow: out = c.color * half(blurred(c.at, c.extent, c.shape.x, c.shape.y)); break;
         case blend: {

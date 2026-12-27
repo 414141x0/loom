@@ -4,6 +4,7 @@
 import Loom
 import LoomFoundation
 import LoomViews
+import SIMDKit
 
 /// Something that has its place at one of several anchors.
 nonisolated protocol Anchored: Identifiable { var anchor: Alignment { get set } }
@@ -24,7 +25,7 @@ enum Spread: String, CaseIterable {
         case .fan: return Pose(turns: Double(middle * side) * 0.02)
         case .arch: return Pose(offset: SIMD2(middle * 34 + side * Float(n - 1) * 17, down * (18 - middle * middle * 5)), turns: Double(middle) * 0.018)
         case .circle:
-            let r = 20 + Float(n) * 7, w = sineAndCosine(2 * .pi * Double(i) / Double(n))
+            let r = 20 + Float(n) * 7, w = Maths.sineAndCosine(2 * .pi * Double(i) / Double(n))
             return Pose(offset: SIMD2(side, down) * r + SIMD2(Float(w.sine), -Float(w.cosine)) * r)
         }
     }

@@ -416,12 +416,14 @@ public struct UI: ~Copyable {
             if tree.spaces.has(n) { tree.spaces[n]?.isWhole = isWhole } else { tree.spaces[n] = Space(isWhole: isWhole) }
             tree.repaintAll(in: n)
         }
-        guard let s = tree.spaces[n]?.place, (isWhole && s.pose != pose) || s.clips != clips || s.scrolls != scrolls || s.pivot != style.pivot || s.recedes != style.recedes else { return }
+        // A long line ends a little before the rim of its field.
+        let inset = clips && tree.nodes[n].role == .field ? min(style.box.padding.start, style.box.padding.end) / 2 : 0
+        guard let s = tree.spaces[n]?.place, (isWhole && s.pose != pose) || s.clips != clips || s.inset != inset || s.scrolls != scrolls || s.pivot != style.pivot || s.recedes != style.recedes else { return }
         let isNew = tree.nodes[n].flags.contains(.isNew), a = isNew ? nil : style.motion ?? m.transition?.entering
         let time = display.view.time, isCalm = display.isCalm, hand = tree.isInHand(n) ? tree.grip?.phase : nil
         tree.animate(n) { p in
             if isWhole { p.take(pose, a, isCalm: isCalm, in: hand, at: time) }
-            p.clips = clips; p.scrolls = scrolls; p.spills = style.box.scrolls == .horizontal; p.pivot = style.pivot; p.recedes = style.recedes
+            p.clips = clips; p.inset = inset; p.scrolls = scrolls; p.spills = style.box.scrolls == .horizontal; p.pivot = style.pivot; p.recedes = style.recedes
         }
     }
 

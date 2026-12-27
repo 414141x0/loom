@@ -1,7 +1,9 @@
 // LoomLight/Sky.swift
 // What the air makes of the sun.
 
+public import ColorKit
 import LoomFoundation
+import SIMDKit
 
 /// Sunlight that is thrown about by air, haze and ozone, on the way to somebody on the ground.
 struct Atmosphere {
@@ -17,13 +19,13 @@ struct Atmosphere {
 
     /// How much there is of each at a height.
     static func density(_ h: Double) -> SIMD3<Float> {
-        SIMD3(Float(exponential(-max(h, 0) / 8)), Float(exponential(-max(h, 0) / 1.2)), Float(max(1 - (h - 25).magnitude / 15, 0)))
+        SIMD3(Float(Maths.exp(-max(h, 0) / 8)), Float(Maths.exp(-max(h, 0) / 1.2)), Float(max(1 - (h - 25).magnitude / 15, 0)))
     }
     /// How far it is to a sphere from inside.
     static func distance(_ r: Double, _ mu: Double, to sphere: Double) -> Double {
         -r * mu + max(r * r * (mu * mu - 1) + sphere * sphere, 0).squareRoot()
     }
-    static func loss(_ amount: SIMD3<Float>) -> SIMD8<Float> { exponential(-(air * amount.x + ozone * amount.z + haze * 1.1 * amount.y)) }
+    static func loss(_ amount: SIMD3<Float>) -> SIMD8<Float> { ((air * amount.x + ozone * amount.z + haze * 1.1 * amount.y) * -1.4426950408889634).exp2() }
 
     /// What is left of sunlight at a place. The Earth is in the way when the sun is low.
     static func sunlight(_ r: Double, _ mu: Double) -> SIMD8<Float> {
@@ -83,7 +85,7 @@ public struct Daylight: Equatable, Sendable {
 
     public init(sun: Sun, facesNorth: Bool = false) {
         self.sun = sun
-        let rad = Double.pi / 180, sunUp = sineAndCosine(sun.altitude * rad).sine
+        let rad = Double.pi / 180, sunUp = Maths.sineAndCosine(sun.altitude * rad).sine
         // The window looks at the half of the horizon where the sun passes. In summer it rises behind it, and stays at the side.
         var across = (facesNorth ? (540 - sun.azimuth).truncatingRemainder(dividingBy: 360) : sun.azimuth) - 180
         if sun.altitude < -8 { across = min(max(across, -110), 110) }
@@ -93,9 +95,9 @@ public struct Daylight: Equatable, Sendable {
         var all: [SIMD8<Float>] = []
         for y in 0..<Self.rows {
             // The horizon is just above the lower edge, and most happens near it.
-            let v = 1 - Double(y) / Double(Self.rows - 1), up = sineAndCosine((0.6 + 66 * v * (0.45 + 0.55 * v)) * rad).sine
+            let v = 1 - Double(y) / Double(Self.rows - 1), up = Maths.sineAndCosine((0.6 + 66 * v * (0.45 + 0.55 * v)) * rad).sine
             for x in 0..<Self.columns {
-                let turn = sineAndCosine(((Double(x) / Double(Self.columns - 1) - 0.5) * 170 - across * 0.85) * rad).cosine
+                let turn = Maths.sineAndCosine(((Double(x) / Double(Self.columns - 1) - 0.5) * 170 - across * 0.85) * rad).cosine
                 all.append(Atmosphere.radiance(up: up, turn: turn, sunUp: sunUp))
             }
         }
@@ -121,7 +123,7 @@ public struct Daylight: Equatable, Sendable {
         let w = Float(along([(-18, 0.55), (-9, 0.7), (0, 0.65), (4, 0.5), (10, 0.65), (30, 0.8)], sun.altitude))
         let level = Float(along([(-18, 0.55), (-9, 0.42), (1, 0.42), (1.001, 0.86), (12, 0.93), (30, 0.97)], sun.altitude))
         ambient = Spectrum(pointwiseMax(whole.bands * (1 - w) + w, SIMD8(repeating: 0.2))) * level
-        let ray = Atmosphere.sunlight(Atmosphere.ground + 0.2, sineAndCosine(max(sun.altitude, -1) * rad).sine), most = max(ray.max(), 1e-9)
+        let ray = Atmosphere.sunlight(Atmosphere.ground + 0.2, Maths.sineAndCosine(max(sun.altitude, -1) * rad).sine), most = max(ray.max(), 1e-9)
         glow = pointwiseMax(Spectrum(ray / most).linear, .zero) * Float(smooth(-9, 3, sun.altitude))
         // By night there is a moon, up on the left.
         let to = SIMD2<Float>(Float(across / 60), Float(-0.45 - sun.altitude.magnitude / 60)), moon = SIMD2<Float>(-0.45, -0.9)

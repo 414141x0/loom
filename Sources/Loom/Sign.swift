@@ -3,6 +3,7 @@
 
 import LoomFoundation
 public import VectorSymbols
+import SIMDKit
 
 /// What a symbol does while it is there.
 public enum SymbolEffect: Hashable, Sendable {
@@ -44,7 +45,7 @@ struct Sign: Equatable, Sendable {
 
     func write(at time: Double, to all: inout [SIMD4<Float>]) {
         let change = old == nil ? 0 : min(max(swap.at(time).value, 0), 1), missing = min(max(draw.at(time).value, 0), 1)
-        let wave = Float(sineAndCosine((time - start) * 2 * .pi / 1.8).cosine)
+        let wave = Float(Maths.sineAndCosine((time - start) * 2 * .pi / 1.8).cosine)
         var scale = 1 + grow.at(time).value, angle = turn.at(time).value, opacity: Float = 1
         switch effect {
         case .none, .ripple: break

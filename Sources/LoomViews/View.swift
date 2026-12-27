@@ -85,7 +85,7 @@ public struct Box {
         static let opacity = Layers(rawValue: 4), motion = Layers(rawValue: 8), shift = Layers(rawValue: 16)
         static let scale = Layers(rawValue: 32), turn = Layers(rawValue: 64), transition = Layers(rawValue: 128), match = Layers(rawValue: 256), reaction = Layers(rawValue: 512)
     }
-    var style = Style.plain
+    package var style = Style.plain
     var layers: Layers = []
     init() {}
 

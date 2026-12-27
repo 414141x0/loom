@@ -223,6 +223,14 @@ static inline int sys_set(const char *__sized_by(n) words __noescape, long n) {
     long k = sys_is_path(words, n) ? (long)strlen(words) + 1 : n;
     return k < n ? setenv(words, words + k, 1) : -1;
 }
+/// What a word of the environment says. Returns its length, or -1 if there is none.
+static inline long sys_variable(const char *__sized_by(n) name __noescape, long n, void *__sized_by(room) p __noescape, long room) {
+    const char *v = sys_is_path(name, n) ? getenv(name) : NULL;
+    if (!v) return -1;
+    long k = (long)strlen(v);
+    memcpy(p, v, (size_t)(k < room ? k : room));
+    return k;
+}
 static inline void sys_sleep(double seconds) {
     struct timespec t = {(time_t)seconds, (long)((seconds - (double)(time_t)seconds) * 1e9)};
     nanosleep(&t, NULL);

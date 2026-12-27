@@ -8,25 +8,40 @@ root=${0:A:h:h}
 swiftc=${1:-swiftc}
 out=$root/.build/embedded
 mkdir -p $out
-actor=$(${0:A:h}/main-actor.sh $swiftc $out)
+# What Embedded Swift lacks: tasks on all cores, the main actor and locks.
+tasks=${EXECUTORS:-$out/swift-executors}
+[[ -d $tasks ]] || git clone --quiet --depth 1 --branch 0.1.1 -c advice.detachedHead=false https://github.com/414141x0/swift-executors.git $tasks
+runtime=$($tasks/Tools/runtime.sh $swiftc $out/runtime)
 export SDKROOT=${SDKROOT:-$(xcrun --show-sdk-path)}
-flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -strict-memory-safety -I $out ${actor:+-I} $actor)
-own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-experimental-feature SafeInteropWrappers -I $root/Sources/CLoomSystem)
+flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -strict-memory-safety -I $out -I $runtime -I $out/executors)
+own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-experimental-feature SafeInteropWrappers -I $root/Sources/CLoomSystem/include)
 failed=0
 
+xcrun clang -O2 -Wall -Werror -I $root/Sources/CLoomSystem/include -c $root/Sources/CLoomSystem/sound.c -o $out/CLoomSystem.o
+mkdir -p $out/executors
+cp $tasks/Sources/CExecutors/include/cexecutors.h $out/executors
+print 'module CExecutors { header "cexecutors.h" }' > $out/executors/module.modulemap
+for f in platform runtime; do xcrun clang -O2 -DEXEC_EMBEDDED -I $out/executors -c $tasks/Sources/CExecutors/$f.c -o $out/executors/$f.o; done
+$swiftc $flags -parse-as-library -suppress-warnings -module-name Executors -emit-module -emit-module-path $out/executors/Executors.swiftmodule -emit-object -o $out/executors/Executors.o $tasks/Sources/Executors/*.swift
+
 # What these stand on has its own audit. Here it only has to be there.
-packages=(SIMDKit GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
+packages=(SIMDKit ColorKit GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film Sound FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
+isOld=0
 for m in $packages; do
-    sources=($root/.build/checkouts/*/Sources/$m(N))
-    # It takes minutes and hardly ever changes.
-    [[ $out/$m.o -nt $sources[1] && $out/$m.o -nt $swiftc ]] && continue
+    # Those that are being worked on, with `swift package edit`, come first.
+    sources=($root/Packages/*/Sources/$m(N) $root/.build/checkouts/*/Sources/$m(N))
+    (( $#sources )) || { print "$m: there are no sources of it"; exit 1 }
+    # It takes minutes and hardly ever changes. What stands on something new is made again as well.
+    newest=($sources[1]/**/*.swift(om[1]))
+    [[ $isOld == 0 && $out/$m.o -nt $newest && $out/$m.o -nt $swiftc ]] && continue
+    isOld=1
     $swiftc $flags -parse-as-library -suppress-warnings -package-name SwiftFont -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule \
         -emit-object -o $out/$m.o $sources[1]/**/*.swift 2> $out/log || { print "$m: FAILED"; head -20 $out/log; exit 1 }
 done
 
-for m in LoomFoundation LoomFlow LoomLayout LoomLight Loom LoomGPU LoomAgents LoomViews LoomCharts LoomDocuments LoomSystem; do
+for m in LoomFoundation LoomFlow LoomLayout LoomLight Loom LoomGPU LoomAgents LoomViews LoomCharts LoomDocuments LoomSystem LoomMedia; do
     # As in Package.swift: views belong to the main actor.
-    mode=(); [[ $m == Loom(Views|Charts|Documents) ]] && mode=(-default-isolation MainActor)
+    mode=(); [[ $m == Loom(Views|Charts|Documents|Media) ]] && mode=(-default-isolation MainActor)
     if $swiftc $flags $own $mode -parse-as-library -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule \
         -emit-object -o $out/$m.o $root/Sources/$m/**/*.swift 2> $out/log; then
         print "$m: ok"
@@ -41,8 +56,8 @@ done
 (( failed )) && exit 1
 
 # Swift's task groups need the C++ library, which every system has. It is left out again where nobody uses them.
-link=(-Xlinker -dead_strip -lc++ -Xlinker -dead_strip_dylibs ${swiftc:A:h:h}/lib/swift/embedded/arm64-apple-macos/libswift{UnicodeDataTables,_Concurrency,_ConcurrencyDefaultExecutor}.a)
-$swiftc $flags $own $link -module-name LoomTool $root/Sources/LoomTool/*.swift $out/{LoomSystem,LoomFoundation}.o -o $out/loom
+link=(-framework AudioToolbox -framework CoreAudio -Xlinker -dead_strip -lc++ -Xlinker -dead_strip_dylibs $runtime/libswift_Concurrency.a ${swiftc:A:h:h}/lib/swift/embedded/arm64-apple-macos/libswiftUnicodeDataTables.a $out/executors/*.o)
+$swiftc $flags $own $link -module-name LoomTool $root/Sources/LoomTool/*.swift $out/{LoomSystem,CLoomSystem,LoomFoundation}.o -o $out/loom
 $out/loom > /dev/null
 $swiftc $flags $own $link -parse-as-library -module-name Example $root/Tests/Embedded/Main.swift $out/*.o -o $out/example
 $out/example /System/Library/Fonts/Supplemental/Arial.ttf

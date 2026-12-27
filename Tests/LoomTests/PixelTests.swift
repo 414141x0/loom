@@ -1,3 +1,4 @@
+import ColorKit
 import FontLayout
 import GPU
 import GPUMetal
@@ -42,6 +43,14 @@ import Testing
         let middle = screen.at(p, 20, 70), corner = screen.at(p, 1, 51), canvas = screen.at(p, 100, 10)
         #expect(canvas.x > 230 && canvas.x < 255 && corner == canvas)
         #expect(middle.z > 230 && middle.x < canvas.x - 90)
+    }
+
+    @Test func `a long text ends where its field does`() throws {
+        var screen = try Screen(200, 60)
+        var ui = UI(fonts: fonts) { ui in ui.container(.width(.points(100))) { $0.field("Path", String(repeating: "W", count: 60)) { _, _ in } } }
+        ui.update(width: 200, height: 60, scale: 1, time: 0)
+        let p = try screen.draw(&ui), canvas = screen.at(p, 199, 59)
+        #expect((120..<200).allSatisfy { x in (0..<30).allSatisfy { screen.at(p, x, $0) == canvas } } && (10..<90).contains { screen.at(p, $0, 15).x < 100 })
     }
 
     @Test func `pictures can be painted over and turned around`() throws {
@@ -135,7 +144,7 @@ import Testing
         #expect(screen.renderer.sent < 60_000)
     }
 
-    private func shown(_ p: SIMD4<UInt8>) -> SIMD3<Float> { SIMD3(linear(fromSRGB: Float(p.x) / 255), linear(fromSRGB: Float(p.y) / 255), linear(fromSRGB: Float(p.z) / 255)) }
+    private func shown(_ p: SIMD4<UInt8>) -> SIMD3<Float> { SIMD3(ColorCurve.sRGB.light(Float(p.x) / 255), ColorCurve.sRGB.light(Float(p.y) / 255), ColorCurve.sRGB.light(Float(p.z) / 255)) }
 
     /// The promise that liquid glass doesn't keep: whatever the hour, the colour of the glass and what is behind it, the ink on it can be read.
     @Test(arguments: [-90, -30.0, -12, -6, -2, 0.9, 1.1, 4, 8, 20, 45, 70, 90]) func `texts can be read on any glass at any hour`(_ altitude: Double) throws {
@@ -171,7 +180,7 @@ import Testing
                         let q = screen.at(p, at.x, at.y), b = SIMD3(Float(q.x), Float(q.y), Float(q.z)) / 255
                         // Secondary texts are the hardest: they let some of the glass through.
                         let c = ink.secondary, k = c.opacity, w = SIMD3(Float(c.bits & 255), Float(c.bits >> 8 & 255), Float(c.bits >> 16 & 255)) / 255 * k + b * (1 - k)
-                        let seen = SIMD3(linear(fromSRGB: w.x), linear(fromSRGB: w.y), linear(fromSRGB: w.z))
+                        let seen = SIMD3(ColorCurve.sRGB.light(w.x), ColorCurve.sRGB.light(w.y), ColorCurve.sRGB.light(w.z))
                         least = min(least, contrast(luminance(seen), luminance(shown(q))))
                     }
                 }
@@ -230,7 +239,7 @@ import Testing
             var ui = UI(fonts: fonts) { ui in ui.column(Style.fills().fill(back)) { ui in ui.column(Style.fills().glass(g)) { _ in } } }
             ui.update(width: 200, height: 200, scale: 1, time: 0)
             let got = shown(screen.at(try screen.draw(&ui), 100, 100))
-            func parts(_ c: Color) -> SIMD3<Float> { SIMD3(linear(fromSRGB: Float(c.bits & 255) / 255), linear(fromSRGB: Float(c.bits >> 8 & 255) / 255), linear(fromSRGB: Float(c.bits >> 16 & 255) / 255)) }
+            func parts(_ c: Color) -> SIMD3<Float> { SIMD3(ColorCurve.sRGB.light(Float(c.bits & 255) / 255), ColorCurve.sRGB.light(Float(c.bits >> 8 & 255) / 255), ColorCurve.sRGB.light(Float(c.bits >> 16 & 255) / 255)) }
             let p = Pigment(masstone: parts(g.color)), sheet = Sheet(Pigment(absorption: p.absorption * g.depth, scattering: g.frost))
             let want = pointwiseMax(sheet.seen(over: Spectrum(linear: parts(back)), in: ui.lighting.ambient).linear, .zero)
             // Below this, it was made readable.

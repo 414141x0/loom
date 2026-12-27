@@ -171,6 +171,14 @@ Neither waits for the other. The one exception is a window whose size is being p
 
 What the painter can't do is answer. A click waits for the main thread, as it is the program that knows what it means.
 
+## Films
+
+A film is an element like a picture, and what it shows is on a `Reel`: a few pictures, each with the time at which it is seen, and a clock. The painter asks the reel before each frame which picture's turn it is, so a film goes on while the program is busy, and is never made again as a view.
+
+Its pictures stay as they were coded, a plane for how bright and one or two for the colour, and go to the GPU without a copy in between. The shader makes colours of them, with the film's own matrix and curve, and brings films in HDR down to what the screen shows.
+
+Decoding belongs to neither thread. As many pictures are made at once as it takes to be twice as fast as the film. Sound is written into a ring from which the loudspeaker's thread takes it without waiting for anybody. Which sample is heard now is what the clock of the reel is set by. When a window is hidden, nobody asks the reel any more, and decoding stops by itself.
+
 ## What it stands on
 
 Of others, only what the system alone can do: windows, events, input methods and accessibility (AppKit, UIKit), the GPU (Metal), and the layer that is shown (QuartzCore). Text, pictures, paths, layout, drawing, light and data flow are our own.
@@ -230,14 +238,15 @@ A chart is made of elements too. Bars are boxes that glide to their new height, 
 | `LoomFoundation` | storage addressed by number, identities, text and mathematics that several of the others need |
 | `LoomFlow` | cells, rules, edits |
 | `LoomLayout` | boxes |
-| `LoomLight` | the sun, the sky, spectra, pigments |
+| `LoomLight` | the sun, the sky, sheets of glass. Colours, spectra and pigments are in a package of their own, `swift-color` |
 | `Loom` | elements, text, events, spaces, the outline |
 | `LoomGPU` | the shader and what goes to it |
 | `LoomAgents` | outlines and commands as text |
 | `LoomViews` | views with a body, state and bindings, and what is made of them |
 | `LoomCharts` | values as pictures |
 | `LoomDocuments` | Markdown and conversations |
-| `LoomSystem` | the clock, files, sockets, on the C library alone |
+| `LoomMedia` | films and sound, and the view that shows them |
+| `LoomSystem` | the clock, files, sockets, on the C library alone, and the way to the loudspeaker |
 | `LoomApple` | windows, input, accessibility |
 
 All but the last one are Embedded Swift, and none of them has unsafe code. What Swift can't call safely in AppKit, UIKit, Metal and Carbon is behind a header (`CLoomKit`), which says how long everything lives and how large it is.
@@ -261,10 +270,10 @@ It changes the value where it is, without a copy. Two parts from the same line a
 
 Four things were in the way with Swift 6.4, and are solved in a way that is no worse outside of it:
 
-- *The release hides `MainActor` there*, although its library has all that is needed. `Tools/main-actor.sh` builds the module once more with it, from the sources of the same release. Later versions of Swift don't hide it any more. So views belong to the main actor there as they do elsewhere, and the compiler checks that in Swift 6 mode. No executor of our own is needed.
+- *The release hides `MainActor` there, and its library for tasks has no threads*: everything would run on one. `swift-executors` builds the module and its library once more with both, from the sources of the same release, and has executors of its own below them. So views belong to the main actor there as they do elsewhere, which the compiler checks in Swift 6 mode, and films are decoded on all cores.
 - *Parameter packs can't be gone through* when a protocol's functions are called on their elements. Views in a body are pairs in pairs, of which there can be any number.
 - *There are no task-local values*, by which a task finds the state of the view that has begun it. There, a `.task` can only use state that the body has read, too.
-- *There is no `Mutex`*, so `LineServer` is left out. All who only ask don't need it.
+- *There is no `Mutex`* either. The same package brings one along, so the server for agents runs there too.
 
 ## No assembly
 

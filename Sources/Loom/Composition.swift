@@ -2,6 +2,7 @@
 // What is on the screen, as a function of time.
 
 import LoomFoundation
+import SIMDKit
 
 /// A picture that moves by itself.
 ///
@@ -13,6 +14,8 @@ public struct Composition: Sendable {
     /// Pixels in a point.
     public internal(set) var scale: Float = 1
     var places: [Place] = [], panes: [Pane] = [], floats: [Floating] = [], signs: [Sign?] = []
+    /// Films that can be seen, each at the place that its instances name.
+    public internal(set) var films: [Reel?] = []
     /// The light, kinds of glass, gradients of many colours, and the lines of symbols.
     var light: [SIMD4<Float>] = [], materials: [SIMD4<Float>] = [], meshes: [SIMD4<Float>] = [], lines: [SIMD4<Float>] = []
     /// How the picture before gives way to this one, if everything has changed at once.
@@ -42,6 +45,8 @@ public struct Composition: Sendable {
         /// In points.
         var size = SIMD2<Float>(0, 0), radius: Float = 0
         var clips = false, scrolls = false, isMirrored = false
+        /// How far from the sides it is cut off, in points.
+        var inset: Float = 0
         /// Whether shadows above and below aren't cut off, because it only scrolls to the side.
         var spills = false
         /// Around which point it grows and turns, as a part of its size.
@@ -153,7 +158,7 @@ public struct Composition: Sendable {
         r.scale = outer.scale; r.clip = outer.clip; r.radius = outer.radius; r.angle = outer.angle
         r.opacity = outer.opacity * min(max(p.pose.opacity + p.fade.at(time).value, 0), 1)
         let spill: Float = p.spills ? 32 : 0
-        var clip = p.clips ? SIMD4(0, -spill, p.size.x, p.size.y + spill) : nil, radius = p.radius
+        var clip = p.clips ? SIMD4(p.inset, -spill, p.size.x - p.inset, p.size.y + spill) : nil, radius = p.radius
         if !p.scrolls {
             let away = SIMD2(p.pose.x + p.x.at(time).value, p.pose.y + p.y.at(time).value) * scale
             // At rest, everything is on whole pixels. On the way, letters may be between them: that is smoother than steps.
@@ -278,7 +283,7 @@ struct Pose: Equatable, BitwiseCopyable, Sendable {
 /// A turn, as its cosine and sine.
 struct Rotation: Sendable {
     var cosine: Float = 1, sine: Float = 0
-    init(_ angle: Float) { if angle != 0 { let (s, c) = sineAndCosine(Double(angle)); cosine = Float(c); sine = Float(s) } }
+    init(_ angle: Float) { if angle != 0 { let (s, c) = Maths.sineAndCosine(Double(angle)); cosine = Float(c); sine = Float(s) } }
     @inline(__always) func turned(_ p: SIMD2<Float>) -> SIMD2<Float> { SIMD2(p.x * cosine - p.y * sine, p.x * sine + p.y * cosine) }
 }
 

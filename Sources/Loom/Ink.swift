@@ -16,7 +16,9 @@ extension DisplayList {
     mutating func paintOwn(_ n: Int32, at p: SIMD2<Int32>, _ size: SIMD2<Int32>, space: Int, _ tree: borrowing Tree) -> Bool {
         paintBox(n, at: p, size, space: space, tree)
         let pad = tree.boxes[n].style.padding, isMirrored = tree.boxes[n].isMirrored
-        let from = p &+ view.pixels(SIMD2(isMirrored ? pad.end : pad.start, pad.top))
+        var from = p &+ view.pixels(SIMD2(isMirrored ? pad.end : pad.start, pad.top)), space = space, p = p
+        // What is cut off is the content, and not the box with its shadow.
+        if let s = tree.spaces[n], !s.isWhole, !s.place.scrolls { from = from &- p; p = .zero; space = SpaceRecord.number(ofSlot: Int(tree.spaces.slot(of: n))) }
         if let t = tree.texts[n] { return paintText(t, of: n, at: from, space: space, tree) }
         if tree.fields.has(n) { return paintField(n, at: from, space: space, tree) }
         if let a = tree.arts[n] {

@@ -1,6 +1,7 @@
 // Loom/Style.swift
 // What an element looks like, and how much room it takes.
 
+public import ColorKit
 import LoomFoundation
 import LoomLight
 public import LoomLayout
@@ -22,12 +23,22 @@ public struct Color: Equatable, Hashable, BitwiseCopyable, Sendable {
     /// Red, green, blue and opacity, from 0 to 1.
     var components: SIMD4<Float> { SIMD4<Float>(SIMD4(bits, bits &>> 8, bits &>> 16, bits &>> 24) & 0xFF) / 255 }
     /// - Parameter linear: Red, green and blue in linear sRGB.
-    init(linear c: SIMD3<Float>) { self.init(LoomFoundation.sRGB(fromLinear: c.x), LoomFoundation.sRGB(fromLinear: c.y), LoomFoundation.sRGB(fromLinear: c.z)) }
+    init(linear c: SIMD3<Float>) { let v = ColorCurve.sRGB.encoded(SIMD8(c.x, c.y, c.z, 0, 0, 0, 0, 0)); self.init(v[0], v[1], v[2]) }
     /// Red, green and blue in linear sRGB.
-    var linear: SIMD3<Float> {
-        let c = components
-        return SIMD3(LoomFoundation.linear(fromSRGB: c.x), LoomFoundation.linear(fromSRGB: c.y), LoomFoundation.linear(fromSRGB: c.z))
+    var linear: SIMD3<Float> { let c = components, v = ColorCurve.sRGB.light(SIMD8(lowHalf: c, highHalf: .zero)); return SIMD3(v[0], v[1], v[2]) }
+
+    /// A colour of any space. What sRGB can't show is brought into it, with its hue and lightness kept.
+    public init(_ c: ColorValue) {
+        let n = (c.isInside(.sRGB) ? c.converted(to: .sRGB) : c.fitted(to: .sRGB)).numbers
+        self.init(n.x, n.y, n.z, c.alpha)
     }
+    /// As CSS writes it: `tomato`, `#f80`, `oklch(70% 0.15 30)`.
+    public init?(css: String) { guard let c = ColorValue(css: css) else { return nil }; self.init(c) }
+    /// With all that can be done with colours: other spaces, contrasts, differences, shades.
+    public var value: ColorValue { let c = components; return ColorValue(red: c.x, green: c.y, blue: c.z, alpha: c.w) }
+    /// Between this colour and another as the eye sees it, without a grey middle. ``blended(with:_:)`` is quicker, and good enough for what moves.
+    public func mixed(with c: Color, by share: Float) -> Color { Color(value.mixed(with: c.value, by: min(max(share, 0), 1))) }
+
     public var isClear: Bool { bits &>> 24 == 0 }
     /// - Parameters:
     ///   - hue: Where it is on the circle of colours, from 0, which is red, over green and blue to 1, which is red again.

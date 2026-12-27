@@ -4,10 +4,12 @@
 public import Loom
 public import LoomFlow
 public import LoomLight
+import LoomMedia
 public import LoomViews
 #if canImport(AppKit)
 import AppKit
 #else
+import AVFAudio
 import UIKit
 #endif
 
@@ -53,6 +55,10 @@ import UIKit
         shared = app
         Storage.shared.read = { UserDefaults.standard.string(forKey: $0) }
         Storage.shared.write = { UserDefaults.standard.set($1, forKey: $0) }
+        #if !canImport(AppKit)
+        // A film is heard even if the phone is to be silent, as with every other player.
+        Player.willBeHeard = { let s = AVAudioSession.sharedInstance(); if s.category != .playback { try? s.setCategory(.playback, mode: .moviePlayback) }; try? s.setActive(true) }
+        #endif
         Rest.begin()
         Rest.previous?.appearance?.restore(appearance)
         body(app)
