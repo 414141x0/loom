@@ -10,7 +10,7 @@ out=$root/.build/embedded
 mkdir -p $out
 # What Embedded Swift lacks: tasks on all cores, the main actor and locks.
 tasks=${EXECUTORS:-$out/swift-executors}
-[[ -d $tasks ]] || git clone --quiet --depth 1 --branch 0.1.1 -c advice.detachedHead=false https://github.com/414141x0/swift-executors.git $tasks
+[[ -d $tasks ]] || git clone --quiet --depth 1 --branch 0.1.2 -c advice.detachedHead=false https://github.com/414141x0/swift-executors.git $tasks
 runtime=$($tasks/Tools/runtime.sh $swiftc $out/runtime)
 export SDKROOT=${SDKROOT:-$(xcrun --show-sdk-path)}
 flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -enable-experimental-feature SafeInteropWrappers -strict-memory-safety -I $out -I $runtime -I $out/executors -I $root/.build/checkouts/swift-parallel/Sources/CParallel)
