@@ -1,6 +1,7 @@
 // LoomMedia/Player.swift
 // Plays films and sound.
 
+import Executors
 import Film
 import Loom
 import LoomFlow
@@ -63,11 +64,19 @@ public final class Player {
     public init(_ data: [UInt8], loops: Bool = false, captions: [Caption]? = nil) {
         own = captions
         if loops { isEndless.open() }
-        moving = Task { take(try? await Media.open(data)) }
+        startMedia(data)
     }
     /// The file at a path.
     public convenience init(path: String, loops: Bool = false) { self.init(Files.read(path) ?? [], loops: loops) }
+    @export(interface)
+    private func startMedia(_ data: [UInt8]) {
+        moving = Task { take(try? await Media.open(data)) }
+    }
+    #if hasFeature(Embedded)
+    deinit { for t in [pictures, sound, clock, moving, settling] { t?.cancel() } }
+    #else
     isolated deinit { for t in [pictures, sound, clock, moving, settling] { t?.cancel() } }
+    #endif
 
     private func take(_ m: Media?) {
         moving = nil
@@ -91,37 +100,48 @@ public final class Player {
 
     // MARK: - What it can do
 
+    @export(interface)
     public func play() {
         if isPlaying { return }
         isPlaying = true
         if status == .ready, moving == nil { if isAtEnd { go(to: 0, isExact: true) } else { run() } }
     }
+    @export(interface)
     public func pause() {
         if !isPlaying { return }
         isPlaying = false
         stop()
     }
+    @export(interface)
     public func toggle() { if isPlaying { pause() } else { play() } }
     /// Goes to a time, and shows its very picture.
+    @export(interface)
     public func seek(to t: Double) { settling?.cancel(); go(to: t, isExact: true) }
+    @export(interface)
     public func skip(_ seconds: Double) { seek(to: (next?.time ?? time) + seconds) }
     /// Goes to about a time, as fast as somebody moves a slider, and to exactly that time once they rest.
+    @export(interface)
     public func scrub(to t: Double) {
         go(to: t, isExact: false)
         settling?.cancel()
-        settling = Task { if (try? await Task.sleep(nanoseconds: 120_000_000)) != nil { go(to: t, isExact: true) } }
+        settling = Task { if await Executors.sleep(nanoseconds: 120_000_000) { go(to: t, isExact: true) } }
     }
     /// - Parameter v: From 0.25 to 4.
+    @export(interface)
     public func setSpeed(_ v: Double) {
         let v = min(max(v, 0.25), 4)
         if v == speed { return }
         speed = v
         changeSound()
     }
+    @export(interface)
     public func setVolume(_ v: Double) { volume = min(max(v, 0), 1); isMuted = false; speaker?.setVolume(Float(volume * volume)) }
+    @export(interface)
     public func setMuted(_ v: Bool) { isMuted = v; speaker?.setVolume(v ? 0 : Float(volume * volume)) }
+    @export(interface)
     public func setLoops(_ v: Bool) { if v { isEndless.open() } else { isEndless.close() } }
     /// Lets it be heard in another of its ``languages``.
+    @export(interface)
     public func setLanguage(_ i: Int) {
         guard let m = media, m.sounds.indices.contains(i), i != language, let s = try? SoundFile(m.data, m.sounds[i]) else { return }
         language = i
@@ -129,6 +149,7 @@ public final class Player {
         changeSound(isOther: true)
     }
     /// Shows captions in one of the ``captionLanguages``, or none.
+    @export(interface)
     public func setCaptionLanguage(_ i: Int?) {
         captionLanguage = i
         if own == nil { captions = i.flatMap { k in media.flatMap { m in m.texts.indices.contains(k) ? m.texts[k].captions(in: m.data.span) : nil } } ?? [] }
@@ -207,7 +228,7 @@ public final class Player {
             var isSet = false
             while !Task.isCancelled {
                 guard let wait = loose.player?.follow(since: begin, &isSet) else { return }
-                try? await Task.sleep(nanoseconds: wait)
+                _ = await Executors.sleep(nanoseconds: wait)
             }
         }
     }
@@ -232,7 +253,7 @@ public final class Player {
         guard let speaker else { return }
         speaker.pause()
         // The thread for sound costs something as long as it runs.
-        Task { [isOn] in try? await Task.sleep(nanoseconds: 100_000_000); if !isOn.isOpen { speaker.rest() } }
+        Task { [isOn] in _ = await Executors.sleep(nanoseconds: 100_000_000); if !isOn.isOpen { speaker.rest() } }
     }
     /// Tells others where it is.
     private func tick() {

@@ -36,6 +36,7 @@ let package = Package(
         .package(url: "https://github.com/414141x0/swift-cg.git", .upToNextMinor(from: "0.4.2")),
         .package(url: "https://github.com/414141x0/swift-color.git", .upToNextMinor(from: "0.2.0")),
         .package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.2.0")),
+        .package(url: "https://github.com/414141x0/swift-executors.git", .upToNextMinor(from: "0.1.2")),
         .package(url: "https://github.com/414141x0/swift-font.git", .upToNextMinor(from: "0.5.0")),
         .package(url: "https://github.com/414141x0/swift-gpu.git", .upToNextMinor(from: "0.5.0")),
         .package(url: "https://github.com/414141x0/swift-locale.git", .upToNextMinor(from: "0.1.0")),
@@ -66,7 +67,7 @@ let package = Package(
         .target(
             name: "LoomSystem", dependencies: ["CLoomSystem", "LoomFoundation"] + language,
             swiftSettings: safe + [.enableExperimentalFeature("SafeInteropWrappers")]),
-        .target(name: "LoomMedia", dependencies: core + ["LoomViews", "LoomSystem"] + font("FontLayout") + ["Film", "Sound", "Movies"].map { .product(name: $0, package: "swift-media") } + symbols, swiftSettings: main),
+        .target(name: "LoomMedia", dependencies: core + ["LoomViews", "LoomSystem", .product(name: "Executors", package: "swift-executors")] + font("FontLayout") + ["Film", "Sound", "Movies"].map { .product(name: $0, package: "swift-media") } + symbols, swiftSettings: main),
 
         // The platform. What of it takes pointers is behind a few lines of Objective-C.
         .target(name: "CLoomKit", linkerSettings: [.linkedFramework("Carbon", .when(platforms: [.macOS]))]),

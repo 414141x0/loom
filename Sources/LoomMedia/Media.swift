@@ -1,6 +1,7 @@
 // LoomMedia/Media.swift
 // What is in a file, and the two tasks that make pictures and sound of it.
 
+import Executors
 import Film
 import Loom
 import LoomSystem
@@ -132,7 +133,7 @@ extension Media {
             var at = 0
             while at < part.count, !Task.isCancelled {
                 at += speaker.write(part.span.extracting(at..<part.count)) * out
-                if at < part.count { await isPlaying.pass(); try? await Task.sleep(nanoseconds: 40_000_000) }
+                if at < part.count { await isPlaying.pass(); _ = await Executors.sleep(nanoseconds: 40_000_000) }
             }
         }
         func rest(_ seconds: Double) async { if seconds > 0 { await write([Float](repeating: 0, count: Int(seconds / speed * rate) * out)) } }
