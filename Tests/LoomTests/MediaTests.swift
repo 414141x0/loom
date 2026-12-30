@@ -14,10 +14,8 @@ import Sound
 import Testing
 
 /// Ten pictures a second, and each a bit brighter than the one before. Made with a common program.
-private func film() throws -> [UInt8] {
-    let url = try #require(Bundle.module.url(forResource: "steps", withExtension: "mp4", subdirectory: "Files"))
-    return [UInt8](try Data(contentsOf: url))
-}
+private func path() throws -> String { try #require(Bundle.module.url(forResource: "steps", withExtension: "mp4", subdirectory: "Files")).path }
+private func film() throws -> [UInt8] { try #require(Files.read(path())) }
 private func pictures() throws -> [Film.Picture] {
     var f = try FilmReader(film()), all: [Film.Picture] = []
     while let p = try f.next() { all.append(p) }
@@ -67,8 +65,9 @@ private func pictures() throws -> [Film.Picture] {
     /// How bright the middle of a picture is.
     private nonisolated func shade(_ p: Film.Picture) -> Int { Int(p.brightness[p.width * (p.height / 2) + p.width / 2]) }
 
-    @Test func `it goes where it is told to`() async throws {
-        let all = try pictures().map(shade), p = Player(try film())
+    /// - Parameter isRead: Whether the file is in memory, or read as it is needed.
+    @Test(arguments: [true, false]) func `it goes where it is told to`(isRead: Bool) async throws {
+        let all = try pictures().map(shade), p = isRead ? Player(try film()) : Player(path: try path())
         try await wait { p.moment > 0 }
         #expect(p.status == .ready && abs(p.duration - 3) < 0.01 && p.size == SIMD2(64, 48))
         for t in [1.24, 0.0, 2.95, 1.7] {

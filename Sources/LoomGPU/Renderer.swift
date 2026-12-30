@@ -29,7 +29,7 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
     private var films: [Film?] = []
     private struct Film {
         let reel: Reel
-        var number = 0, turn = 0, size = SIMD3(0, 0, 0), sets: [[GPUTexture]] = [], mixes = [SIMD4<Float>](repeating: .zero, count: 4)
+        var number = 0, turn = 0, size = SIMD8<Int>.zero, sets: [[GPUTexture]] = [], mixes = [SIMD4<Float>](repeating: .zero, count: 4)
         var planes: [GPUTexture] { sets.isEmpty ? [] : sets[turn] }
     }
     private let isBound: Bool
@@ -91,22 +91,22 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
             guard let reel, let (p, n) = reel.picture(at: time) else { continue }
             var f = films[i] ?? Film(reel: reel)
             if f.number == n { continue }
-            let size = SIMD3(p.width, p.height, p.bytesPerNumber)
+            let size = SIMD8(p.width, p.height, p.colorWidth, p.colorHeight, p.bytesPerNumber, 0, 0, 0)
             if f.size != size {
                 for s in f.sets { for t in s { device.release(t) } }
                 f.sets = []; f.size = size
                 for _ in 0..<copies.count {
                     var s: [GPUTexture] = []
-                    for k in 0..<3 { s.append(try device.makeTexture(width: k > 0 ? (p.width + 1) / 2 : p.width, height: k > 0 ? (p.height + 1) / 2 : p.height, format: p.bytesPerNumber == 1 ? .r8 : .r16)) }
+                    for k in 0..<3 { s.append(try device.makeTexture(width: k > 0 ? p.colorWidth : p.width, height: k > 0 ? p.colorHeight : p.height, format: p.bytesPerNumber == 1 ? .r8 : .r16)) }
                     f.sets.append(s)
                 }
             }
             f.turn = (f.turn + 1) % f.sets.count; f.number = n
             let planes = f.planes
             try p.forEachPart { plane, rows, numbers, step throws(GPUError) in
-                try device.write(numbers, bytesPerRow: step, to: planes[plane], x: 0, y: rows.lowerBound, width: plane > 0 ? (p.width + 1) / 2 : p.width, height: rows.count)
+                try device.write(numbers, bytesPerRow: step, to: planes[plane], x: 0, y: rows.lowerBound, width: plane > 0 ? p.colorWidth : p.width, height: rows.count)
             }
-            sent &+= p.width * p.height * p.bytesPerNumber * 3 / 2
+            sent &+= (p.width * p.height + 2 * p.colorWidth * p.colorHeight) * p.bytesPerNumber
             let m = p.mix, most: Float = p.bytesPerNumber == 1 ? 255 : 65535, scale = SIMD4(most, most, most, 1)
             let light: Float = switch p.colors.transfer { case 16: 2; case 18: 3; default: 0 }, gamut: Float = switch p.colors.primaries { case 9: 2; case 11, 12: 1; default: 0 }
             f.mixes = [m.red * scale, m.green * scale, m.blue * scale, SIMD4(light == 0 && gamut > 0 ? 1 : light, gamut, 0, 0)]

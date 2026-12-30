@@ -38,6 +38,22 @@ private struct Count: View {
         check(ui.labels.contains("c is 0"))
     }
 
+    @Test func `a program can go to a page by itself`() {
+        struct Pages: View {
+            @State private var place: String? = "b"
+            var body: some View {
+                TabView {
+                    Tab("One", value: "a", selection: $place) { Button("Elsewhere") { place = "b" } }
+                    Tab("Two", value: "b", selection: $place) { Text("at \(place ?? "none")") }
+                }
+            }
+        }
+        var ui = interface(Pages())
+        check(ui.labels.contains("at b"))
+        ui.press("One"); ui.press("Elsewhere")
+        check(ui.labels.contains("at b") && !ui.labels.contains("Elsewhere"))
+    }
+
     @Test func `the first view that fits is shown, without making any again`() {
         struct Wide: View { var body: some View { ViewThatFits { HStack { Text("long and wide and more"); Color(1, 0, 0).frame(width: 300, height: 10) }; Text("middle one"); Text("s") } } }
         var ui = interface(Wide())

@@ -40,6 +40,12 @@ static inline long sys_read(int fd, void *__sized_by(n) p __noescape, long n) {
     do r = read(fd, p, (size_t)n); while (r < 0 && errno == EINTR);
     return r < 0 && errno == EAGAIN ? -2 : r;
 }
+/// The same from a place in a file, which doesn't change where others read on.
+static inline long sys_read_at(int fd, void *__sized_by(n) p __noescape, long n, long long at) {
+    long r;
+    do r = pread(fd, p, (size_t)n, at); while (r < 0 && errno == EINTR);
+    return r;
+}
 /// Bytes written, -2 if there is no room now.
 static inline long sys_write(int fd, const void *__sized_by(n) p __noescape, long n) {
     long r;

@@ -60,7 +60,6 @@ public final class Photo: Sendable {
     /// - Parameter bitmap: Red, green, blue and opacity, with the colours multiplied by the opacity.
     public init(_ bitmap: Bitmap) { self.bitmap = bitmap }
     /// The first picture of a file, upright. `nil` if it is none of PNG, JPEG, HEIC, WebP, TIFF, GIF, BMP and some older ones, or damaged.
-    @export(interface)
     public convenience init?(data: [UInt8]) {
         do {
             if Still.canRead(data.span) { let s = try Still(data); self.init(Bitmap(s, try s.pixels())); return }
@@ -69,7 +68,6 @@ public final class Photo: Sendable {
         } catch { return nil }
     }
     /// The same, away from the interface and on as many cores as help. Large photos are there several times as soon.
-    @export(interface)
     @concurrent public static func decoded(_ data: [UInt8]) async -> Photo? {
         do {
             if Still.canRead(data.span) { let s = try Still(data); return Photo(Bitmap(s, try await s.concurrentPixels())) }

@@ -211,9 +211,15 @@ extension NavigationLink where Label == EmptyView {
 /// A page of a ``TabView``.
 public struct Tab {
     let title: String, symbol: Symbol?, badge: Int, content: () -> AnyView
+    var isChosen: (() -> Bool)?, choose: () -> Void = {}
     /// - Parameter badge: How much is new there.
     public init(_ title: String, symbol: Symbol? = nil, badge: Int = 0, @ViewBuilder content: @escaping () -> some View) {
         self.title = title; self.symbol = symbol; self.badge = badge; self.content = { AnyView(content()) }
+    }
+    /// One that is shown while `selection` is `value`, so that the program can go there, too.
+    public init<Value: Hashable>(_ title: String, symbol: Symbol? = nil, value: Value, badge: Int = 0, selection: Binding<Value?>, @ViewBuilder content: @escaping () -> some View) {
+        self.init(title, symbol: symbol, badge: badge, content: content)
+        isChosen = { selection.wrappedValue == value }; choose = { selection.wrappedValue = value }
     }
 }
 @resultBuilder public enum TabBuilder { public static func buildBlock(_ t: Tab...) -> [Tab] { t } }
@@ -222,15 +228,16 @@ public struct Tab {
 ///
 /// A page is made when it is shown for the first time. While another one is shown, it stays as it is and costs nothing.
 public struct TabView: View {
-    @State private var selected = 0
+    @State private var last = 0
     @Environment({ $0.isNarrow }) private var isNarrow
     @Environment({ $0.hasKeyboard }) private var isWriting
     let tabs: [Tab]
+    private var selected: Int { tabs.firstIndex { $0.isChosen?() ?? false } ?? last }
     public init(@TabBuilder tabs: () -> [Tab]) { self.tabs = tabs() }
 
     private var bar: some View {
         // Under a thumb, it reaches the edges of the screen: nothing can be pressed beside it by mistake.
-        Choices(tabs.map { Choices.Option(name: $0.title, symbol: $0.symbol, badge: $0.badge) }, selected: selected, padding: 4, radius: isNarrow ? 0 : .card, isTall: isNarrow, glass: .floating) { selected = $0 }
+        Choices(tabs.map { Choices.Option(name: $0.title, symbol: $0.symbol, badge: $0.badge) }, selected: selected, padding: 4, radius: isNarrow ? 0 : .card, isTall: isNarrow, glass: .floating) { last = $0; tabs[$0].choose() }
             .group("Tabs").padding(isNarrow ? 0 : 10)
     }
     private var page: some View { ZStack { ForEach(tabs.indices) { i in Staying(isShown: i == selected, fills: true) { tabs[i].content() } } } }
