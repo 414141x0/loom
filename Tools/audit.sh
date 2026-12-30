@@ -6,14 +6,15 @@ set -e
 setopt extendedglob
 root=${0:A:h:h}
 swiftc=${1:-swiftc}
-out=$root/.build/embedded
+# Another package that uses this one has all of them beside it.
+checkouts=${CHECKOUTS:-$root/.build/checkouts}
+out=${OUT:-$root/.build/embedded}
 mkdir -p $out
 # What Embedded Swift lacks: tasks on all cores, the main actor and locks.
-tasks=${EXECUTORS:-$out/swift-executors}
-[[ -d $tasks ]] || git clone --quiet --depth 1 --branch 0.1.2 -c advice.detachedHead=false https://github.com/414141x0/swift-executors.git $tasks
+tasks=${EXECUTORS:-$checkouts/swift-executors}
 runtime=$($tasks/Tools/runtime.sh $swiftc $out/runtime)
 export SDKROOT=${SDKROOT:-$(xcrun --show-sdk-path)}
-flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -enable-experimental-feature SafeInteropWrappers -strict-memory-safety -I $out -I $runtime -I $out/executors -I $root/.build/checkouts/swift-parallel/Sources/CParallel)
+flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -enable-experimental-feature SafeInteropWrappers -strict-memory-safety -I $out -I $runtime -I $out/executors -I $checkouts/swift-parallel/Sources/CParallel)
 own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault -enable-upcoming-feature NonisolatedNonsendingByDefault -I $root/Sources/CLoomSystem/include)
 failed=0
 
@@ -29,7 +30,7 @@ packages=(SIMDKit Parallel ColorKit CurveKit LocaleKit GPU Raster CG PackedBits 
 isOld=0
 for m in $packages; do
     # Those that are being worked on, with `swift package edit`, come first.
-    sources=($root/Packages/*/Sources/$m(N) $root/.build/checkouts/*/Sources/$m(N))
+    sources=($root/Packages/*/Sources/$m(N) $checkouts/*/Sources/$m(N))
     (( $#sources )) || { print "$m: there are no sources of it"; exit 1 }
     # It takes minutes and hardly ever changes. What stands on something new is made again as well.
     newest=($sources[1]/**/*.swift(om[1]))

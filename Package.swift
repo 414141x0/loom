@@ -32,15 +32,16 @@ let package = Package(
         .library(name: $0, targets: [$0])
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
-        .package(url: "https://github.com/414141x0/swift-ca.git", .upToNextMinor(from: "0.4.0")),
-        .package(url: "https://github.com/414141x0/swift-cg.git", .upToNextMinor(from: "0.4.2")),
-        .package(url: "https://github.com/414141x0/swift-color.git", .upToNextMinor(from: "0.2.0")),
-        .package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.2.0")),
-        .package(url: "https://github.com/414141x0/swift-font.git", .upToNextMinor(from: "0.5.0")),
-        .package(url: "https://github.com/414141x0/swift-gpu.git", .upToNextMinor(from: "0.5.0")),
+        .package(url: "https://github.com/414141x0/swift-ca.git", .upToNextMinor(from: "0.4.1")),
+        .package(url: "https://github.com/414141x0/swift-cg.git", .upToNextMinor(from: "0.4.4")),
+        .package(url: "https://github.com/414141x0/swift-color.git", .upToNextMinor(from: "0.2.1")),
+        .package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.2.1")),
+        .package(url: "https://github.com/414141x0/swift-executors.git", .upToNextMinor(from: "0.2.0")),
+        .package(url: "https://github.com/414141x0/swift-font.git", .upToNextMinor(from: "0.5.1")),
+        .package(url: "https://github.com/414141x0/swift-gpu.git", .upToNextMinor(from: "0.6.0")),
         .package(url: "https://github.com/414141x0/swift-locale.git", .upToNextMinor(from: "0.1.0")),
-        .package(url: "https://github.com/414141x0/swift-media.git", .upToNextMinor(from: "0.8.1")),
-        .package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.5.0")),
+        .package(url: "https://github.com/414141x0/swift-media.git", .upToNextMinor(from: "0.11.1")),
+        .package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.0")),
         .package(url: "https://github.com/414141x0/swift-symbols.git", .upToNextMinor(from: "0.3.0")),
     ],
     targets: [
@@ -66,7 +67,7 @@ let package = Package(
         .target(
             name: "LoomSystem", dependencies: ["CLoomSystem", "LoomFoundation"] + language,
             swiftSettings: safe + [.enableExperimentalFeature("SafeInteropWrappers")]),
-        .target(name: "LoomMedia", dependencies: core + ["LoomViews", "LoomSystem"] + font("FontLayout") + ["Film", "Sound", "Movies"].map { .product(name: $0, package: "swift-media") } + symbols, swiftSettings: main),
+        .target(name: "LoomMedia", dependencies: core + ["LoomViews", "LoomSystem", .product(name: "Executors", package: "swift-executors")] + font("FontLayout", "FontGraphics") + ["Film", "Sound", "Movies"].map { .product(name: $0, package: "swift-media") } + ["ImageCodecs", "Raster"].map { .product(name: $0, package: "swift-cg") } + symbols, swiftSettings: main),
 
         // The platform. What of it takes pointers is behind a few lines of Objective-C.
         .target(name: "CLoomKit", linkerSettings: [.linkedFramework("Carbon", .when(platforms: [.macOS]))]),

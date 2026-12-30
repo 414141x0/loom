@@ -410,8 +410,8 @@ enum Shader {
     #endif
             texture2d<float> bright = planes[n * 3], blue = planes[n * 3 + 1], red = planes[n * 3 + 2];
             float2 size = float2(bright.get_width(), bright.get_height());
-            // Numbers for the colours lie over every other column, and between two rows.
-            float2 u = c.at, v = u + float2(0.25 / float(blue.get_width()), 0), grain = c.extent * a.grain;
+            // If there are fewer of the colours, they lie over every other column, and between two rows.
+            float2 u = c.at, v = u + float2(blue.get_width() < bright.get_width() ? 0.25 / float(blue.get_width()) : 0, 0), grain = c.extent * a.grain;
             float3 t = float3(0, blue.sample(wide, v).r, red.sample(wide, v).r);
             // Where a pixel of the screen covers more than one of the film, one look isn't enough.
             float2 far = select(float2(0), grain / 4, grain * size > 1.25);

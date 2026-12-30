@@ -1,6 +1,7 @@
 // LoomMedia/Player.swift
 // Plays films and sound.
 
+import Executors
 import Film
 import Loom
 import LoomFlow
@@ -48,7 +49,7 @@ public final class Player {
     private(set) var reel = Reel(), size = SIMD2<Float>.zero, turns = 0
     private var media: Media?, speaker: Speaker?, captions: [Caption] = [], own: [Caption]?
     private let isOn = Gate(), isEndless = Gate()
-    private var pictures: Task<Void, Never>?, sound: Task<Void, Never>?, clock: Task<Void, Never>?, moving: Task<Void, Never>?, settling: Task<Void, Never>?
+    private var pictures: Task<Void, Never>?, sound: Task<Void, Never>?, clock: Task<Void, Never>?, moving: Task<Void, Never>?, settling: Task<Void, Never>?, reading: Task<Void, Never>?, other: Task<Void, Never>?
     /// Which sample of the speaker belongs to which time.
     private var heard = (sample: 0.0, time: 0.0)
     /// Where to go once it has got to where it goes now.
@@ -58,16 +59,19 @@ public final class Player {
     public static var willBeHeard: () -> Void = {}
 
     /// - Parameters:
-    ///   - data: The whole file: MP4 or MOV, or a sound in any format that there is a decoder for.
+    ///   - source: Where the bytes of the file come from: MP4, MOV, WebM or Matroska, or a sound in any format that there is a decoder for.
     ///   - loops: Whether it begins again after the end, without a gap.
-    public init(_ data: [UInt8], loops: Bool = false, captions: [Caption]? = nil) {
+    public init(_ source: MediaSource, loops: Bool = false, captions: [Caption]? = nil) {
         own = captions
         if loops { isEndless.open() }
-        moving = Task { take(try? await Media.open(data)) }
+        moving = Task { take(try? await Media.open(source)) }
     }
-    /// The file at a path.
-    public convenience init(path: String, loops: Bool = false) { self.init(Files.read(path) ?? [], loops: loops) }
-    isolated deinit { for t in [pictures, sound, clock, moving, settling] { t?.cancel() } }
+    public convenience init(_ data: [UInt8], loops: Bool = false, captions: [Caption]? = nil) { self.init(MediaSource(data), loops: loops, captions: captions) }
+    /// The file at a path, of which only is in memory what is needed next.
+    public convenience init(path: String, loops: Bool = false, captions: [Caption]? = nil) {
+        self.init(OpenFile(path).map { f in MediaSource(count: f.count) { f.read($0) } } ?? MediaSource([]), loops: loops, captions: captions)
+    }
+    isolated deinit { for t in [pictures, sound, clock, moving, settling, reading, other] { t?.cancel() } }
 
     private func take(_ m: Media?) {
         moving = nil
@@ -109,7 +113,7 @@ public final class Player {
     public func scrub(to t: Double) {
         go(to: t, isExact: false)
         settling?.cancel()
-        settling = Task { if (try? await Task.sleep(nanoseconds: 120_000_000)) != nil { go(to: t, isExact: true) } }
+        settling = Task { if await Executors.sleep(nanoseconds: 120_000_000) { go(to: t, isExact: true) } }
     }
     /// - Parameter v: From 0.25 to 4.
     public func setSpeed(_ v: Double) {
@@ -123,15 +127,28 @@ public final class Player {
     public func setLoops(_ v: Bool) { if v { isEndless.open() } else { isEndless.close() } }
     /// Lets it be heard in another of its ``languages``.
     public func setLanguage(_ i: Int) {
-        guard let m = media, m.sounds.indices.contains(i), i != language, let s = try? SoundFile(m.data, m.sounds[i]) else { return }
+        guard let m = media, m.sounds.indices.contains(i), i != language else { return }
         language = i
-        media?.sound = s
-        changeSound(isOther: true)
+        other?.cancel()
+        other = Task {
+            guard let s = await m.sound(i), !Task.isCancelled else { return }
+            media?.sound = s
+            changeSound(isOther: true)
+        }
     }
     /// Shows captions in one of the ``captionLanguages``, or none.
     public func setCaptionLanguage(_ i: Int?) {
         captionLanguage = i
-        if own == nil { captions = i.flatMap { k in media.flatMap { m in m.texts.indices.contains(k) ? m.texts[k].captions(in: m.data.span) : nil } } ?? [] }
+        reading?.cancel()
+        if own == nil {
+            captions = []
+            if let i, let media {
+                reading = Task {
+                    let all = await media.captions(i)
+                    if !Task.isCancelled { captions = all; look() }
+                }
+            }
+        }
         look()
     }
 
@@ -207,7 +224,7 @@ public final class Player {
             var isSet = false
             while !Task.isCancelled {
                 guard let wait = loose.player?.follow(since: begin, &isSet) else { return }
-                try? await Task.sleep(nanoseconds: wait)
+                _ = await Executors.sleep(nanoseconds: wait)
             }
         }
     }
@@ -232,7 +249,7 @@ public final class Player {
         guard let speaker else { return }
         speaker.pause()
         // The thread for sound costs something as long as it runs.
-        Task { [isOn] in try? await Task.sleep(nanoseconds: 100_000_000); if !isOn.isOpen { speaker.rest() } }
+        Task { [isOn] in _ = await Executors.sleep(nanoseconds: 100_000_000); if !isOn.isOpen { speaker.rest() } }
     }
     /// Tells others where it is.
     private func tick() {

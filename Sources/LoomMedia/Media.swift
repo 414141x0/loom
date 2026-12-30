@@ -1,6 +1,7 @@
 // LoomMedia/Media.swift
 // What is in a file, and the two tasks that make pictures and sound of it.
 
+import Executors
 import Film
 import Loom
 import LoomSystem
@@ -13,27 +14,32 @@ private nonisolated struct Unreadable: Error {}
 
 /// What can be played of a file.
 nonisolated struct Media: Sendable {
-    let data: [UInt8]
+    let source: MediaSource
     var film: MovieTrack?, sounds: [MovieTrack] = [], sound: SoundFile?, texts: [MovieTrack] = []
     var duration = 0.0
 
     /// Looks into a file, away from the interface.
-    @concurrent static func open(_ data: [UInt8]) async throws -> Media { try Media(data) }
-    private init(_ data: [UInt8]) throws {
-        self.data = data
-        guard Movie.canRead(data.span) else {
-            let s = try SoundFile(data)
+    @concurrent static func open(_ source: MediaSource) async throws -> Media { try Media(source) }
+    private init(_ source: MediaSource) throws {
+        self.source = source
+        guard Movie.canRead(source[0..<64].span) else {
+            let s = try SoundFile(source)
             sound = s; duration = s.duration
             return
         }
-        let movie = try Movie(data.span)
-        film = movie.tracks.first { t in t.kind == .picture && t.scale > 0 && !t.samples.isEmpty && (try? FilmReader(data, t)) != nil }
-        sounds = movie.tracks.filter { t in t.kind == .sound && (try? SoundFile(data, t)) != nil }
+        // What isn't in memory isn't read from one end to the other only to know where everything is.
+        let movie = try Movie(source, samples: source.isInMemory ? .now : .later)
+        film = movie.tracks.first { t in t.kind == .picture && t.scale > 0 && (t.isReadLater || !t.samples.isEmpty) && (try? FilmReader(source, t)) != nil }
+        sounds = movie.tracks.filter { t in t.kind == .sound && (try? SoundFile(source, t)) != nil }
         texts = movie.tracks.filter { $0.hasCaptions }
-        if let t = sounds.first(where: { $0.isOn }) ?? sounds.first { sound = try SoundFile(data, t) }
+        if let t = sounds.first(where: { $0.isOn }) ?? sounds.first { sound = try SoundFile(source, t) }
         guard film != nil || sound != nil else { throw Unreadable() }
         duration = max(film.map { $0.delay + $0.duration } ?? 0, sound?.duration ?? 0)
     }
+    /// The sound in one of the ``sounds``.
+    @concurrent func sound(_ i: Int) async -> SoundFile? { sounds.indices.contains(i) ? try? SoundFile(source, sounds[i]) : nil }
+    /// What is said in one of the ``texts``. In a large file, that is in many places.
+    @concurrent func captions(_ i: Int) async -> [Caption] { texts.indices.contains(i) ? texts[i].captions(in: source) : [] }
     func delay(of s: MovieTrack?) -> Double { s?.delay ?? 0 }
 
     /// How large the film is, as it is seen.
@@ -48,7 +54,7 @@ nonisolated struct Media: Sendable {
     /// How many pictures are made at the same time: twice as many as it takes, by what one core does, since some are harder than others. More would only need more memory.
     var workers: Int {
         guard let film, film.duration > 0 else { return 1 }
-        let pixels = Double(film.size.x * film.size.y) * Double(film.samples.count) / film.duration
+        let pixels = Double(film.size.x * film.size.y) * film.picturesPerSecond
         return min(max(Int((pixels / 60_000_000).rounded(.up)), 2), 12)
     }
 }
@@ -93,15 +99,14 @@ extension Media {
     ///   - isEndless: Whether it begins again after the end. The clock doesn't, but goes on.
     ///   - arrived: Is opened when the first one is there, or when there is none.
     @concurrent func show(on reel: Reel, from start: Double, isExact: Bool, isEndless: Gate, arrived: Gate) async {
-        if let track = film, var reader = try? FilmReader(data, track) {
+        if let track = film, var reader = try? FilmReader(source, track) {
             // Times that are beyond the end belong to a later round.
             var round = duration > 0 ? (start / duration).rounded(.down) * duration : 0, from = start - round, isExact = isExact
             if !isEndless.isOpen { round = 0; from = start }
             while !Task.isCancelled {
                 let wanted = track.start + Int(((from - track.delay) * Double(track.scale)).rounded())
                 // The one that is still seen at that time has begun before it.
-                let shown = isExact ? track.samples.reduce(Int.min) { $1.shown <= wanted ? max($0, $1.shown) : $0 } : track.samples[track.key(before: wanted)].shown
-                reader.seek(to: max(shown, track.samples[0].shown))
+                reader.seek(to: wanted, isExact ? .during : .near)
                 var isLate = false
                 try? await reader.forEach(workers: workers, ahead: workers) { p in
                     let t = round + track.delay + Double(p.time - track.start) / Double(track.scale)
@@ -132,7 +137,7 @@ extension Media {
             var at = 0
             while at < part.count, !Task.isCancelled {
                 at += speaker.write(part.span.extracting(at..<part.count)) * out
-                if at < part.count { await isPlaying.pass(); try? await Task.sleep(nanoseconds: 40_000_000) }
+                if at < part.count { await isPlaying.pass(); _ = await Executors.sleep(nanoseconds: 40_000_000) }
             }
         }
         func rest(_ seconds: Double) async { if seconds > 0 { await write([Float](repeating: 0, count: Int(seconds / speed * rate) * out)) } }

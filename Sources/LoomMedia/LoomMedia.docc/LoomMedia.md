@@ -20,7 +20,15 @@ the program is busy. What is heard is the clock, and pictures follow it. Seeking
 
 Film that is hidden costs nothing but its sound.
 
+Pictures and films from the net, or wherever else you get them from, are looked after by a ``RemoteMedia``: a few are loaded at a time, and those that
+weren't seen for longest are forgotten when they need too much memory. A ``MovingImage`` shows GIFs and WebP pictures that move.
+
 ## Topics
 
 - ``Player``
 - ``VideoPlayer``
+- ``RemoteMedia``
+- ``RemotePhoto``
+- ``RemoteClip``
+- ``MovingImage``
+- ``MovingPhoto``

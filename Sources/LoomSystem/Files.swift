@@ -48,6 +48,33 @@ public struct Descriptor: ~Copyable, Sendable {
     }
 }
 
+/// A file that is read in parts, from several tasks at the same time if they want.
+public final class OpenFile: Sendable {
+    /// How many bytes there were when it was opened.
+    public let count: Int
+    private let file: Descriptor
+
+    /// - Returns: Nothing if there is no such file.
+    public init?(_ path: String) {
+        guard let f = Descriptor(path.withPath { sys_open($0) }), case let n = sys_size(f.number), n >= 0 else { return nil }
+        file = f; count = n
+    }
+    /// The bytes of a range, or fewer if the file ends before.
+    public func read(_ range: Range<Int>) -> [UInt8] {
+        let r = range.clamped(to: 0..<count)
+        var all = [UInt8](repeating: 0, count: r.count), done = 0
+        while done < all.count {
+            var s = all.mutableSpan
+            var bytes = s.mutableBytes, rest = bytes._mutatingExtracting(droppingFirst: done)
+            let n = sys_read_at(file.number, &rest, Int64(r.lowerBound + done))
+            if n <= 0 { break }
+            done += n
+        }
+        all.removeLast(all.count - done)
+        return all
+    }
+}
+
 /// What is on the disk. Paths are texts, and nothing is thrown: what isn't there is `nil`.
 public enum Files {
     /// All that is in a file.
@@ -88,6 +115,21 @@ public enum Files {
     }
     /// Makes a folder that only the user can look into. Returns whether there is one now.
     public static func makePrivateFolder(_ path: String) -> Bool { path.withPath { sys_make_private_folder($0) } == 0 }
+    /// Puts a file where people find it, in their folder for downloads. An app on a phone has no such folder of its own.
+    ///
+    /// Of its name, only letters stay that mean nothing on any disk.
+    /// - Returns: The name it got, which is another one if there is such a file already. Nothing if it couldn't be written.
+    public static func saveToDownloads(_ bytes: [UInt8], as name: String) -> String? {
+        let folder = Process.variable("HOME").map { $0 + "/Downloads/" } ?? temporaryFolder
+        var clean = String(name.unicodeScalars.map { $0.isASCII && ($0.properties.isAlphabetic || "0"..."9" ~= $0 || ".-_".unicodeScalars.contains($0)) ? Character($0) : "_" }.suffix(96))
+        // A dot at the start would hide it.
+        while clean.hasPrefix(".") { clean.removeFirst() }
+        if clean.isEmpty { clean = "Download" }
+        let taken = Set(names(in: folder)), dot = clean.lastIndex(of: ".") ?? clean.endIndex
+        var free = clean, n = 2
+        while taken.contains(free) { free = "\(clean[..<dot]) \(n)\(clean[dot...])"; n += 1 }
+        return write(bytes, to: folder + free) ? free : nil
+    }
     /// The names of what is in a folder, in order.
     public static func names(in folder: String) -> [String] {
         var bytes = [UInt8](repeating: 0, count: 1 << 14), n = 0
