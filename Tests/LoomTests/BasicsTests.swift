@@ -191,4 +191,10 @@ private struct Count: View {
         ui.press("Wider")
         #expect(ui.only("one", .text).frame.x < 20)
     }
+
+    @Test func `what is narrower than its scroll view is in the middle of it`() {
+        var ui = interface(ScrollView("Posts") { HStack { Text("one"); Spacer() }.frame(maxWidth: 100).padding(10) })
+        let room = ui.only("Posts", .scroll).frame, text = ui.only("one", .text).frame
+        #expect(room.width > 200 && abs(text.x - (room.x + room.width / 2 - 50)) < 1)
+    }
 }

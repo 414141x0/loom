@@ -315,18 +315,20 @@ public struct UI: ~Copyable {
                 c = tree.boxes[c].next
             }
             let old = tree.boxes[n].style
-            // What is around only one thing takes no more room than that does.
-            let isLimited = count == 1 && limit != SIMD2(.infinity, .infinity)
-            if tree.nodes[n].flags.contains(.takesLimit) || isLimited && s.maximum == SIMD2(.infinity, .infinity) {
-                tree.nodes[n].flags.set(.takesLimit, isLimited)
-                s.maximum = isLimited ? limit + SIMD2(s.padding.start + s.padding.end, s.padding.top + s.padding.bottom) : SIMD2(.infinity, .infinity)
-            }
             // Only what nobody has said is taken over.
             func take(_ l: inout Length, _ flag: Node.Flags, _ fills: Bool) {
                 if fills, l == .fit { l = .fill; tree.nodes[n].flags.insert(flag) }
                 else if !fills, tree.nodes[n].flags.contains(flag) { l = .fit; tree.nodes[n].flags.remove(flag) }
             }
             take(&s.width, .fillsWidth, wide); take(&s.height, .fillsHeight, high)
+            // What takes all the room only because of the one thing in it takes no more than that does.
+            if tree.nodes[n].flags.contains(.takesLimit) || s.maximum == SIMD2(.infinity, .infinity) {
+                let takes = tree.nodes[n].flags
+                s.maximum = SIMD2(
+                    count == 1 && takes.contains(.fillsWidth) ? limit.x + s.padding.start + s.padding.end : .infinity,
+                    count == 1 && takes.contains(.fillsHeight) ? limit.y + s.padding.top + s.padding.bottom : .infinity)
+                tree.nodes[n].flags.set(.takesLimit, s.maximum != SIMD2(.infinity, .infinity))
+            }
             if s == old { return }
             tree.boxes.setStyle(n, s, mirrored: tree.boxes[n].isMirrored)
             n = tree.boxes[n].parent
