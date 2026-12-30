@@ -308,20 +308,26 @@ public struct UI: ~Copyable {
         var n = n
         // The one that is being made looks at all that is in it when it is done.
         while n >= 0, n != cursor.parent, tree.nodes[n].flags.contains(.hugs) {
-            var s = tree.boxes[n].style, wide = false, high = false, c = tree.boxes[n].first
+            var s = tree.boxes[n].style, wide = false, high = false, limit = SIMD2<Float>(.infinity, .infinity), count = 0, c = tree.boxes[n].first
             while c >= 0 {
                 let k = tree.boxes[c].style
-                if !k.isDetached, !k.isExtra { wide = wide || k.width.isFill; high = high || k.height.isFill }
+                if !k.isDetached, !k.isExtra { wide = wide || k.width.isFill; high = high || k.height.isFill; limit = k.maximum; count &+= 1 }
                 c = tree.boxes[c].next
             }
-            let old = tree.nodes[n].flags
+            let old = tree.boxes[n].style
+            // What is around only one thing takes no more room than that does.
+            let isLimited = count == 1 && limit != SIMD2(.infinity, .infinity)
+            if tree.nodes[n].flags.contains(.takesLimit) || isLimited && s.maximum == SIMD2(.infinity, .infinity) {
+                tree.nodes[n].flags.set(.takesLimit, isLimited)
+                s.maximum = isLimited ? limit + SIMD2(s.padding.start + s.padding.end, s.padding.top + s.padding.bottom) : SIMD2(.infinity, .infinity)
+            }
             // Only what nobody has said is taken over.
             func take(_ l: inout Length, _ flag: Node.Flags, _ fills: Bool) {
                 if fills, l == .fit { l = .fill; tree.nodes[n].flags.insert(flag) }
                 else if !fills, tree.nodes[n].flags.contains(flag) { l = .fit; tree.nodes[n].flags.remove(flag) }
             }
             take(&s.width, .fillsWidth, wide); take(&s.height, .fillsHeight, high)
-            if tree.nodes[n].flags == old { return }
+            if s == old { return }
             tree.boxes.setStyle(n, s, mirrored: tree.boxes[n].isMirrored)
             n = tree.boxes[n].parent
         }
@@ -349,6 +355,9 @@ public struct UI: ~Copyable {
         if style.hugs {
             if box.width == .fit, tree.nodes[n].flags.contains(.fillsWidth) { box.width = .fill }
             if box.height == .fit, tree.nodes[n].flags.contains(.fillsHeight) { box.height = .fill }
+            if tree.nodes[n].flags.contains(.takesLimit) {
+                if box.maximum == SIMD2(.infinity, .infinity) { box.maximum = tree.boxes[n].style.maximum } else { tree.nodes[n].flags.remove(.takesLimit) }
+            }
         }
         tree.boxes.setStyle(n, box, mirrored: surroundings.isMirrored)
         tree.nodes[n].flags.set(.hugs, style.hugs); tree.nodes[n].flags.set(.isWrapper, style.isWrapper)

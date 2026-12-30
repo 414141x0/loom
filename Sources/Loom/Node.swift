@@ -110,6 +110,8 @@ struct Node {
         // What follows from others.
         /// It takes all the room there is because something in it does.
         static let fillsWidth = Flags(rawValue: 1 << 10), fillsHeight = Flags(rawValue: 1 << 11)
+        /// It takes no more room than the only thing in it.
+        static let takesLimit = Flags(rawValue: 1 << 27)
         /// What is written around it is written in light ink.
         static let hasLightInk = Flags(rawValue: 1 << 12)
         /// Glass that lies over something else than what it is in.

@@ -1,7 +1,7 @@
 // loom: looks at programs and uses them, from a terminal or a script.
 //
 //   loom                        the programs that let agents in
-//   loom Gallery look           what is in it
+//   loom Gallery look           what is in it; if several run, it takes the number instead of the name
 //   loom Gallery press @12      see `loom Gallery help`
 //   loom run Gallery            builds it and starts it, and again whenever its sources change; it goes on where it was
 //   loom Gallery                reads lines from the input, and answers each
@@ -62,8 +62,10 @@ if ["help", "--help", "-h"].contains(name) {
 }
 
 let wanted = name.lowercased()
-let program = programs.first { $0.name.lowercased() == wanted || String($0.id) == wanted }
-    ?? programs.first { $0.name.lowercased().hasPrefix(wanted) }
+let sameName = programs.filter { $0.name.lowercased() == wanted }, same = sameName.isEmpty ? programs.filter { $0.name.lowercased().hasPrefix(wanted) } : sameName
+let program = programs.first { String($0.id) == wanted } ?? same.first
+// One of them may be somebody's own, with something in it that isn't for others.
+if same.count > 1 { Process.fail("Several programs are called that. Say which: " + same.map { "\($0.id)" }.joined(separator: ", ")) }
 guard let program, var client = LineClient(program.path) else { Process.fail("\(name) doesn't run, or doesn't let agents in") }
 if words.count > 1 { Process.end(ask(words.dropFirst().map(quoted).joined(separator: " "), program, &client)) }
 answerInput(program, &client)

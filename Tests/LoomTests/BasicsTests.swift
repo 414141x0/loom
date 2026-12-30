@@ -172,4 +172,23 @@ private struct Count: View {
         _ = ui.update(width: 600, height: 500, scale: 2, time: ui.time + 5)
         check(!ui.isMoving)
     }
+
+    @Test func `what is around a view is as wide as the view may be`() {
+        struct Card: View {
+            @State var most: Float = 200
+            var body: some View {
+                VStack(alignment: .leading) {
+                    HStack { Text("one"); Spacer() }.frame(maxWidth: most).contextMenu { Text("menu") }
+                    HStack { Text("two"); Spacer() }.frame(maxWidth: 100).padding(4).overlay { Text("over") }
+                    Button("Wider") { most = 300 }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        var ui = interface(Card())
+        #expect(ui.only("one", .text).frame.x == ui.only("two", .text).frame.x - 4 && ui.only("one", .text).frame.x < 20)
+        #expect(abs(ui.only("over", .text).frame.x + ui.only("over", .text).frame.width / 2 - 54) < 1)
+        ui.press("Wider")
+        #expect(ui.only("one", .text).frame.x < 20)
+    }
 }
