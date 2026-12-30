@@ -7,6 +7,7 @@ import LoomFoundation
 import LoomFlow
 import LoomGPU
 import LoomLight
+import LoomViews
 import Testing
 
 @Suite(.serialized) struct PixelTests {
@@ -44,6 +45,14 @@ import Testing
         let middle = screen.at(p, 20, 70), corner = screen.at(p, 1, 51), canvas = screen.at(p, 100, 10)
         #expect(canvas.x > 230 && canvas.x < 255 && corner == canvas)
         #expect(middle.z > 230 && middle.x < canvas.x - 90)
+    }
+
+    @MainActor @Test func `a border is over the ground that it is around`() throws {
+        var screen = try Screen(100, 100)
+        var ui = UI(fonts: fonts) { ui in ui.show { Text("").frame(width: 100, height: 100).background(Color(1, 0, 0), radius: 8).border(Color(0, 0, 1), width: 4, radius: 8) } }
+        ui.update(width: 100, height: 100, scale: 1, time: 0)
+        let p = try screen.draw(&ui)
+        #expect(screen.at(p, 1, 50) == SIMD4(0, 0, 255, 255) && screen.at(p, 50, 50) == SIMD4(255, 0, 0, 255))
     }
 
     @Test func `a long text ends where its field does`() throws {

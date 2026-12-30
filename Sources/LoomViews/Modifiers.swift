@@ -13,6 +13,11 @@ struct Styled<Content: View>: Primitive {
     let change: (Style) -> Style
     func _make(_ box: Box, _ ui: inout UI) {
         // Within one element, glass is around the padding, and what fades or moves is around both. The other way round takes two.
+        if layer == .surface, box.layers.contains(.surface), !box.layers.contains(.padding), let s = box.style.bordering(change(.plain)) {
+            var b = box
+            b.style = s
+            return content._make(b, &ui)
+        }
         let blockers: Box.Layers = layer == .padding ? .padding : [.padding, .surface, layer]
         guard box.layers.isDisjoint(with: blockers) else { return ui.container(box.holder) { make(in: &$0) } }
         var b = box
@@ -108,7 +113,7 @@ extension View {
     public func background(_ color: Color, radius: Float = 0) -> some View { styled(.surface) { $0.fill(color).radius(radius) } }
     /// From one colour at the top to another at the bottom.
     public func background(_ top: Color, _ bottom: Color, radius: Float = 0) -> some View { styled(.surface) { $0.fill(top, bottom).radius(radius) } }
-    /// Draws a line around it, inside of its edge.
+    /// Draws a line around it, inside of its edge, over a ground with the same corners that it has.
     public func border(_ color: Color, width: Float = 1, radius: Float = 0) -> some View { styled(.surface) { $0.border(color, width).radius(radius) } }
     /// Cuts off its corners, and everything that is outside.
     public func cornerRadius(_ radius: Float) -> some View {

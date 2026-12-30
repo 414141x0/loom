@@ -162,6 +162,14 @@ public struct Style: Equatable, BitwiseCopyable, Sendable {
     public init() {}
     public static let plain = Style()
 
+    /// Its line around the ground of another one, if it is nothing but a line, and both have the same corners.
+    package func bordering(_ ground: Style) -> Style? {
+        var line = look
+        line.border = .clear; line.borderWidth = 0; line.radius = 0
+        guard line == Look(), look.borderWidth > 0, ground.look.borderWidth == 0, look.radius == ground.look.radius else { return nil }
+        return with { $0.look = ground.look; $0.look.border = look.border; $0.look.borderWidth = look.borderWidth }
+    }
+
     @inline(__always) func with(_ change: (inout Style) -> Void) -> Style { var s = self; change(&s); return s }
 
     /// What a menu lies on.
