@@ -7,7 +7,7 @@ import Loom
 import LoomSystem
 import Movies
 import Sound
-import Synchronization
+import Sync
 import _Concurrency
 
 private nonisolated struct Unreadable: Error {}

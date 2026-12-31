@@ -56,42 +56,44 @@ static inline long sys_write(int fd, const void *__sized_by(n) p __noescape, lon
 // MARK: Files. Paths end with a zero.
 
 static inline bool sys_is_path(const char *__sized_by(n) path __noescape, long n) { return n > 0 && path[n - 1] == 0; }
+/// A path that is known to be one, for functions that look for the zero by themselves.
+#define SYS_PATH(path, n) __unsafe_null_terminated_from_indexable((const char *)(path), (const char *)(path) + (n) - 1)
 
 static inline int sys_open(const char *__sized_by(n) path __noescape, long n) {
-    return sys_is_path(path, n) ? open(path, O_RDONLY | O_CLOEXEC) : -1;
+    return sys_is_path(path, n) ? open(SYS_PATH(path, n), O_RDONLY | O_CLOEXEC) : -1;
 }
 /// Opens a new file, or an old one that is to become empty.
 static inline int sys_create(const char *__sized_by(n) path __noescape, long n, bool isPrivate) {
-    return sys_is_path(path, n) ? open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, isPrivate ? 0600 : 0644) : -1;
+    return sys_is_path(path, n) ? open(SYS_PATH(path, n), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, isPrivate ? 0600 : 0644) : -1;
 }
 static inline long sys_size(int fd) { struct stat s; return fstat(fd, &s) == 0 ? (long)s.st_size : -1; }
 /// When something was last changed, in seconds since 1970, less than 0 for a folder, and 0 if there is nothing.
 static inline double sys_changed(const char *__sized_by(n) path __noescape, long n) {
     struct stat s;
-    if (!sys_is_path(path, n) || stat(path, &s) != 0) return 0;
+    if (!sys_is_path(path, n) || stat(SYS_PATH(path, n), &s) != 0) return 0;
     double t = (double)s.st_mtimespec.tv_sec + (double)s.st_mtimespec.tv_nsec * 1e-9;
     return S_ISDIR(s.st_mode) ? -t : t;
 }
-static inline int sys_remove(const char *__sized_by(n) path __noescape, long n) { return sys_is_path(path, n) ? unlink(path) : -1; }
+static inline int sys_remove(const char *__sized_by(n) path __noescape, long n) { return sys_is_path(path, n) ? unlink(SYS_PATH(path, n)) : -1; }
 /// What a link leads to. Returns its length.
 static inline long sys_link(const char *__sized_by(n) path __noescape, long n, void *__sized_by(room) p __noescape, long room) {
-    return sys_is_path(path, n) ? readlink(path, (char *)p, (size_t)room) : -1;
+    return sys_is_path(path, n) ? readlink(SYS_PATH(path, n), (char *)p, (size_t)room) : -1;
 }
 /// Makes a folder that only the user can look into, or makes sure that it is one.
 static inline int sys_make_private_folder(const char *__sized_by(n) path __noescape, long n) {
     struct stat s;
     if (!sys_is_path(path, n)) return -1;
-    if (mkdir(path, 0700) != 0 && errno != EEXIST) return -1;
-    if (lstat(path, &s) != 0 || !S_ISDIR(s.st_mode) || s.st_uid != getuid()) return -1;
-    return (s.st_mode & 077) == 0 ? 0 : chmod(path, 0700);
+    if (mkdir(SYS_PATH(path, n), 0700) != 0 && errno != EEXIST) return -1;
+    if (lstat(SYS_PATH(path, n), &s) != 0 || !S_ISDIR(s.st_mode) || s.st_uid != getuid()) return -1;
+    return (s.st_mode & 077) == 0 ? 0 : chmod(SYS_PATH(path, n), 0700);
 }
 /// Writes the names of what is in a folder, each with a zero after it. Returns how many bytes that takes, also if there is less room.
 static inline long sys_names(const char *__sized_by(n) path __noescape, long n, void *__sized_by(room) p __noescape, long room) {
-    DIR *d = sys_is_path(path, n) ? opendir(path) : NULL;
+    DIR *d = sys_is_path(path, n) ? opendir(SYS_PATH(path, n)) : NULL;
     if (!d) return -1;
     long used = 0;
     for (struct dirent *e; (e = readdir(d));) {
-        long k = (long)strlen(e->d_name) + 1;
+        long k = (long)e->d_namlen + 1;
         if (used + k <= room) memcpy((char *)p + used, e->d_name, (size_t)k);
         used += k;
     }
@@ -186,29 +188,29 @@ static inline long sys_zone_offset(void) {
 /// A word this program was started with. Returns its length, or -1 after the last.
 static inline long sys_argument(int i, void *__sized_by(room) p __noescape, long room) {
     if (i >= *_NSGetArgc()) return -1;
-    const char *word = (*_NSGetArgv())[i];
+    char *__null_terminated *__unsafe_indexable all = *_NSGetArgv();
+    char *__null_terminated word = all[i];
     long n = (long)strlen(word);
-    memcpy(p, word, (size_t)(n < room ? n : room));
+    memcpy(p, __unsafe_null_terminated_to_indexable(word), (size_t)(n < room ? n : room));
     return n;
 }
 /// Where this program is, without links. Returns its length.
 static inline long sys_program(void *__sized_by(room) p __noescape, long room) {
     char path[PATH_MAX], whole[PATH_MAX];
     uint32_t size = sizeof path;
-    if (_NSGetExecutablePath(path, &size) != 0 || !realpath(path, whole)) return -1;
-    long n = (long)strlen(whole);
+    if (_NSGetExecutablePath(path, &size) != 0 || !realpath(__unsafe_null_terminated_from_indexable(path), whole)) return -1;
+    long n = (long)strnlen(whole, sizeof whole);
     memcpy(p, whole, (size_t)(n < room ? n : room));
     return n;
 }
 /// Starts a program, which is looked for as a shell does. Its words have a zero after each. Returns its number.
 static inline int32_t sys_spawn(const char *__sized_by(n) words __noescape, long n) {
-    char *all[64];
+    char *__null_terminated all[64] = {0};
     int k = 0;
     pid_t id;
     if (!sys_is_path(words, n)) return -1;
-    for (long i = 0; i < n && k < 63; i += (long)strlen(words + i) + 1) all[k++] = (char *)words + i;
-    all[k] = NULL;
-    return posix_spawnp(&id, all[0], NULL, NULL, all, *_NSGetEnviron()) == 0 ? id : -1;
+    for (long i = 0; i < n && k < 63; i += (long)strnlen(words + i, (size_t)(n - i)) + 1) all[k++] = __unsafe_null_terminated_from_indexable((char *)words + i);
+    return posix_spawnp(&id, all[0], NULL, NULL, __unsafe_null_terminated_from_indexable(all), *_NSGetEnviron()) == 0 ? id : -1;
 }
 /// What came of a program this one has started: 0 or more once it has ended, -2 as long as it runs.
 static inline int sys_outcome(int32_t id, bool waits) {
@@ -226,15 +228,15 @@ static inline long sys_footprint(void) {
 static inline int sys_stop(int32_t id) { return kill(id, SIGTERM); }
 /// Sets a word for the programs that are started from now on. The name and the value have a zero after each.
 static inline int sys_set(const char *__sized_by(n) words __noescape, long n) {
-    long k = sys_is_path(words, n) ? (long)strlen(words) + 1 : n;
-    return k < n ? setenv(words, words + k, 1) : -1;
+    long k = sys_is_path(words, n) ? (long)strnlen(words, (size_t)n) + 1 : n;
+    return k < n ? setenv(__unsafe_null_terminated_from_indexable(words), SYS_PATH(words + k, n - k), 1) : -1;
 }
 /// What a word of the environment says. Returns its length, or -1 if there is none.
 static inline long sys_variable(const char *__sized_by(n) name __noescape, long n, void *__sized_by(room) p __noescape, long room) {
-    const char *v = sys_is_path(name, n) ? getenv(name) : NULL;
+    const char *__null_terminated v = sys_is_path(name, n) ? getenv(SYS_PATH(name, n)) : NULL;
     if (!v) return -1;
     long k = (long)strlen(v);
-    memcpy(p, v, (size_t)(k < room ? k : room));
+    memcpy(p, __unsafe_null_terminated_to_indexable(v), (size_t)(k < room ? k : room));
     return k;
 }
 static inline void sys_sleep(double seconds) {
@@ -250,7 +252,7 @@ typedef struct { void (*body)(int32_t); int32_t number; } sys_start;
 static inline void *sys_run(void *p) { sys_start s = *(sys_start *)p; free(p); s.body(s.number); return NULL; }
 /// Runs a function in a thread of its own.
 static inline int sys_thread(void (*body)(int32_t), int32_t number) {
-    pthread_t t;
+    pthread_t __single t;
     pthread_attr_t a;
     sys_start *s = (sys_start *)malloc(sizeof *s);
     if (!s) return -1;

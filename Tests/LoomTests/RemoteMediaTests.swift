@@ -6,7 +6,7 @@ import Loom
 @testable import LoomMedia
 import LoomSystem
 import Raster
-import Synchronization
+import Sync
 import Testing
 
 /// A server that counts how often it is asked, and how much is on its way at the same time.

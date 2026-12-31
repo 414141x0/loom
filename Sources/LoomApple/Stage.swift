@@ -9,7 +9,7 @@ import LoomGPU
 import LoomSystem
 import Metal
 import QuartzCore
-import Synchronization
+import Sync
 
 /// What is painted on, and all that is needed for it.
 ///

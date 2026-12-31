@@ -2,7 +2,7 @@
 // Pictures of a film on their way to whoever paints them.
 
 public import Film
-import Synchronization
+import Sync
 import _Concurrency
 
 /// Pictures of a film that wait until it is their time, and the clock that says when that is.

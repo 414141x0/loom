@@ -3,7 +3,7 @@
 
 private import CLoomSystem
 import LoomFoundation
-import Synchronization
+import Sync
 
 /// Lines from a file, a terminal or another program, one after another.
 public struct Lines: ~Copyable {

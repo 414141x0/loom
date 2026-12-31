@@ -7,7 +7,7 @@ import Loom
 import LoomAgents
 import LoomFlow
 import LoomSystem
-import Synchronization
+import Sync
 
 /// Answers agents.
 ///

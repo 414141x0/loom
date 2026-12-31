@@ -11,6 +11,7 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <ptrcheck.h>
 #include <string.h>
 #if TARGET_OS_OSX
 #include <CoreAudio/CoreAudio.h>
@@ -28,12 +29,14 @@ typedef struct {
     _Atomic(uint32_t) turn;
     _Atomic(uint64_t) heard, when;
     double late;
-    float ring[];
+    size_t size;                     // of the ring
+    float ring[__counted_by(size)];
 } sys_sound;
 
 static OSStatus sys_sound_render(void *p, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *t, UInt32 bus, UInt32 count, AudioBufferList *out) {
-    sys_sound *s = (sys_sound *)p;
-    float *to = (float *)out->mBuffers[0].mData;
+    (void)flags; (void)bus;
+    sys_sound *__single s = __unsafe_forge_single(sys_sound *, p);
+    float *to = __unsafe_forge_bidi_indexable(float *, out->mBuffers[0].mData, out->mBuffers[0].mDataByteSize);
     uint64_t end = atomic_load_explicit(&s->written, memory_order_acquire), at = atomic_load_explicit(&s->read, memory_order_relaxed);
     bool is_on = atomic_load_explicit(&s->is_on, memory_order_relaxed);
     float goal = is_on ? atomic_load_explicit(&s->volume, memory_order_relaxed) : 0, step = (float)(1 / (0.01 * s->rate));
@@ -56,7 +59,7 @@ static OSStatus sys_sound_render(void *p, AudioUnitRenderActionFlags *flags, con
     return 0;
 }
 
-static inline sys_sound *sys_sound_of(long id) { return (sys_sound *)id; }
+static inline sys_sound *sys_sound_of(long id) { return __unsafe_forge_single(sys_sound *, id); }
 
 void sys_sound_close(long id) {
     sys_sound *s = sys_sound_of(id);
@@ -90,6 +93,7 @@ long sys_sound_open(double rate, int channels, double seconds) {
     while (room < rate * seconds) room *= 2;
     sys_sound *s = (sys_sound *)calloc(1, sizeof(sys_sound) + (size_t)room * (size_t)channels * sizeof(float));
     if (!s) return 0;
+    s->size = (size_t)room * (size_t)channels;
     s->channels = (uint32_t)channels; s->room = room; s->rate = rate;
     atomic_store(&s->volume, 1.0f);
     mach_timebase_info_data_t base;
@@ -100,7 +104,7 @@ long sys_sound_open(double rate, int channels, double seconds) {
 #else
     AudioComponentDescription what = { kAudioUnitType_Output, kAudioUnitSubType_RemoteIO, kAudioUnitManufacturer_Apple, 0, 0 };
 #endif
-    AudioComponent c = AudioComponentFindNext(NULL, &what);
+    AudioComponent __single c = __unsafe_forge_single(AudioComponent, AudioComponentFindNext(NULL, &what));
     UInt32 frame = (UInt32)channels * 4;
     AudioStreamBasicDescription f = { rate, kAudioFormatLinearPCM, kAudioFormatFlagsNativeFloatPacked, frame, 1, frame, (UInt32)channels, 32, 0 };
     AURenderCallbackStruct call = { sys_sound_render, s };

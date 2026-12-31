@@ -18,12 +18,22 @@ flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-ex
 own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault -enable-upcoming-feature NonisolatedNonsendingByDefault -I $root/Sources/CLoomSystem/include)
 failed=0
 
+# The C part, with checks of bounds, memory that is cleared, and signed pointers. Objective-C has all but the first.
+strict=(-O2 -ftrivial-auto-var-init=zero -fstack-protector-strong -Wall -Wextra -Werror -Wno-unused-function)
+for cpu in arm64 arm64e; do
+    xcrun clang -target $cpu-apple-macos27.0 -std=c17 -fbounds-safety $strict -I $root/Sources/CLoomSystem/include -c $root/Sources/CLoomSystem/sound.c -o $out/strict.o
+    print '#include "system.h"' | xcrun clang -x c -target $cpu-apple-macos27.0 -std=c17 -fbounds-safety $strict -I $root/Sources/CLoomSystem/include -c - -o $out/strict.o
+    xcrun clang -target $cpu-apple-macos27.0 -fobjc-arc $strict -I $root/Sources/CLoomKit/include -c $root/Sources/CLoomKit/kit.m -o $out/strict.o
+done
+print "CLoomSystem, CLoomKit: ok"
+# It also runs: a length that got lost on the way shows only then.
+xcrun clang -std=c17 -fbounds-safety $strict -O1 -fsanitize=address -I $root/Sources/CLoomSystem/include $root/Tests/Bounds/main.c $root/Sources/CLoomSystem/sound.c \
+    -framework AudioToolbox -framework CoreAudio -o $out/bounds && $out/bounds hello
 xcrun clang -O2 -Wall -Werror -I $root/Sources/CLoomSystem/include -c $root/Sources/CLoomSystem/sound.c -o $out/CLoomSystem.o
 mkdir -p $out/executors
 cp $tasks/Sources/CExecutors/include/cexecutors.h $out/executors
 print 'module CExecutors { header "cexecutors.h" }' > $out/executors/module.modulemap
 for f in platform runtime; do xcrun clang -O2 -DEXEC_EMBEDDED -I $out/executors -c $tasks/Sources/CExecutors/$f.c -o $out/executors/$f.o; done
-$swiftc $flags -parse-as-library -suppress-warnings -module-name Executors -emit-module -emit-module-path $out/executors/Executors.swiftmodule -emit-object -o $out/executors/Executors.o $tasks/Sources/Executors/*.swift
 
 xcrun clang -O2 -I $checkouts/swift-sync/Sources/CSync/include -c $checkouts/swift-sync/Sources/CSync/csync.c -o $out/CSync.o
 
@@ -43,6 +53,7 @@ for m in $packages; do
     $swiftc $flags $special -parse-as-library -suppress-warnings -package-name SwiftFont -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule \
         -emit-object -o $out/$m.o $sources[1]/**/*.swift 2> $out/log || { print "$m: FAILED"; head -20 $out/log; exit 1 }
 done
+$swiftc $flags -parse-as-library -suppress-warnings -module-name Executors -emit-module -emit-module-path $out/executors/Executors.swiftmodule -emit-object -o $out/executors/Executors.o $tasks/Sources/Executors/*.swift
 
 for m in LoomFoundation LoomFlow LoomLayout LoomLight Loom LoomGPU LoomAgents LoomViews LoomCharts LoomDocuments LoomSystem LoomMedia; do
     # As in Package.swift: views belong to the main actor.
@@ -62,7 +73,7 @@ done
 
 # Swift's task groups need the C++ library, which every system has. It is left out again where nobody uses them.
 link=(-framework AudioToolbox -framework CoreAudio -Xlinker -dead_strip -lc++ -Xlinker -dead_strip_dylibs $runtime/libswift_Concurrency.a ${swiftc:A:h:h}/lib/swift/embedded/arm64-apple-macos/libswiftUnicodeDataTables.a $out/executors/*.o)
-$swiftc $flags $own $link -module-name LoomTool $root/Sources/LoomTool/*.swift $out/{LoomSystem,CLoomSystem,LoomFoundation}.o -o $out/loom
+$swiftc $flags $own $link -module-name LoomTool $root/Sources/LoomTool/*.swift $out/{LoomSystem,CLoomSystem,LoomFoundation,Sync,CSync}.o -o $out/loom
 $out/loom > /dev/null
 $swiftc $flags $own $link -parse-as-library -module-name Example $root/Tests/Embedded/Main.swift $out/*.o -o $out/example
 $out/example /System/Library/Fonts/Supplemental/Arial.ttf

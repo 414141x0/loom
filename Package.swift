@@ -19,6 +19,7 @@ let codecs: [Target.Dependency] = [.product(name: "ImageCodecs", package: "swift
 let language: [Target.Dependency] = [.product(name: "LocaleKit", package: "swift-locale")]
 /// Colours, curves, and maths for several numbers at once.
 let color: [Target.Dependency] = [.product(name: "CurveKit", package: "swift-curves"), .product(name: "ColorKit", package: "swift-color"), .product(name: "SIMDKit", package: "swift-simd")]
+let locks: [Target.Dependency] = [.product(name: "Sync", package: "swift-sync")]
 let symbols: [Target.Dependency] = [.product(name: "VectorSymbols", package: "swift-symbols")]
 func gpu(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-gpu") } }
 
@@ -36,13 +37,14 @@ let package = Package(
         .package(url: "https://github.com/414141x0/swift-cg.git", .upToNextMinor(from: "0.4.4")),
         .package(url: "https://github.com/414141x0/swift-color.git", .upToNextMinor(from: "0.2.1")),
         .package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.2.1")),
-        .package(url: "https://github.com/414141x0/swift-executors.git", .upToNextMinor(from: "0.2.0")),
-        .package(url: "https://github.com/414141x0/swift-font.git", .upToNextMinor(from: "0.5.1")),
-        .package(url: "https://github.com/414141x0/swift-gpu.git", .upToNextMinor(from: "0.6.0")),
+        .package(url: "https://github.com/414141x0/swift-executors.git", .upToNextMinor(from: "0.2.2")),
+        .package(url: "https://github.com/414141x0/swift-font.git", .upToNextMinor(from: "0.5.8")),
+        .package(url: "https://github.com/414141x0/swift-gpu.git", .upToNextMinor(from: "0.6.1")),
         .package(url: "https://github.com/414141x0/swift-locale.git", .upToNextMinor(from: "0.1.0")),
-        .package(url: "https://github.com/414141x0/swift-media.git", .upToNextMinor(from: "0.11.1")),
+        .package(url: "https://github.com/414141x0/swift-media.git", .upToNextMinor(from: "0.11.2")),
         .package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.0")),
         .package(url: "https://github.com/414141x0/swift-symbols.git", .upToNextMinor(from: "0.3.0")),
+        .package(url: "https://github.com/414141x0/swift-sync.git", .upToNextMinor(from: "0.2.1")),
     ],
     targets: [
         // Embedded Swift, which knows no platform. Each stands on those before it.
@@ -52,7 +54,7 @@ let package = Package(
         .target(name: "LoomLight", dependencies: ["LoomFoundation"] + color, swiftSettings: safe),
         .target(
             name: "Loom",
-            dependencies: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight"]
+            dependencies: ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight"] + locks
                 + font("FontCore", "FontShaper", "FontLayout", "FontGraphics", "FontDrawing")
                 + symbols + color + timing + codecs + language,
             swiftSettings: safe),
@@ -65,19 +67,19 @@ let package = Package(
         // The system, without Foundation. The header says how large everything is, so that Swift needs no pointers.
         .target(name: "CLoomSystem", linkerSettings: [.linkedFramework("AudioToolbox"), .linkedFramework("CoreAudio", .when(platforms: [.macOS]))]),
         .target(
-            name: "LoomSystem", dependencies: ["CLoomSystem", "LoomFoundation"] + language,
+            name: "LoomSystem", dependencies: ["CLoomSystem", "LoomFoundation"] + language + locks,
             swiftSettings: safe + [.enableExperimentalFeature("SafeInteropWrappers")]),
-        .target(name: "LoomMedia", dependencies: core + ["LoomViews", "LoomSystem", .product(name: "Executors", package: "swift-executors")] + font("FontLayout", "FontGraphics") + ["Film", "Sound", "Movies"].map { .product(name: $0, package: "swift-media") } + ["ImageCodecs", "Raster"].map { .product(name: $0, package: "swift-cg") } + symbols, swiftSettings: main),
+        .target(name: "LoomMedia", dependencies: core + locks + ["LoomViews", "LoomSystem", .product(name: "Executors", package: "swift-executors")] + font("FontLayout", "FontGraphics") + ["Film", "Sound", "Movies"].map { .product(name: $0, package: "swift-media") } + ["ImageCodecs", "Raster"].map { .product(name: $0, package: "swift-cg") } + symbols, swiftSettings: main),
 
         // The platform. What of it takes pointers is behind a few lines of Objective-C.
         .target(name: "CLoomKit", linkerSettings: [.linkedFramework("Carbon", .when(platforms: [.macOS]))]),
-        .target(name: "LoomApple", dependencies: all + ["LoomSystem", "CLoomKit"] + font("FontBuilding") + codecs, swiftSettings: main),
+        .target(name: "LoomApple", dependencies: all + locks + ["LoomSystem", "CLoomKit"] + font("FontBuilding") + codecs, swiftSettings: main),
         .executableTarget(name: "LoomTool", dependencies: ["LoomSystem"], swiftSettings: safe),
 
         .target(name: "GalleryPages", dependencies: ["Loom", "LoomLight", "LoomViews", "LoomCharts", "LoomDocuments", "LoomMedia", "LoomSystem", "LoomFoundation"] + symbols + color + language, swiftSettings: main),
         .executableTarget(name: "Gallery", dependencies: ["GalleryPages", "LoomApple", "Loom", "LoomLight", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "Notes", dependencies: ["LoomApple", "Loom", "LoomViews"], swiftSettings: main),
         .executableTarget(name: "LoomBench", dependencies: all + ["GalleryPages", "LoomApple", "CLoomSystem"] + codecs, swiftSettings: safe),
-        .testTarget(name: "LoomTests", dependencies: all + ["GalleryPages", "LoomApple", "LoomSystem"] + codecs + [.product(name: "Raster", package: "swift-cg"), .product(name: "Sound", package: "swift-media")], resources: [.copy("Files")], swiftSettings: safe),
+        .testTarget(name: "LoomTests", dependencies: all + locks + ["GalleryPages", "LoomApple", "LoomSystem"] + codecs + [.product(name: "Raster", package: "swift-cg"), .product(name: "Sound", package: "swift-media")], resources: [.copy("Files")], swiftSettings: safe),
     ]
 )
