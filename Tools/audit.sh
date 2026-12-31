@@ -14,7 +14,7 @@ mkdir -p $out
 tasks=${EXECUTORS:-$checkouts/swift-executors}
 runtime=$($tasks/Tools/runtime.sh $swiftc $out/runtime)
 export SDKROOT=${SDKROOT:-$(xcrun --show-sdk-path)}
-flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -enable-experimental-feature SafeInteropWrappers -strict-memory-safety -I $out -I $runtime -I $out/executors -I $checkouts/swift-parallel/Sources/CParallel)
+flags=(-O -wmo -swift-version 6 -enable-experimental-feature Embedded -enable-experimental-feature Lifetimes -enable-experimental-feature SafeInteropWrappers -strict-memory-safety -I $out -I $runtime -I $out/executors -I $checkouts/swift-parallel/Sources/CParallel -I $checkouts/swift-sync/Sources/CSync/include)
 own=(-warnings-as-errors -package-name Loom -enable-upcoming-feature InternalImportsByDefault -enable-upcoming-feature NonisolatedNonsendingByDefault -I $root/Sources/CLoomSystem/include)
 failed=0
 
@@ -25,8 +25,10 @@ print 'module CExecutors { header "cexecutors.h" }' > $out/executors/module.modu
 for f in platform runtime; do xcrun clang -O2 -DEXEC_EMBEDDED -I $out/executors -c $tasks/Sources/CExecutors/$f.c -o $out/executors/$f.o; done
 $swiftc $flags -parse-as-library -suppress-warnings -module-name Executors -emit-module -emit-module-path $out/executors/Executors.swiftmodule -emit-object -o $out/executors/Executors.o $tasks/Sources/Executors/*.swift
 
+xcrun clang -O2 -I $checkouts/swift-sync/Sources/CSync/include -c $checkouts/swift-sync/Sources/CSync/csync.c -o $out/CSync.o
+
 # What these stand on has its own audit. Here it only has to be there.
-packages=(SIMDKit Parallel ColorKit CurveKit LocaleKit GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film Sound FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
+packages=(Sync SIMDKit Parallel ColorKit CurveKit LocaleKit GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film Sound FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
 isOld=0
 for m in $packages; do
     # Those that are being worked on, with `swift package edit`, come first.
@@ -36,7 +38,9 @@ for m in $packages; do
     newest=($sources[1]/**/*.swift(om[1]))
     [[ $isOld == 0 && $out/$m.o -nt $newest && $out/$m.o -nt $swiftc ]] && continue
     isOld=1
-    $swiftc $flags -parse-as-library -suppress-warnings -package-name SwiftFont -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule \
+    special=(); [[ $m == Sync ]] && special=(-Xfrontend -target-cpu -Xfrontend apple-m1 -enable-upcoming-feature InternalImportsByDefault
+        -enable-experimental-feature RawLayout -enable-experimental-feature StaticExclusiveOnly -enable-experimental-feature BuiltinModule -enable-experimental-feature Extern)
+    $swiftc $flags $special -parse-as-library -suppress-warnings -package-name SwiftFont -module-name $m -emit-module -emit-module-path $out/$m.swiftmodule \
         -emit-object -o $out/$m.o $sources[1]/**/*.swift 2> $out/log || { print "$m: FAILED"; head -20 $out/log; exit 1 }
 done
 
