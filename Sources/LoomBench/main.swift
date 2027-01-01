@@ -1,7 +1,7 @@
 // LoomBench: draws pages into files, and measures.
 //
 //   LoomBench picture <file.png> [page] [dark] [sun=<height>] [rtl] [narrow] [high=<points>] [press=<label>]… [over=<label>] [wipe=<seconds>] [at=<seconds after that>]
-//   LoomBench speed
+//   LoomBench speed [classic]                               with Metal as it was before version 4
 //   LoomBench again <one|front|views|state|build|all>       one case, over and over, for a profiler
 //   LoomBench paced <list|sky|glass|frost> [frames a second]  as on a screen, for Tools/gpuwatch.c
 
@@ -29,7 +29,7 @@ struct Easel: ~Copyable {
     var renderer: Renderer<MetalDevice>, delivery = Delivery()
     let target: GPUTexture, width: Int, height: Int
     init(_ width: Int, _ height: Int) throws {
-        let g = try MetalDevice()
+        let g = try MetalDevice(metal4: !words.contains("classic"))
         let r = try Renderer(g, target: .rgba8), t = try g.makeTexture(width: width, height: height, format: .rgba8)
         gpu = g; renderer = r; target = t; self.width = width; self.height = height
     }

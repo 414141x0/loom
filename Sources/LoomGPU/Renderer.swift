@@ -3,6 +3,7 @@
 
 import Film
 public import GPU
+import Shaders
 public import Loom
 
 /// Draws an interface.
@@ -39,19 +40,16 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
     /// - Parameter framesInFlight: How many frames the GPU may be behind.
     public init(_ device: Device, target: GPUPixelFormat = .bgra8, framesInFlight: Int = 3) throws(GPUError) {
         precondition(framesInFlight > 0)
-        // A device that can't tell where a texture is says 0.
+        // A device that can't tell where a texture is says 0. That is so in simulators.
         let probe = try device.makeTexture(width: 1, height: 1, format: .r8)
         let isBound = probe.address == 0
         device.release(probe)
         // Shaders lay one over the other themselves: they read what is there. Where they can't, blending is left to the GPU.
-        let source = Shader.metal(isBound: isBound)
-        func make(_ vertex: String, _ fragment: String, _ target: GPUPixelFormat, blends: Bool) throws(GPUError) -> GPUPipeline {
-            try device.makePipeline(GPUPipelineDescriptor(source: source, vertex: vertex, fragment: fragment, target: target, blends: blends))
-        }
-        let whole = try make("loom_vertex", "loom_fragment", target, blends: isBound)
-        let quarter = try make("loom_vertex", "loom_fragment", .rgba16Float, blends: isBound)
-        let soft = try make("loom_whole", "loom_blur", .rgba16Float, blends: false)
-        let hole = try make("loom_whole", "loom_wipe", target, blends: true)
+        let corners = Painting.corners(isBound: isBound), pixels = Painting.pixels(isBound: isBound), blending: GPUBlending = isBound ? .over : .replace
+        let whole = try device.makePipeline(GPUPipelineDescriptor(vertex: corners, fragment: pixels, target: target, blending: blending))
+        let quarter = try device.makePipeline(GPUPipelineDescriptor(vertex: corners, fragment: pixels, target: .rgba16Float, blending: blending))
+        let soft = try device.makePipeline(GPUPipelineDescriptor(vertex: Painting.whole, fragment: Painting.blur, target: .rgba16Float, blending: .replace))
+        let hole = try device.makePipeline(GPUPipelineDescriptor(vertex: Painting.whole, fragment: Painting.wipe, target: target, blending: .over))
         self.device = device; self.isBound = isBound
         pipeline = whole; small = quarter; blur = soft; wipe = hole; format = target
         // One more, for the frame in which the last picture is painted once again.
@@ -168,24 +166,16 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         frame.isMoving = moment.isMoving
         let ends = moment.frosts, grain = 4
         if !ends.isEmpty { try makeFrosts(ends.count, SIMD2((width &+ grain &- 1) / grain, (height &+ grain &- 1) / grain)) }
-        // Films are rare, and take more room than everything else.
-        var shown = GPUPointer<UInt8>.null
-        let planes = films.prefix(Shader.films).flatMap { f in f.map(\.planes) ?? [.none, .none, .none] }
-        if !planes.isEmpty {
-            var words: [UInt64] = []
-            for i in 0..<Shader.films { for m in i < films.count ? films[i]?.mixes ?? [] : [] { words += [m.lowHalf, m.highHalf].map { UInt64($0.y.bitPattern) << 32 | UInt64($0.x.bitPattern) } }; while words.count < (i + 1) * 8 { words.append(0) } }
-            for i in 0..<Shader.films * 3 { words.append(i < planes.count ? planes[i].address : 0) }
-            shown = try device.temporary(words.span.bytes)
-        }
+        // Places without a texture are never read.
+        func filled(_ all: [GPUTexture?], _ count: Int) -> [GPUTexture] { (0..<count).map { $0 < all.count ? all[$0] ?? .none : .none } }
+        let shown = films.prefix(Painting.films(isBound: isBound)), mixes = shown.flatMap { $0?.mixes ?? [SIMD4<Float>](repeating: .zero, count: 4) }
+        let mixed = mixes.isEmpty ? lit[..<0] : try device.temporary(mixes.span)
+        let pages = filled(masks, Painting.pages) + filled(colors, Painting.colorPages)
+        let planes = filled(shown.flatMap { f in f.map(\.planes) ?? [.none, .none, .none] }, Painting.films(isBound: isBound) * 3)
         func arguments(grain: Int, frosts count: Int) -> GPUArguments {
             var a = GPUArguments(instances, table, lit, SIMD2(Float(width), Float(height)), Float(grain))
             for start in light.starts { a.append(start) }
-            a.append(shown)
-            // Places without a texture are never read.
-            for i in 0..<Shader.pages { a.append(i < masks.count ? masks[i] ?? .none : .none) }
-            for i in 0..<Shader.colorPages { a.append(i < colors.count ? colors[i] ?? .none : .none) }
-            for i in 0..<3 { a.append(i < count ? frosts[i].whole : .none) }
-            if isBound { for i in 0..<Shader.boundFilms * 3 { a.append(i < planes.count ? planes[i] : .none) } }
+            a.append(pages); a.append(filled(frosts.prefix(count).map(\.whole), 3)); a.append(mixed); a.append(planes)
             return a
         }
         for (i, end) in ends.enumerated() {
@@ -200,7 +190,7 @@ public struct Renderer<Device: GPUDevice>: ~Copyable {
         if let t = past {
             if let w = composition.wipe, !w.isDone(at: time) {
                 let s = w.state(at: time, width: Float(width), height: Float(height))
-                frame.draws.append(GPUDraw(wipe, instanceCount: 1, GPUArguments(SIMD2(Float(width), Float(height)), s.place, s.radius, s.opacity, composition.scale, Float(0), t)))
+                frame.draws.append(GPUDraw(wipe, instanceCount: 1, GPUArguments(SIMD2(Float(width), Float(height)), s.place, s.radius, s.opacity, composition.scale, t)))
                 frame.isMoving = true
             } else { device.release(t); past = nil }
         }

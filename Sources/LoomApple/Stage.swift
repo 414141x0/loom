@@ -57,7 +57,7 @@ nonisolated final class Stage: NSObject {
     func paintNow() {
         layer.presentsWithTransaction = true
         call(#selector(hold), isWaiting: true)
-        if let (commands, drawable) = held { held = nil; commands.waitUntilScheduled(); drawable.present() }
+        if let frame = held { held = nil; frame.present() }
         layer.presentsWithTransaction = false
     }
 
@@ -81,7 +81,7 @@ nonisolated final class Stage: NSObject {
     /// Whether what was painted last was still moving.
     private var isMoving = true
     /// A frame that the main thread will show. It waits meanwhile.
-    private var held: (any MTLCommandBuffer, any CAMetalDrawable)?
+    private var held: MetalFrame?
 
     /// A frame that somebody has asked for. The main thread waits meanwhile.
     private var copied: Bitmap?
@@ -148,7 +148,7 @@ nonisolated final class Stage: NSObject {
             for p in f.before { try c.draw(p) }
             // The old picture isn't loaded: the canvas covers all of it.
             try c.draw(GPUPass(target: target, clearColor: .zero, draws: f.draws))
-            if isHeld { held = (c.buffer, drawable) } else { c.buffer.present(drawable) }
+            if isHeld { held = c.hold(drawable) } else { c.present(drawable) }
         }
         isMoving = f.isMoving
         painted.add(1, ordering: .relaxed)

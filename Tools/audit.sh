@@ -21,9 +21,9 @@ failed=0
 # The C part, with checks of bounds, memory that is cleared, and signed pointers. Objective-C has all but the first.
 strict=(-O2 -ftrivial-auto-var-init=zero -fstack-protector-strong -Wall -Wextra -Werror -Wno-unused-function)
 for cpu in arm64 arm64e; do
-    xcrun clang -target $cpu-apple-macos27.0 -std=c17 -fbounds-safety $strict -I $root/Sources/CLoomSystem/include -c $root/Sources/CLoomSystem/sound.c -o $out/strict.o
-    print '#include "system.h"' | xcrun clang -x c -target $cpu-apple-macos27.0 -std=c17 -fbounds-safety $strict -I $root/Sources/CLoomSystem/include -c - -o $out/strict.o
-    xcrun clang -target $cpu-apple-macos27.0 -fobjc-arc $strict -I $root/Sources/CLoomKit/include -c $root/Sources/CLoomKit/kit.m -o $out/strict.o
+    xcrun clang -target $cpu-apple-macos27.0 -std=c17 -fbounds-safety $strict -I $root/Sources/CLoomSystem/include -c $root/Sources/CLoomSystem/sound.c -o $out/strict.out
+    print '#include "system.h"' | xcrun clang -x c -target $cpu-apple-macos27.0 -std=c17 -fbounds-safety $strict -I $root/Sources/CLoomSystem/include -c - -o $out/strict.out
+    xcrun clang -target $cpu-apple-macos27.0 -fobjc-arc $strict -I $root/Sources/CLoomKit/include -c $root/Sources/CLoomKit/kit.m -o $out/strict.out
 done
 print "CLoomSystem, CLoomKit: ok"
 # It also runs: a length that got lost on the way shows only then.
@@ -37,8 +37,13 @@ for f in platform runtime; do xcrun clang -O2 -DEXEC_EMBEDDED -I $out/executors 
 
 xcrun clang -O2 -I $checkouts/swift-sync/Sources/CSync/include -c $checkouts/swift-sync/Sources/CSync/csync.c -o $out/CSync.o
 
+# The program that writes `@OnGPU` and `@Drawing` down runs on this machine, and is no part of an app.
+plugin=($root/Packages/swift-shaders/Sources/ShaderDialectPlugin(N) $checkouts/swift-shaders/Sources/ShaderDialectPlugin(N))
+[[ $out/plugin -nt $plugin[1]/Rewriter.swift && $out/plugin -nt $swiftc ]] || $swiftc -O -swift-version 6 -parse-as-library -module-name ShaderDialectPlugin -o $out/plugin $plugin[1]/*.swift
+flags+=(-load-plugin-executable "$out/plugin#ShaderDialectPlugin")
+
 # What these stand on has its own audit. Here it only has to be there.
-packages=(Sync SIMDKit Parallel ColorKit CurveKit LocaleKit GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film Sound FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
+packages=(Sync SIMDKit Parallel ColorKit CurveKit LocaleKit ShaderIR Shaders ShaderDialect ShaderShapes GPU Raster CG PackedBits ByteCodecs ImageCodecs MediaBits Movies Film Sound FontCore FontUnicode FontPhrases FontParser FontShaper FontHinting FontGraphics FontSubsetter FontBuilding FontLayout FontRules FontDrawing VectorSymbols Timing)
 isOld=0
 for m in $packages; do
     # Those that are being worked on, with `swift package edit`, come first.

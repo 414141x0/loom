@@ -21,6 +21,7 @@ let language: [Target.Dependency] = [.product(name: "LocaleKit", package: "swift
 let color: [Target.Dependency] = [.product(name: "CurveKit", package: "swift-curves"), .product(name: "ColorKit", package: "swift-color"), .product(name: "SIMDKit", package: "swift-simd")]
 let locks: [Target.Dependency] = [.product(name: "Sync", package: "swift-sync")]
 let symbols: [Target.Dependency] = [.product(name: "VectorSymbols", package: "swift-symbols")]
+let shaders: [Target.Dependency] = [.product(name: "Shaders", package: "swift-shaders"), .product(name: "ShaderDialect", package: "swift-shaders"), .product(name: "ShaderShapes", package: "swift-shaders")]
 func gpu(_ names: String...) -> [Target.Dependency] { names.map { .product(name: $0, package: "swift-gpu") } }
 
 let core: [Target.Dependency] = ["LoomFoundation", "LoomFlow", "LoomLayout", "LoomLight", "Loom"] + color + language
@@ -33,13 +34,14 @@ let package = Package(
         .library(name: $0, targets: [$0])
     } + [.executable(name: "loom", targets: ["LoomTool"])],
     dependencies: [
-        .package(url: "https://github.com/414141x0/swift-ca.git", .upToNextMinor(from: "0.4.1")),
+        .package(url: "https://github.com/414141x0/swift-ca.git", .upToNextMinor(from: "0.5.0")),
         .package(url: "https://github.com/414141x0/swift-cg.git", .upToNextMinor(from: "0.4.4")),
-        .package(url: "https://github.com/414141x0/swift-color.git", .upToNextMinor(from: "0.2.1")),
-        .package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.2.1")),
+        .package(url: "https://github.com/414141x0/swift-color.git", .upToNextMinor(from: "0.3.0")),
+        .package(url: "https://github.com/414141x0/swift-curves.git", .upToNextMinor(from: "0.3.0")),
         .package(url: "https://github.com/414141x0/swift-executors.git", .upToNextMinor(from: "0.2.2")),
-        .package(url: "https://github.com/414141x0/swift-font.git", .upToNextMinor(from: "0.5.8")),
-        .package(url: "https://github.com/414141x0/swift-gpu.git", .upToNextMinor(from: "0.6.1")),
+        .package(url: "https://github.com/414141x0/swift-font.git", .upToNextMinor(from: "0.6.0")),
+        .package(url: "https://github.com/414141x0/swift-gpu.git", .upToNextMinor(from: "0.7.0")),
+        .package(url: "https://github.com/414141x0/swift-shaders.git", .upToNextMinor(from: "0.1.1")),
         .package(url: "https://github.com/414141x0/swift-locale.git", .upToNextMinor(from: "0.1.0")),
         .package(url: "https://github.com/414141x0/swift-media.git", .upToNextMinor(from: "0.11.2")),
         .package(url: "https://github.com/414141x0/swift-simd.git", .upToNextMinor(from: "0.6.0")),
@@ -58,7 +60,7 @@ let package = Package(
                 + font("FontCore", "FontShaper", "FontLayout", "FontGraphics", "FontDrawing")
                 + symbols + color + timing + codecs + language,
             swiftSettings: safe),
-        .target(name: "LoomGPU", dependencies: ["Loom", .product(name: "Film", package: "swift-media")] + gpu("GPU"), swiftSettings: safe),
+        .target(name: "LoomGPU", dependencies: ["Loom", .product(name: "Film", package: "swift-media")] + gpu("GPU") + shaders, swiftSettings: safe),
         .target(name: "LoomAgents", dependencies: ["Loom", "LoomFlow"], swiftSettings: safe),
         .target(name: "LoomViews", dependencies: core + symbols, swiftSettings: main),
         .target(name: "LoomCharts", dependencies: core + ["LoomViews"] + font("FontLayout") + symbols, swiftSettings: main),

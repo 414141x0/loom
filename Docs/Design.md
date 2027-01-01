@@ -134,6 +134,8 @@ A keyboard on the screen is an edge that has moved. Pages end above it, sheets r
 
 Everything is an instance of 32 bytes, in the order in which it is painted, and all of it is one draw. Apple's GPUs sort triangles into tiles and keep a tile's pixels on the chip; one pass with no switches of state is what suits them. Shaders blend by themselves, as they can read what is there.
 
+The shader is written in Swift, with [swift-shaders](https://github.com/414141x0/swift-shaders). What it gets is a struct that both sides share, so a field that moved can't be read in its old place, and no index leads out of an array. Glass, light and symbols are functions in files of their own, and the variant for simulators is the same function, called with another argument.
+
 An instance is in a *space*: an offset, a scale, an opacity and a clip, in a table of its own. To scroll or to animate is to write 48 bytes. The instances stay as they are.
 
 Instances are kept from frame to frame. A node knows which are its own, relative to its parent, so that a part of the list can be copied or moved without visiting the nodes in it.
@@ -142,7 +144,7 @@ Places in a space have 16 bits. What scrolls far is counted from another corner 
 
 Photos and drawings are in the atlas too, on pages of their own. A photo is kept in the size nearest to the one it is shown in, a drawing as a list of strokes, so that one that is the same as before isn't painted again. Boxes, circles and capsules need no picture: the shader knows their shape.
 
-Glyphs are found in an atlas by the address of its textures. Devices that have no such addresses, which are the simulators, get a variant of the shader with bound textures. They can't read what is painted either: there, glass at rest takes what everything lies on.
+Glyphs are found in an atlas by the address of its textures. Devices that have no such addresses, which are the simulators, bind them one by one. They can't read what is painted either: there, glass at rest takes what everything lies on.
 
 ## Motion
 
